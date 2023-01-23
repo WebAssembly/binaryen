@@ -11,6 +11,7 @@ set(unittest_SOURCES
   cast-check.cpp
   cfg.cpp
   constraint.cpp
+  coro.cpp
   dataflow.cpp
   delta_debugging.cpp
   dfa_minimization.cpp
@@ -50,9 +51,6 @@ set(unittest_SOURCES
   wat-lexer.cpp
   wto.cpp
 )
-if(CMAKE_CXX_STANDARD GREATER_EQUAL 20)
-  list(APPEND unittest_SOURCES coro.cpp)
-endif()
 
 if(BUILD_FUZZTEST)
   set(unittest_SOURCES ${unittest_SOURCES} type-domains.cpp)
