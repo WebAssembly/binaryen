@@ -22,10 +22,10 @@
   ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
   (type $B (sub $A (struct (field i32) (field i32) (field f32))))
 
-  ;; CHECK:      (type $void (sub (func)))
-
   ;; CHECK:      (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
   (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
+
+  ;; CHECK:      (type $void (sub (func)))
 
   ;; CHECK:      (type $C (sub $A (struct (field i32) (field i32) (field f64))))
 
@@ -1237,7 +1237,99 @@
     )
   )
 
-  ;; CHECK:      (func $incompatible-cast-of-non-null (type $37) (param $struct (ref $struct))
+  ;; CHECK:      (func $hoist-subtype-refinalize (type $37) (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
+  ;; CHECK-NEXT:  (block $l (result (ref $B))
+  ;; CHECK-NEXT:   (block (result (ref $B))
+  ;; CHECK-NEXT:    (nop)
+  ;; CHECK-NEXT:    (br_on_cast $l (ref $B) (ref $B-child)
+  ;; CHECK-NEXT:     (if (result (ref $B))
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (then
+  ;; CHECK-NEXT:       (local.get $b1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (else
+  ;; CHECK-NEXT:       (local.get $b2)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $hoist-subtype-refinalize (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
+    ;; Hoisting br_on_cast out of the if replaces the (ref $A) if with a
+    ;; (ref $B) br_on_cast, which requires refinalization of the enclosing
+    ;; blocks.
+    (block $l (result (ref $A))
+      (block (result (ref $A))
+        (nop)
+        (if (result (ref $A))
+          (local.get $x)
+          (then
+            (br_on_cast $l (ref $B) (ref $B-child)
+              (local.get $b1)
+            )
+          )
+          (else
+            (br_on_cast $l (ref $B) (ref $B-child)
+              (local.get $b2)
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $hoist-unreachable-child (type $38) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $null nullref)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (i32.eqz
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (i32.eqz
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (local.tee $null
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $hoist-unreachable-child (param $x i32) (result i32)
+    (local $null nullref)
+    ;; Do not hoist the i32.eqz expressions out of the if when their children
+    ;; became unreachable earlier in the pass before refinalization.
+    (if (result i32)
+      (local.get $x)
+      (then
+        (i32.eqz
+          ;; This struct.get becomes unreachable earlier in the pass.
+          (struct.get $struct 2
+            (ref.null none)
+          )
+        )
+      )
+      (else
+        (i32.eqz
+          ;; This struct.get also becomes unreachable earlier in the pass.
+          (struct.get $struct 2
+            (local.tee $null
+              (ref.null none)
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $incompatible-cast-of-non-null (type $39) (param $struct (ref $struct))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -1644,7 +1736,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref.test-unreachable (type $38) (param $A (ref null $A))
+  ;; CHECK:      (func $ref.test-unreachable (type $40) (param $A (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $A)
   ;; CHECK-NEXT:    (unreachable)
@@ -2288,7 +2380,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref-test-static-impossible (type $39) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
+  ;; CHECK:      (func $ref-test-static-impossible (type $41) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
   ;; CHECK-NEXT:    (drop
@@ -2368,14 +2460,14 @@
     )
   )
 
-  ;; CHECK:      (func $impossible (type $40) (result (ref none))
+  ;; CHECK:      (func $impossible (type $42) (result (ref none))
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $impossible (result (ref none))
     (unreachable)
   )
 
-  ;; CHECK:      (func $bottom-type-accessors (type $41) (param $bot (ref none)) (param $null nullref)
+  ;; CHECK:      (func $bottom-type-accessors (type $43) (param $bot (ref none)) (param $null nullref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -2693,7 +2785,7 @@
     )
   )
 
-  ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $42) (param $eqref eqref) (result structref)
+  ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $44) (param $eqref eqref) (result structref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $eqref
   ;; CHECK-NEXT:    (block (result (ref i31))
@@ -2830,7 +2922,7 @@
     )
   )
 
-  ;; CHECK:      (func $as_of_unreachable (type $43) (result (ref $A))
+  ;; CHECK:      (func $as_of_unreachable (type $45) (result (ref $A))
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $as_of_unreachable (result (ref $A))
@@ -2844,7 +2936,7 @@
     )
   )
 
-  ;; CHECK:      (func $cast-internalized-extern (type $44) (param $externref externref)
+  ;; CHECK:      (func $cast-internalized-extern (type $46) (param $externref externref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.cast (ref $A)
   ;; CHECK-NEXT:    (any.convert_extern
@@ -3011,7 +3103,7 @@
     )
   )
 
-  ;; CHECK:      (func $non-null-bottom-ref (type $45) (result (ref func))
+  ;; CHECK:      (func $non-null-bottom-ref (type $47) (result (ref func))
   ;; CHECK-NEXT:  (local $0 funcref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.set $0
@@ -3039,7 +3131,7 @@
     )
   )
 
-  ;; CHECK:      (func $non-null-bottom-cast (type $46) (result (ref nofunc))
+  ;; CHECK:      (func $non-null-bottom-cast (type $48) (result (ref nofunc))
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $non-null-bottom-cast (result (ref nofunc))
