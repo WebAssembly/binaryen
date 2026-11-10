@@ -245,11 +245,8 @@
   )
 
   ;; CHECK:      (func $string.from_char_code (type $15) (param $x i32) (result externref)
-  ;; CHECK-NEXT:  (string.from_code_point
-  ;; CHECK-NEXT:   (i32.and
-  ;; CHECK-NEXT:    (local.get $x)
-  ;; CHECK-NEXT:    (i32.const 65535)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  (string.from_char_code
+  ;; CHECK-NEXT:   (local.get $x)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $string.from_char_code (param $x i32) (result externref)
@@ -273,19 +270,13 @@
   ;; CHECK-NEXT:  (if (result (ref extern))
   ;; CHECK-NEXT:   (local.get $c)
   ;; CHECK-NEXT:   (then
-  ;; CHECK-NEXT:    (string.from_code_point
-  ;; CHECK-NEXT:     (i32.and
-  ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:      (i32.const 65535)
-  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    (string.from_char_code
+  ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (else
-  ;; CHECK-NEXT:    (string.from_code_point
-  ;; CHECK-NEXT:     (i32.and
-  ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:      (i32.const 65535)
-  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    (string.from_char_code
+  ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
