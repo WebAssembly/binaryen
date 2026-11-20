@@ -106,6 +106,10 @@ void PassRegistry::registerPasses() {
                "optimizes where we removed",
                createDAEOptimizingPass);
   registerPass("dae2", "Experimental reimplementation of DAE", createDAE2Pass);
+  registerPass("dae2-optimizing",
+               "Experimental reimplementation of DAE, and optimizes where we "
+               "removed",
+               createDAE2OptimizingPass);
   registerPass("abstract-type-refining",
                "refine and merge abstract (never-created) types",
                createAbstractTypeRefiningPass);
