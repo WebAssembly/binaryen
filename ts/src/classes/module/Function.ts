@@ -12,6 +12,7 @@ import {
 import type {
 	ExpressionRef,
 	FunctionRef,
+	HeapType,
 	Type,
 } from "../../constants.ts";
 import type {
@@ -30,7 +31,7 @@ class BinaryenFunction {
 	readonly module: string;
 	readonly base: string;
 	readonly name: string;
-	readonly type: Type;
+	readonly type: HeapType;
 	readonly params: Type;
 	readonly results: Type;
 	readonly numVars: number;
