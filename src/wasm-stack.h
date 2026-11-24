@@ -688,7 +688,7 @@ private:
   bool isSingleUseSetGetPair(Index setIndex,
                              Index getIndex,
                              LazyLocalGraph& localGraph);
-  bool canRemoveSetGetPair(Index setIndex, Index getIndex);
+  bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
   bool isConsumedBySymmetricOp(Index getIndex);
   std::unordered_set<LocalGet*> findStringViewDeferredGets();
 };

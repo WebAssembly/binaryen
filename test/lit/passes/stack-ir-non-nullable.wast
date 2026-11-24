@@ -5,6 +5,8 @@
 ;; Shrink level is set to 1 to enable local2stack in StackIR opts.
 
 (module
+ ;; CHECK:      (tag $tag (type $2) (param anyref))
+
  ;; CHECK:      (func $if (type $1) (param $param (ref eq)) (result (ref eq))
  ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
@@ -271,7 +273,7 @@
                      ;; if, because it is of another local.
  )
 
- ;; CHECK:      (func $if-param (type $2) (param $param (ref eq)) (param $temp (ref eq)) (result (ref eq))
+ ;; CHECK:      (func $if-param (type $3) (param $param (ref eq)) (param $temp (ref eq)) (result (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  ref.i31
@@ -318,7 +320,7 @@
   (local.get $temp)
  )
 
- ;; CHECK:      (func $if-nullable (type $3) (param $param (ref eq)) (result eqref)
+ ;; CHECK:      (func $if-nullable (type $4) (param $param (ref eq)) (result eqref)
  ;; CHECK-NEXT:  (local $temp eqref)
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  i32.const 0
@@ -440,7 +442,7 @@
   )
  )
 
- ;; CHECK:      (func $if-defaultable (type $4) (param $param eqref) (result eqref)
+ ;; CHECK:      (func $if-defaultable (type $5) (param $param eqref) (result eqref)
  ;; CHECK-NEXT:  (local $temp (tuple i32 eqref))
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  local.get $param
@@ -512,7 +514,7 @@
   )
  )
 
- ;; CHECK:      (func $if-non-ref (type $5) (param $param i32) (result i32)
+ ;; CHECK:      (func $if-non-ref (type $6) (param $param i32) (result i32)
  ;; CHECK-NEXT:  (local $temp i32)
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  i32.eqz
@@ -1032,6 +1034,75 @@
    (else
     (local.set $temp
      (local.get $param)
+    )
+   )
+  )
+  (local.get $temp)
+ )
+
+ (tag $tag (param anyref))
+
+ ;; CHECK:      (func $unreachable-call (type $7) (param $0 externref) (result i32)
+ ;; CHECK-NEXT:  unreachable
+ ;; CHECK-NEXT: )
+ (func $unreachable-call (param externref) (result i32)
+  (unreachable)
+ )
+
+ ;; CHECK:      (func $try-table-unreachable-before-get (type $1) (param $param (ref eq)) (result (ref eq))
+ ;; CHECK-NEXT:  (local $temp (ref eq))
+ ;; CHECK-NEXT:  local.get $param
+ ;; CHECK-NEXT:  local.set $temp
+ ;; CHECK-NEXT:  i32.const 0
+ ;; CHECK-NEXT:  if
+ ;; CHECK-NEXT:   block $catch (type $8) (result anyref (ref exn))
+ ;; CHECK-NEXT:    try_table (catch_ref $tag $catch)
+ ;; CHECK-NEXT:     unreachable
+ ;; CHECK-NEXT:    end
+ ;; CHECK-NEXT:    unreachable
+ ;; CHECK-NEXT:   end
+ ;; CHECK-NEXT:   tuple.extract 2 0
+ ;; CHECK-NEXT:   ref.test (ref i31)
+ ;; CHECK-NEXT:   if
+ ;; CHECK-NEXT:    local.get $temp
+ ;; CHECK-NEXT:    drop
+ ;; CHECK-NEXT:   end
+ ;; CHECK-NEXT:  end
+ ;; CHECK-NEXT:  local.get $temp
+ ;; CHECK-NEXT: )
+ (func $try-table-unreachable-before-get (param $param (ref eq)) (result (ref eq))
+  (local $temp (ref eq))
+  ;; The CFG-unreachable local.get inside the inner if comes before the
+  ;; reachable local.get at the end of the function, so canRemoveSet must keep
+  ;; the initial local.set.
+  (local.set $temp
+   (local.get $param)
+  )
+  (if
+   (i32.const 0)
+   (then
+    (if
+     (ref.test (ref i31)
+      (tuple.extract 2 0
+       (block $catch (result anyref (ref exn))
+        (try_table (catch_ref $tag $catch)
+         (drop
+          (call $unreachable-call
+           (tuple.extract 2 0
+            (unreachable)
+           )
+          )
+         )
+        )
+        (unreachable)
+       )
+      )
+     )
+     (then
+      (drop
+       (local.get $temp)
+      )
+     )
     )
    )
   )
