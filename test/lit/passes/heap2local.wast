@@ -2082,17 +2082,22 @@
   ;; CHECK-NEXT:  (local $3 f64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result nullref)
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (i32.const 0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $3
-  ;; CHECK-NEXT:     (f64.const 0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $0
-  ;; CHECK-NEXT:     (local.get $2)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $1
-  ;; CHECK-NEXT:     (local.get $3)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (local.set $2
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $3
+  ;; CHECK-NEXT:       (f64.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $0
+  ;; CHECK-NEXT:       (local.get $2)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $1
+  ;; CHECK-NEXT:       (local.get $3)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (ref.null none)
   ;; CHECK-NEXT:   )
@@ -3454,19 +3459,24 @@
   ;; CHECK-NEXT:  (local $3 i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result nullref)
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (struct.new $A
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (local.set $2
+  ;; CHECK-NEXT:       (struct.new $A
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $3
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $0
+  ;; CHECK-NEXT:       (local.get $2)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $1
+  ;; CHECK-NEXT:       (local.get $3)
+  ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $3
-  ;; CHECK-NEXT:     (i32.const 1)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $0
-  ;; CHECK-NEXT:     (local.get $2)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $1
-  ;; CHECK-NEXT:     (local.get $3)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (ref.null none)
   ;; CHECK-NEXT:   )
@@ -3581,15 +3591,20 @@
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result nullref)
   ;; CHECK-NEXT:    (block (result nullref)
-  ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $1
-  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (block (result nullref)
+  ;; CHECK-NEXT:       (block (result nullref)
+  ;; CHECK-NEXT:        (local.set $1
+  ;; CHECK-NEXT:         (i32.const 0)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (local.set $0
+  ;; CHECK-NEXT:         (local.get $1)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
   ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (local.set $0
-  ;; CHECK-NEXT:       (local.get $1)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null none)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -4147,7 +4162,12 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (block
   ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:    (block (result nullref)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (local.set $1
   ;; CHECK-NEXT:    (i32.const 100)
@@ -5345,6 +5365,11 @@
   ;; CHECK-NEXT:  (local $array (ref array))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (ref.null none)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -6346,6 +6371,237 @@
     (drop
       (struct.new $struct
         (unreachable)
+      )
+    )
+  )
+)
+
+;; Descriptorless ref.cast where curr->ref merges a candidate allocation with a
+;; Bot path that retains a wider supertype.
+(module
+  (type $arr (array i8))
+  ;; CHECK:      (type $super (sub (struct)))
+  (type $super (sub (struct)))
+  ;; CHECK:      (type $1 (func (param i32) (result i32)))
+
+  ;; CHECK:      (type $sub (sub $super (struct)))
+  (type $sub (sub $super (struct)))
+
+  ;; CHECK:      (type $3 (func (param i32)))
+
+  ;; CHECK:      (global $g (mut (ref null $super)) (ref.null none))
+  (global $g (mut (ref null $super)) (ref.null none))
+
+  ;; CHECK:      (func $ref-cast-if-bot-local (type $3) (param $0 i32)
+  ;; CHECK-NEXT:  (local $1 anyref)
+  ;; CHECK-NEXT:  (local.set $1
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.eq
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (block (result nullref)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (if (result anyref)
+  ;; CHECK-NEXT:       (local.get $0)
+  ;; CHECK-NEXT:       (then
+  ;; CHECK-NEXT:        (local.get $1)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (else
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-if-bot-local (param $0 i32)
+    (local $1 anyref)
+    ;; A local.get in unreachable CFG stays at Bot and retains anyref after
+    ;; ReFinalize, so ref.cast must drop the if and emit nullref rather than
+    ;; exposing anyref to the skipped unreachable ref.eq.
+    (local.set $1
+      (ref.null none)
+    )
+    (drop
+      (ref.eq
+        (unreachable)
+        (ref.cast (ref array)
+          (if (result anyref)
+            (local.get $0)
+            (then
+              (local.get $1)
+            )
+            (else
+              (array.new_fixed $arr 0)
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-select-switch-bot (type $1) (param $0 i32) (result i32)
+  ;; CHECK-NEXT:  (local $dead anyref)
+  ;; CHECK-NEXT:  (local.set $dead
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.eq
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (select (result anyref)
+  ;; CHECK-NEXT:      (block $b (result anyref)
+  ;; CHECK-NEXT:       (br_table $b $b
+  ;; CHECK-NEXT:        (local.get $dead)
+  ;; CHECK-NEXT:        (local.get $0)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (block (result nullref)
+  ;; CHECK-NEXT:       (ref.null none)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-select-switch-bot (param $0 i32) (result i32)
+    (local $dead anyref)
+    ;; Same when Bot flows through a br_table and select into ref.cast.
+    (local.set $dead
+      (ref.null none)
+    )
+    (ref.eq
+      (unreachable)
+      (ref.cast (ref $arr)
+        (select (result anyref)
+          (block $b (result anyref)
+            (br_table $b $b
+              (local.get $dead)
+              (local.get $0)
+            )
+          )
+          (array.new_fixed $arr 0)
+          (local.get $0)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-nested-bot (type $1) (param $0 i32) (result i32)
+  ;; CHECK-NEXT:  (local $dead anyref)
+  ;; CHECK-NEXT:  (local.set $dead
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.eq
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (block (result nullref)
+  ;; CHECK-NEXT:       (drop
+  ;; CHECK-NEXT:        (if (result anyref)
+  ;; CHECK-NEXT:         (local.get $0)
+  ;; CHECK-NEXT:         (then
+  ;; CHECK-NEXT:          (local.get $dead)
+  ;; CHECK-NEXT:         )
+  ;; CHECK-NEXT:         (else
+  ;; CHECK-NEXT:          (ref.null none)
+  ;; CHECK-NEXT:         )
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (ref.null none)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-nested-bot (param $0 i32) (result i32)
+    (local $dead anyref)
+    ;; Nested ref.cast where the inner cast has a wider if operand and must not
+    ;; expose anyref to the enclosing block/cast.
+    (local.set $dead
+      (ref.null none)
+    )
+    (ref.eq
+      (unreachable)
+      (ref.cast (ref $arr)
+        (block (result (ref $arr))
+          (ref.cast (ref $arr)
+            (if (result anyref)
+              (local.get $0)
+              (then
+                (local.get $dead)
+              )
+              (else
+                (array.new_fixed $arr 0)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-failing-escaped-bot (type $1) (param $0 i32) (result i32)
+  ;; CHECK-NEXT:  (local $esc (ref null $super))
+  ;; CHECK-NEXT:  (local.set $esc
+  ;; CHECK-NEXT:   (struct.new_default $super)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (global.set $g
+  ;; CHECK-NEXT:   (local.get $esc)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.eq
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (if (result (ref null $sub))
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (then
+  ;; CHECK-NEXT:       (ref.cast (ref $sub)
+  ;; CHECK-NEXT:        (local.get $esc)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (else
+  ;; CHECK-NEXT:       (ref.null none)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-failing-escaped-bot (param $0 i32) (result i32)
+    (local $esc (ref null $super))
+    ;; Statically failing ref.cast on an escaped allocation stays Bot and retains
+    ;; its target type ($sub), so the outer ref.cast must not expose $sub to
+    ;; ref.eq even if a candidate array allocation merges on the other arm.
+    (local.set $esc
+      (struct.new_default $super)
+    )
+    (global.set $g
+      (local.get $esc)
+    )
+    (ref.eq
+      (unreachable)
+      (ref.cast (ref array)
+        (if (result eqref)
+          (local.get $0)
+          (then
+            (ref.cast (ref $sub)
+              (local.get $esc)
+            )
+          )
+          (else
+            (array.new_fixed $arr 0)
+          )
+        )
       )
     )
   )

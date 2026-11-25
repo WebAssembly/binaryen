@@ -982,13 +982,15 @@ struct Optimizer : public PostWalker<Optimizer> {
       const auto& info = state.allocs[*refAlloc];
       if (!curr->desc) {
         // Without a descriptor operand, the cast depends only on the static
-        // type of the non-null allocation.
-        if (Type::isSubType(info.expr->type, curr->type)) {
-          replaceCurrent(curr->ref);
-        } else {
-          replaceCurrent(builder.makeSequence(builder.makeDrop(curr->ref),
-                                              builder.makeUnreachable()));
-        }
+        // type of the non-null allocation. Drop `curr->ref` and emit the null
+        // placeholder directly so the cast result stays nullref even if
+        // `curr->ref` merges an unoptimized Bot path with a wider supertype or
+        // inexact type.
+        Expression* result = Type::isSubType(info.expr->type, curr->type)
+                               ? makeOptimizedNull(*refAlloc)
+                               : builder.makeUnreachable();
+        replaceCurrent(
+          builder.makeSequence(builder.makeDrop(curr->ref), result));
         return;
       }
       // `ref` is an optimized allocation while `desc` is not optimized. If
