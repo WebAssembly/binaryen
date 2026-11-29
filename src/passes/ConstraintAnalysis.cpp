@@ -623,6 +623,11 @@ struct ConstraintAnalysis
       }
 
       constraints.set(set->index, value);
+      if (constraints.unreachable) {
+        // Applying the set may discover a contradiction, making this code
+        // unreachable before we can apply further constraints.
+        return;
+      }
 
       // Apply a non-nullability constraint: if we write a non-nullable value to
       // a nullable local, then we know it is now non-nullable. Note that we
