@@ -19646,30 +19646,29 @@
   )
 
   ;; CHECK:      (func $select-loop-if-unreachable-else-noninterfering (param $x i32) (param $y i32) (result i32)
-  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:  (select
   ;; CHECK-NEXT:   (local.get $x)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.const 1)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (loop $loop (result i32)
-  ;; CHECK-NEXT:   (if (result i32)
-  ;; CHECK-NEXT:    (local.get $y)
-  ;; CHECK-NEXT:    (then
-  ;; CHECK-NEXT:     (local.get $x)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (else
-  ;; CHECK-NEXT:     (local.set $y
-  ;; CHECK-NEXT:      (i32.const 42)
+  ;; CHECK-NEXT:   (loop $loop (result i32)
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.get $x)
   ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.set $y
+  ;; CHECK-NEXT:       (i32.const 42)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (br $loop)
+  ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 1)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $select-loop-if-unreachable-else-noninterfering (param $x i32) (param $y i32) (result i32)
-    ;; The unreachable else arm modifies $y and branches back to $loop, which
-    ;; does not affect (local.get $x), so we can still optimize the select.
+    ;; TODO: The unreachable else arm modifies $y and branches back to $loop,
+    ;; which does not affect (local.get $x), so we could still optimize the
+    ;; select if we tracked loop effects instead of bailing out on loops.
     (select
       (local.get $x)
       (loop $loop (result i32)
@@ -19736,30 +19735,29 @@
   )
 
   ;; CHECK:      (func $select-unnamed-loop-if-unreachable-else (param $x i32) (param $y i32) (result i32)
-  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:  (select
   ;; CHECK-NEXT:   (local.get $x)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.const 1)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (loop (result i32)
-  ;; CHECK-NEXT:   (if (result i32)
-  ;; CHECK-NEXT:    (local.get $y)
-  ;; CHECK-NEXT:    (then
-  ;; CHECK-NEXT:     (local.get $x)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (else
-  ;; CHECK-NEXT:     (local.set $x
-  ;; CHECK-NEXT:      (i32.const 42)
+  ;; CHECK-NEXT:   (loop (result i32)
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.get $x)
   ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.set $x
+  ;; CHECK-NEXT:       (i32.const 42)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 1)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $select-unnamed-loop-if-unreachable-else (param $x i32) (param $y i32) (result i32)
-    ;; An unnamed loop cannot be branched to, so the unreachable else arm still
-    ;; cannot execute before the then arm.
+    ;; TODO: An unnamed loop cannot be branched to, so the unreachable else arm
+    ;; still cannot execute before the then arm, and we could still optimize
+    ;; the select.
     (select
       (local.get $x)
       (loop (result i32)
