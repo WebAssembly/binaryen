@@ -3134,6 +3134,12 @@ private:
     // time, it is the expressions that execute before, not after, the
     // fallthrough that can affect its value.
     while (true) {
+      if (right->is<Loop>()) {
+        // Inside a loop, expressions after the fallthrough can execute in prior
+        // iterations and affect the fallthrough value. For simplicity, give up
+        // rather than tracking those effects.
+        return false;
+      }
       auto* next = Properties::getImmediateFallthrough(
         right, getPassOptions(), *getModule());
       if (next == right) {
