@@ -3,6 +3,7 @@
 ## Current Trunk
 - Improve deprecation warnings
 - Fix `BinaryenFunction#type` type
+- add new overload for `ModuleFunctions#add` accepting a heap type
 
 ## v0.3.0 (2026-11-02T02:11Z)
 - Fix TypeBuilder `setArrayType` & `setSubType` signatures

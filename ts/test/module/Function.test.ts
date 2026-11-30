@@ -136,4 +136,61 @@ suite("Function", () => {
 )
 `);
 	});
+
+	test("`Module#functions.add` overload using HeapType.", () => {
+		const tb = new binaryen.TypeBuilder(1);
+		tb.setSignatureType(
+			0,
+			binaryen.createType([binaryen.Type.i32, binaryen.Type.i32]),
+			binaryen.Type.i32,
+		);
+		const signatureType: binaryen.HeapType = tb.buildAndDispose()[0];
+		const funcRef_b = mod.functions.add(
+			"b-function",
+			signatureType,
+			[binaryen.Type.i32, binaryen.Type.f64],
+			mod.wasm.local.tee(2, mod.wasm.i32.sub(
+				mod.wasm.local.get(0, binaryen.Type.i32),
+				mod.wasm.local.get(1, binaryen.Type.i32),
+			), binaryen.Type.i32),
+		);
+		assert.strictEqual(mod.functions.count(), 2);
+		const funcInfo_b = new binaryen.Module.Function(funcRef_b);
+		assert.partialDeepStrictEqual(funcInfo_b, {
+			module: "",
+			base: "",
+			name: "b-function",
+			params: binaryen.createType([binaryen.Type.i32, binaryen.Type.i32]),
+			results: binaryen.Type.i32,
+			numVars: 2,
+			numLocals: 4,
+		});
+		assert.deepStrictEqual(funcInfo_b.vars, [binaryen.Type.i32, binaryen.Type.f64]);
+		assert.strictEqual(funcRef_b, mod.functions.get("b-function"));
+		assert.ok(mod.validate());
+		assert.strictEqual(mod.emitText(), `(module
+ (type $0 (func (param i32 i32) (result i32)))
+ (func $a-function (param $0 i32) (param $1 i32) (result i32)
+  (local $2 i32)
+  (local $3 f64)
+  (local.tee $2
+   (i32.add
+    (local.get $0)
+    (local.get $1)
+   )
+  )
+ )
+ (func $b-function (param $0 i32) (param $1 i32) (result i32)
+  (local $2 i32)
+  (local $3 f64)
+  (local.tee $2
+   (i32.sub
+    (local.get $0)
+    (local.get $1)
+   )
+  )
+ )
+)
+`);
+	});
 });
