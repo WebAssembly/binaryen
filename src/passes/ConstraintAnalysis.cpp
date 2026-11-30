@@ -308,6 +308,7 @@ struct ConstraintAnalysis
   }
   void visitBrOn(BrOn* curr) { trapOnNull(curr, curr->desc); }
   void visitRefGetDesc(RefGetDesc* curr) { trapOnNull(curr, curr->ref); }
+  void visitI31Get(I31Get* curr) { trapOnNull(curr, curr->i31); }
   void visitCallRef(CallRef* curr) { trapOnNull(curr, curr->target); }
   void visitResume(Resume* curr) { trapOnNull(curr, curr->cont); }
 
