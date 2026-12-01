@@ -2711,7 +2711,7 @@ function wrapModule(module, self = {}) {
    * 2. `addFunction(name, heapType, varTypes, body)`        - when you already have a signature heap type created by a type builder
    */
   self['addFunction'] = function (name, arg1, arg2, arg3, arg4) {
-    if (arguments.length >= 5) {
+    if (arg4 !== undefined) {
       const params = arg1;
       const results = arg2;
       const varTypes = arg3;
