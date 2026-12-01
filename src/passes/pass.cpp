@@ -232,9 +232,6 @@ void PassRegistry::registerPasses() {
                createTypeRefiningGUFAPass);
   registerPass(
     "heap2local", "replace GC allocations with locals", createHeap2LocalPass);
-  registerPass("heap2local2",
-               "experimental reimplementation of heap2local",
-               createHeap2Local2Pass);
   registerPass("heap-store-optimization",
                "optimize heap (GC) stores",
                createHeapStoreOptimizationPass);
@@ -448,7 +445,7 @@ void PassRegistry::registerPasses() {
                "removes exports using a wildcard",
                createRemoveExportsPass);
   registerPass("remove-imports",
-               "removes imports and replaces them with nops",
+               "removes imports using a wildcard and replaces them with nops",
                createRemoveImportsPass);
   registerPass("remove-memory-init",
                "removes memory initialization",

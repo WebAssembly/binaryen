@@ -33,6 +33,8 @@ Current Trunk
   also removes most `ref.as_non_null` instructions when paired with
   `--traps-never-happen` and `--strip-refining-casts`. The pass currently
   panics on tuples and can't be used with multivalue.
+- [JS API] support `BinaryenAddFunctionWithHeapType` by adding a new overload:
+  `mod.addFunction(name, heapType, varTypes, body)`.
 
 v133
 ----
