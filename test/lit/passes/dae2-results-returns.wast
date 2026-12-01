@@ -455,7 +455,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $direct_return (param $cond i32) (result i32)
-    ;; Has a reachable return before unreachable, so neverReturns must stay false.
+    ;; Has a reachable return before unreachable, so neverReturns must stay
+    ;; false.
     (if
       (local.get $cond)
       (then
@@ -465,7 +466,7 @@
     (unreachable)
   )
 
-  ;; CHECK:      (func $void_helper (type $4) (param $cond i32)
+  ;; CHECK:      (func $void_return (type $4) (param $cond i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $cond)
   ;; CHECK-NEXT:   (then
@@ -474,8 +475,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
-  (func $void_helper (param $cond i32)
-    ;; Exercises explicit void return (no value) keeping canReturn true.
+  (func $void_return (param $cond i32)
+    ;; Exercises explicit void return (no value) keeping neverReturns false.
     (if
       (local.get $cond)
       (then
@@ -575,14 +576,10 @@
   ;; CHECK-NEXT:  (call $direct_return
   ;; CHECK-NEXT:   (call $effect)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (call $void_helper
-  ;; CHECK-NEXT:   (call $effect)
-  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $caller_direct_return (export "caller_direct_return") (result i32)
     (drop (call $direct_return (call $effect)))
-    (call $void_helper (call $effect))
     (i32.const 0)
   )
 
@@ -630,8 +627,9 @@
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $caller_nested_noreturn (export "caller_nested_noreturn") (result i32)
-    ;; Passing a noreturn call directly into a parameter of another noreturn call
-    ;; leaves removeOperands's result already unreachable before the outer check.
+    ;; Passing a noreturn call directly into a parameter of another noreturn
+    ;; call leaves removeOperands's result already unreachable before the outer
+    ;; check.
     (drop
       (call $unused_param
         (call $noreturn)

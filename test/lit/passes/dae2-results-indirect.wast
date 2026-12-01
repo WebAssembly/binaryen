@@ -624,7 +624,8 @@
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $trap2 (type $all_trap) (param $x i32) (result i32)
-    ;; Exercises multi-operand hasUnreachableOperand hitting both false and true.
+    ;; Exercises multi-operand hasUnreachableOperand hitting both false and
+    ;; true.
     (return_call $trap_two
       (local.get $x)
       (unreachable)
@@ -689,7 +690,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $tail_indirect_unreachable (type $tail_sig) (param $x i32) (result i32)
-    ;; Unreachable target or operand in return_call_indirect keeps neverReturns true.
+    ;; Unreachable target or operand in return_call_indirect keeps neverReturns
+    ;; true.
     (if
       (local.get $x)
       (then
@@ -752,6 +754,7 @@
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $caller_trap_ref (param $ref_trap (ref null $all_trap))
+    ;; All referenced $all_trap functions never return, so append unreachable.
     (drop
       (call_ref $all_trap
         (i32.const 0)
@@ -772,6 +775,7 @@
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $caller_trap_indirect
+    ;; All referenced $all_trap functions never return, so append unreachable.
     (drop
       (call_indirect $t (type $all_trap)
         (i32.const 0)
@@ -786,6 +790,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $caller_mixed (param $ref_mixed (ref null $mixed))
+    ;; $ret in $mixed can return normally, so do not append unreachable.
     (drop
       (call_ref $mixed
         (local.get $ref_mixed)
@@ -805,6 +810,7 @@
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $caller_empty (param $ref_empty (ref null $empty))
+    ;; $empty has no referenced targets so calls trap; append unreachable.
     (drop
       (call_ref $empty
         (i64.const 0)
@@ -828,6 +834,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $caller_tail (param $ref_tail (ref null $tail_sig))
+    ;; $tail_sig never returns (append unreachable); $mixed_tail_* may return.
     (drop
       (call_ref $tail_sig
         (i32.const 0)

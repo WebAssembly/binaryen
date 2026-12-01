@@ -1491,7 +1491,7 @@ Expression* Optimizer::getReplacement(Expression* curr) {
           result = exprs[0];
           break;
         default:
-          result = builder.makeBlock(exprs);
+          result = builder.makeBlock(exprs, Type::none);
           break;
       }
       exprs.clear();
