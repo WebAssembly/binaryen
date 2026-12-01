@@ -283,8 +283,8 @@ export class Module {
 	 * Validates the module. Returns `true` if valid, otherwise prints validation errors and returns `false`.
 	 * @category Validation & Optimization
 	 */
-	validate(): number {
-		return BinaryenObj["_BinaryenModuleValidate"](this[PTR]);
+	validate(): boolean {
+		return Boolean(BinaryenObj["_BinaryenModuleValidate"](this[PTR]));
 	}
 
 	/**
