@@ -1246,8 +1246,10 @@ void BasicBlockConstraintMap::approximateAndInternal(Index index,
                                                      const Constraint& c,
                                                      bool flip,
                                                      bool isCopy) {
-  // We should not be applying constraints when already unreachable.
-  assert(!unreachable);
+  if (unreachable) {
+    // Nothing to add when already unreachable.
+    return;
+  }
 
   Constraint actual = c;
   if (flip) {

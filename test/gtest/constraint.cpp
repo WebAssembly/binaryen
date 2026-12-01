@@ -563,6 +563,51 @@ TEST(ConstraintTest, TestBasicBlockConstraintMap_Set) {
   EXPECT_TRUE(map.get(0).provesNothing());
 }
 
+TEST(ConstraintTest, TestBasicBlockConstraintMap_SetContradictionImmediate) {
+  BasicBlockConstraintMap map;
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+
+  // BasicBlockConstraintMap::set(Index, const AndedConstraintSet&) applies
+  // each constraint in a loop via approximateAnd. Setting $1 <u $0 &&
+  // $1 >s 5 substitutes $0 -> 0 on the first constraint, producing an
+  // immediate contradiction ($1 <u 0) before the second constraint is
+  // applied.
+  map.set(1, {{LtU, {Index(0)}}, {GtS, {Literal(int32_t(5))}}});
+  EXPECT_TRUE(map.unreachable);
+}
+
+TEST(ConstraintTest, TestBasicBlockConstraintMap_SetContradictionMultiple) {
+  BasicBlockConstraintMap map;
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+
+  // Similarly, setting $1 == $0 && $1 != 0 && $1 <s 10 substitutes $0 -> 0
+  // on the first constraint, discovers a contradiction on the second, and
+  // applies the third via approximateAnd while already unreachable.
+  map.set(1,
+          {{Eq, {Index(0)}},
+           {Ne, {Literal(int32_t(0))}},
+           {LtS, {Literal(int32_t(10))}}});
+  EXPECT_TRUE(map.unreachable);
+}
+
+TEST(ConstraintTest, TestBasicBlockConstraintMap_ApproximateAndUnreachable) {
+  // Adding a constraint to an initially unreachable map is a no-op.
+  BasicBlockConstraintMap map;
+  EXPECT_TRUE(map.unreachable);
+  map.approximateAnd(0, {Eq, {Literal(int32_t(1))}});
+  EXPECT_TRUE(map.unreachable);
+
+  // Adding a constraint after reaching a contradiction is also a no-op.
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+  map.approximateAnd(0, {Ne, {Literal(int32_t(0))}});
+  EXPECT_TRUE(map.unreachable);
+  map.approximateAnd(0, {LtS, {Literal(int32_t(10))}});
+  EXPECT_TRUE(map.unreachable);
+}
+
 TEST(ConstraintTest, TestIncrement) {
   BasicBlockConstraintMap map;
   map.setReachable();

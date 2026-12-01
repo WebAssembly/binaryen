@@ -623,11 +623,6 @@ struct ConstraintAnalysis
       }
 
       constraints.set(set->index, value);
-      if (constraints.unreachable) {
-        // Applying the set may discover a contradiction, making this code
-        // unreachable before we can apply further constraints.
-        return;
-      }
 
       // Apply a non-nullability constraint: if we write a non-nullable value to
       // a nullable local, then we know it is now non-nullable. Note that we
@@ -716,17 +711,13 @@ struct ConstraintAnalysis
     if (branch.constraint.op == Abstract::LtS ||
         branch.constraint.op == Abstract::LeS) {
       constraints.set(branch.local, branch.constraint);
-      if (!constraints.unreachable) {
-        constraints.approximateAnd(branch.local, {GeS, {*N}});
-      }
+      constraints.approximateAnd(branch.local, {GeS, {*N}});
       return true;
     }
     if (branch.constraint.op == Abstract::LtU ||
         branch.constraint.op == Abstract::LeU) {
       constraints.set(branch.local, branch.constraint);
-      if (!constraints.unreachable) {
-        constraints.approximateAnd(branch.local, {GeU, {*N}});
-      }
+      constraints.approximateAnd(branch.local, {GeU, {*N}});
       return true;
     }
 

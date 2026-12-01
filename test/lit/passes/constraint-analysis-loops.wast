@@ -1569,6 +1569,37 @@
     )
   )
 
+  ;; CHECK:      (func $impossible-branch-signed-min (type $0)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (local.set $y
+  ;; CHECK-NEXT:   (i32.const -2147483648)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (br_if $loop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $impossible-branch-signed-min
+    (local $x i32)
+    (local $y i32)
+    ;; $y == INT32_MIN, so $x <s $y is an immediate contradiction discovered
+    ;; during branch range extension before the following $x >=s 0 constraint
+    ;; is applied.
+    (local.set $y
+      (i32.const -2147483648)
+    )
+    (loop $loop
+      (br_if $loop
+        (i32.lt_s
+          (local.get $x)
+          (local.get $y)
+        )
+      )
+    )
+  )
+
   ;; CHECK:      (func $add-overflow (type $1) (param $x i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (i32.ge_s
