@@ -579,6 +579,16 @@ add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
 
 if(BUILD_TOOLS)
+  set_property(SOURCE src/binaryen-c.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS BUILD_TOOLS)
+  target_sources(binaryen PRIVATE
+    src/tools/fuzzing/fuzz-stats.cpp
+    src/tools/fuzzing/fuzzing.cpp
+    src/tools/fuzzing/heap-types.cpp
+    src/tools/fuzzing/parameters.cpp
+    src/tools/fuzzing/random.cpp
+  )
+
   # Build binaryen tools
   add_subdirectory(src/tools)
 endif()

@@ -38,6 +38,10 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef BUILD_TOOLS
+#include "tools/fuzzing.h"
+#endif
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -6177,6 +6181,21 @@ BinaryenModuleRef BinaryenModuleParseWithFeatures(const char* text,
   }
   return wasm;
 }
+
+#ifdef BUILD_TOOLS
+void BinaryenModuleTranslateToFuzz(BinaryenModuleRef module,
+                                   const char* input,
+                                   size_t inputSize) {
+  assert(module);
+  assert(input || !inputSize);
+  std::vector<char> bytes;
+  if (inputSize) {
+    bytes.assign(input, input + inputSize);
+  }
+  TranslateToFuzzReader reader{FuzzParams{}, *module, std::move(bytes)};
+  reader.build();
+}
+#endif
 
 void BinaryenModulePrint(BinaryenModuleRef module) {
   std::cout << *(Module*)module;
