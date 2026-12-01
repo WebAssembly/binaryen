@@ -424,7 +424,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $loop-array-len-bound (param $arr (ref $Array))
-    ;; Same with array.len as the loop bound.
+    ;; Same with array.len as the loop bound, and flipped comparison in the loop.
     (local $i i32)
     (loop $loop
       (if
@@ -435,6 +435,7 @@
           )
         )
         (then
+          ;; This is 1.
           (drop
             (i32.ge_s
               (local.get $i)
