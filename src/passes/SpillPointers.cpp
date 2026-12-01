@@ -47,7 +47,8 @@ struct LocalizePointerOperands
   LocalizePointerOperands(Type pointerType) : pointerType(pointerType) {}
 
   void visitExpression(Expression* curr) {
-    bool calls = curr->is<Call>() || curr->is<CallIndirect>();
+    bool calls =
+      curr->is<Call>() || curr->is<CallIndirect>() || curr->is<CallRef>();
     for (auto* child : ChildIterator(curr)) {
       calls |= hasCalls.contains(child);
     }
@@ -55,6 +56,8 @@ struct LocalizePointerOperands
       hasCalls.insert(curr);
     }
 
+    // Check if a pointer appears before a call. In that case, it must be
+    // spilled.
     bool pointer = false;
     bool needsLocals = false;
     ValueChildIterator children(curr);
@@ -123,6 +126,7 @@ struct SpillPointers
 
   void visitCall(Call* curr) { visitSpillable(curr); }
   void visitCallIndirect(CallIndirect* curr) { visitSpillable(curr); }
+  void visitCallRef(CallRef* curr) { visitSpillable(curr); }
 
   // main entry point
 
@@ -227,7 +231,9 @@ struct SpillPointers
     auto* block = builder.makeBlock();
     // move the operands into locals, as we must spill after they are executed
     auto handleOperand = [&](Expression*& operand) {
-      auto temp = builder.addVar(func, operand->type);
+      auto type = operand->type;
+      auto temp = builder.addVar(
+        func, TypeUpdating::getValidLocalType(type, module->features));
       auto* set = builder.makeLocalSet(temp, operand);
       block->list.push_back(set);
       block->finalize();
@@ -235,7 +241,8 @@ struct SpillPointers
         // this is something we track, and it's moving - update
         actualPointers[&operand] = &set->value;
       }
-      operand = builder.makeLocalGet(temp, operand->type);
+      operand =
+        TypeUpdating::fixLocalGet(builder.makeLocalGet(temp, type), *module);
     };
     if (call->is<Call>()) {
       for (auto*& operand : call->cast<Call>()->operands) {
@@ -246,6 +253,11 @@ struct SpillPointers
         handleOperand(operand);
       }
       handleOperand(call->cast<CallIndirect>()->target);
+    } else if (call->is<CallRef>()) {
+      for (auto*& operand : call->cast<CallRef>()->operands) {
+        handleOperand(operand);
+      }
+      handleOperand(call->cast<CallRef>()->target);
     } else {
       WASM_UNREACHABLE("unexpected expr");
     }
