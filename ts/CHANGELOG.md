@@ -3,15 +3,16 @@
 ## Current Trunk
 - Improve deprecation warnings
 - Fix `BinaryenFunction#type` type
-- add new overload for `ModuleFunctions#add` accepting a heap type
+- Fix `Module#validate` return type
+- Add new overload for `ModuleFunctions#add` accepting a heap type (#9437)
 
 ## v0.3.0 (2026-11-02T02:11Z)
 - Fix TypeBuilder `setArrayType` & `setSubType` signatures
 - Expose heap types `exn` & `noexn`, and ref types `exnref` & `nullexnref` (#9057)
 - Update `throw_ref` & `try_table` (#9057)
 - Add `ThrowRef` & `TryTable` expression classes (#9057)
-- fix `ExpressionBuilder#ref.func` heap type argument
-- remove `isSigned` parameter from `wasm.{struct,array}.get()` (#9311)
+- Fix `ExpressionBuilder#ref.func` heap type argument
+- Remove `isSigned` parameter from `wasm.{struct,array}.get()` (#9311)
 
 ## v0.2.0 (2026-09-19T00:33Z)
 - Add library API for `waitqueue` instructions (#9039, #9044)
