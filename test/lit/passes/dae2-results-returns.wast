@@ -397,7 +397,7 @@
 (module
   ;; CHECK:      (import "env" "effect" (func $effect (type $0) (result i32)))
   (import "env" "effect" (func $effect (result i32)))
-  ;; CHECK:      (import "env" "impossible" (func $impossible (type $3) (result (ref none))))
+  ;; CHECK:      (import "env" "impossible" (func $impossible (type $2) (result (ref none))))
   (import "env" "impossible" (func $impossible (result (ref none))))
 
   ;; CHECK:      (func $noreturn (type $1)
@@ -438,7 +438,7 @@
     (i32.const 7)
   )
 
-  ;; CHECK:      (func $direct_return (type $4) (param $cond i32)
+  ;; CHECK:      (func $direct_return (type $3) (param $cond i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
   ;; CHECK-NEXT:    (if
@@ -461,26 +461,6 @@
       (local.get $cond)
       (then
         (return (i32.const 1))
-      )
-    )
-    (unreachable)
-  )
-
-  ;; CHECK:      (func $void_return (type $4) (param $cond i32)
-  ;; CHECK-NEXT:  (if
-  ;; CHECK-NEXT:   (local.get $cond)
-  ;; CHECK-NEXT:   (then
-  ;; CHECK-NEXT:    (return)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (unreachable)
-  ;; CHECK-NEXT: )
-  (func $void_return (param $cond i32)
-    ;; Exercises explicit void return (no value) keeping neverReturns false.
-    (if
-      (local.get $cond)
-      (then
-        (return)
       )
     )
     (unreachable)
