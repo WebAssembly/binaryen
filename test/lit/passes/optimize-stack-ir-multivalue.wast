@@ -17,29 +17,21 @@
 
   ;; CHECK:      (type $4 (func (result eqref)))
 
-  ;; CHECK:      (type $5 (func (result anyref (ref exn))))
+  ;; CHECK:      (type $5 (func (result i32 f64)))
 
-  ;; CHECK:      (type $6 (func (param anyref)))
+  ;; CHECK:      (type $6 (func (result i32 f64 anyref eqref)))
 
-  ;; CHECK:      (type $7 (func (result i32 f64)))
+  ;; CHECK:      (type $7 (func (result i32 f64 anyref anyref)))
 
-  ;; CHECK:      (type $8 (func (result i32 f64 anyref eqref)))
+  ;; CHECK:      (type $8 (func (param f64) (result i32 anyref anyref)))
 
-  ;; CHECK:      (type $9 (func (result i32 f64 anyref anyref)))
+  ;; CHECK:      (type $9 (func (result i32 (ref eq))))
 
-  ;; CHECK:      (type $10 (func (param f64) (result i32 anyref anyref)))
+  ;; CHECK:      (type $10 (func (param i32 (ref eq))))
 
-  ;; CHECK:      (type $11 (func (param externref) (result i32)))
+  ;; CHECK:      (type $11 (func (result i32 eqref)))
 
-  ;; CHECK:      (type $12 (func (result i32 (ref eq))))
-
-  ;; CHECK:      (type $13 (func (param i32 (ref eq))))
-
-  ;; CHECK:      (type $14 (func (result i32 eqref)))
-
-  ;; CHECK:      (type $15 (func (param i32 eqref)))
-
-  ;; CHECK:      (tag $tag (type $6) (param anyref))
+  ;; CHECK:      (type $12 (func (param i32 eqref)))
 
   ;; CHECK:      (func $multivalue-return (type $1) (result i32 f64 anyref)
   ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
@@ -56,29 +48,21 @@
 
   ;; ROUNDTRIP:      (type $4 (func (result eqref)))
 
-  ;; ROUNDTRIP:      (type $5 (func (result anyref (ref exn))))
+  ;; ROUNDTRIP:      (type $5 (func (result i32 f64)))
 
-  ;; ROUNDTRIP:      (type $6 (func (param anyref)))
+  ;; ROUNDTRIP:      (type $6 (func (result i32 f64 anyref eqref)))
 
-  ;; ROUNDTRIP:      (type $7 (func (result i32 f64)))
+  ;; ROUNDTRIP:      (type $7 (func (result i32 f64 anyref anyref)))
 
-  ;; ROUNDTRIP:      (type $8 (func (result i32 f64 anyref eqref)))
+  ;; ROUNDTRIP:      (type $8 (func (param f64) (result i32 anyref anyref)))
 
-  ;; ROUNDTRIP:      (type $9 (func (result i32 f64 anyref anyref)))
+  ;; ROUNDTRIP:      (type $9 (func (result i32 (ref eq))))
 
-  ;; ROUNDTRIP:      (type $10 (func (param f64) (result i32 anyref anyref)))
+  ;; ROUNDTRIP:      (type $10 (func (param i32 (ref eq))))
 
-  ;; ROUNDTRIP:      (type $11 (func (param externref) (result i32)))
+  ;; ROUNDTRIP:      (type $11 (func (result i32 eqref)))
 
-  ;; ROUNDTRIP:      (type $12 (func (result i32 (ref eq))))
-
-  ;; ROUNDTRIP:      (type $13 (func (param i32 (ref eq))))
-
-  ;; ROUNDTRIP:      (type $14 (func (result i32 eqref)))
-
-  ;; ROUNDTRIP:      (type $15 (func (param i32 eqref)))
-
-  ;; ROUNDTRIP:      (tag $tag (type $6) (param anyref))
+  ;; ROUNDTRIP:      (type $12 (func (param i32 eqref)))
 
   ;; ROUNDTRIP:      (func $multivalue-return (type $1) (result i32 f64 anyref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
@@ -105,7 +89,7 @@
     )
   )
 
-  ;; CHECK:      (func $multivalue-return-too-short (type $7) (result i32 f64)
+  ;; CHECK:      (func $multivalue-return-too-short (type $5) (result i32 f64)
   ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  local.tee $temp
@@ -114,7 +98,7 @@
   ;; CHECK-NEXT:  tuple.extract 3 1
   ;; CHECK-NEXT:  tuple.make 2
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $multivalue-return-too-short (type $7) (result i32 f64)
+  ;; ROUNDTRIP:      (func $multivalue-return-too-short (type $5) (result i32 f64)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
@@ -150,13 +134,13 @@
     )
   )
 
-  ;; CHECK:      (func $multivalue-return-extra (type $8) (result i32 f64 anyref eqref)
+  ;; CHECK:      (func $multivalue-return-extra (type $6) (result i32 f64 anyref eqref)
   ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  ref.null none
   ;; CHECK-NEXT:  tuple.make 4
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $multivalue-return-extra (type $8) (result i32 f64 anyref eqref)
+  ;; ROUNDTRIP:      (func $multivalue-return-extra (type $6) (result i32 f64 anyref eqref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
@@ -184,7 +168,7 @@
     )
   )
 
-  ;; CHECK:      (func $multivalue-return-extra-middle (type $9) (result i32 f64 anyref anyref)
+  ;; CHECK:      (func $multivalue-return-extra-middle (type $7) (result i32 f64 anyref anyref)
   ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  local.tee $temp
@@ -196,7 +180,7 @@
   ;; CHECK-NEXT:  tuple.extract 3 2
   ;; CHECK-NEXT:  tuple.make 4
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $multivalue-return-extra-middle (type $9) (result i32 f64 anyref anyref)
+  ;; ROUNDTRIP:      (func $multivalue-return-extra-middle (type $7) (result i32 f64 anyref anyref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
@@ -339,7 +323,7 @@
     )
   )
 
-  ;; CHECK:      (func $multivalue-return-bad-extract (type $10) (param $other f64) (result i32 anyref anyref)
+  ;; CHECK:      (func $multivalue-return-bad-extract (type $8) (param $other f64) (result i32 anyref anyref)
   ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  local.tee $temp
@@ -350,7 +334,7 @@
   ;; CHECK-NEXT:  tuple.extract 3 2
   ;; CHECK-NEXT:  tuple.make 3
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $multivalue-return-bad-extract (type $10) (param $other f64) (result i32 anyref anyref)
+  ;; ROUNDTRIP:      (func $multivalue-return-bad-extract (type $8) (param $other f64) (result i32 anyref anyref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $2 f64)
   ;; ROUNDTRIP-NEXT:  (local $3 anyref)
@@ -620,25 +604,13 @@
     )
   )
 
-  (tag $tag (param anyref))
-
-  ;; CHECK:      (func $unreachable-call (type $11) (param $0 externref) (result i32)
-  ;; CHECK-NEXT:  unreachable
-  ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $unreachable-call (type $11) (param $0 externref) (result i32)
-  ;; ROUNDTRIP-NEXT:  unreachable
-  ;; ROUNDTRIP-NEXT: )
-  (func $unreachable-call (param externref) (result i32)
-    (unreachable)
-  )
-
-  ;; CHECK:      (func $make-nondefaultable (type $12) (result i32 (ref eq))
+  ;; CHECK:      (func $make-nondefaultable (type $9) (result i32 (ref eq))
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  ref.i31
   ;; CHECK-NEXT:  tuple.make 2
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $make-nondefaultable (type $12) (result i32 (ref eq))
+  ;; ROUNDTRIP:      (func $make-nondefaultable (type $9) (result i32 (ref eq))
   ;; ROUNDTRIP-NEXT:  i32.const 0
   ;; ROUNDTRIP-NEXT:  i32.const 1
   ;; ROUNDTRIP-NEXT:  ref.i31
@@ -653,20 +625,20 @@
     )
   )
 
-  ;; CHECK:      (func $use-nondefaultable (type $13) (param $0 i32) (param $1 (ref eq))
+  ;; CHECK:      (func $use-nondefaultable (type $10) (param $0 i32) (param $1 (ref eq))
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $use-nondefaultable (type $13) (param $0 i32) (param $1 (ref eq))
+  ;; ROUNDTRIP:      (func $use-nondefaultable (type $10) (param $0 i32) (param $1 (ref eq))
   ;; ROUNDTRIP-NEXT: )
   (func $use-nondefaultable (param i32 (ref eq))
   )
 
-  ;; CHECK:      (func $make-defaultable (type $14) (result i32 eqref)
+  ;; CHECK:      (func $make-defaultable (type $11) (result i32 eqref)
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  ref.i31
   ;; CHECK-NEXT:  tuple.make 2
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $make-defaultable (type $14) (result i32 eqref)
+  ;; ROUNDTRIP:      (func $make-defaultable (type $11) (result i32 eqref)
   ;; ROUNDTRIP-NEXT:  i32.const 0
   ;; ROUNDTRIP-NEXT:  i32.const 1
   ;; ROUNDTRIP-NEXT:  ref.i31
@@ -681,9 +653,9 @@
     )
   )
 
-  ;; CHECK:      (func $use-defaultable (type $15) (param $0 i32) (param $1 eqref)
+  ;; CHECK:      (func $use-defaultable (type $12) (param $0 i32) (param $1 eqref)
   ;; CHECK-NEXT: )
-  ;; ROUNDTRIP:      (func $use-defaultable (type $15) (param $0 i32) (param $1 eqref)
+  ;; ROUNDTRIP:      (func $use-defaultable (type $12) (param $0 i32) (param $1 eqref)
   ;; ROUNDTRIP-NEXT: )
   (func $use-defaultable (param i32 eqref)
   )
@@ -1032,28 +1004,20 @@
   ;; CHECK-NEXT:  local.get $temp
   ;; CHECK-NEXT:  tuple.extract 2 1
   ;; CHECK-NEXT:  call $use-nondefaultable
-  ;; CHECK-NEXT:  block $catch (type $5) (result anyref (ref exn))
-  ;; CHECK-NEXT:   try_table (catch_ref $tag $catch)
+  ;; CHECK-NEXT:  block $catch
+  ;; CHECK-NEXT:   try_table (catch_all $catch)
   ;; CHECK-NEXT:    unreachable
   ;; CHECK-NEXT:   end
   ;; CHECK-NEXT:   unreachable
   ;; CHECK-NEXT:  end
-  ;; CHECK-NEXT:  tuple.extract 2 0
-  ;; CHECK-NEXT:  ref.test (ref i31)
-  ;; CHECK-NEXT:  if
-  ;; CHECK-NEXT:   local.get $temp
-  ;; CHECK-NEXT:   tuple.extract 2 1
-  ;; CHECK-NEXT:   return
-  ;; CHECK-NEXT:  end
-  ;; CHECK-NEXT:  unreachable
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  tuple.extract 2 1
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $try-table-unreachable-nondefaultable (type $0) (result (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 (ref eq)))
   ;; ROUNDTRIP-NEXT:  (local $scratch_3 i32)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 (tuple anyref (ref exn)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 anyref)
   ;; ROUNDTRIP-NEXT:  call $make-nondefaultable
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 2 0
@@ -1063,31 +1027,19 @@
   ;; ROUNDTRIP-NEXT:  local.tee $temp
   ;; ROUNDTRIP-NEXT:  local.get $1
   ;; ROUNDTRIP-NEXT:  call $use-nondefaultable
-  ;; ROUNDTRIP-NEXT:  block $catch (type $5) (result anyref (ref exn))
-  ;; ROUNDTRIP-NEXT:   try_table (catch_ref $tag $catch)
+  ;; ROUNDTRIP-NEXT:  block $catch
+  ;; ROUNDTRIP-NEXT:   try_table (catch_all $catch)
   ;; ROUNDTRIP-NEXT:    unreachable
   ;; ROUNDTRIP-NEXT:   end
   ;; ROUNDTRIP-NEXT:   unreachable
   ;; ROUNDTRIP-NEXT:  end
-  ;; ROUNDTRIP-NEXT:  local.tee $scratch_4
-  ;; ROUNDTRIP-NEXT:  tuple.extract 2 0
-  ;; ROUNDTRIP-NEXT:  local.set $scratch_5
-  ;; ROUNDTRIP-NEXT:  local.get $scratch_4
-  ;; ROUNDTRIP-NEXT:  tuple.extract 2 1
-  ;; ROUNDTRIP-NEXT:  drop
-  ;; ROUNDTRIP-NEXT:  local.get $scratch_5
-  ;; ROUNDTRIP-NEXT:  ref.test (ref i31)
-  ;; ROUNDTRIP-NEXT:  if
-  ;; ROUNDTRIP-NEXT:   local.get $1
-  ;; ROUNDTRIP-NEXT:   return
-  ;; ROUNDTRIP-NEXT:  end
-  ;; ROUNDTRIP-NEXT:  unreachable
+  ;; ROUNDTRIP-NEXT:  local.get $1
   ;; ROUNDTRIP-NEXT: )
   (func $try-table-unreachable-nondefaultable (result (ref eq))
     (local $temp (tuple i32 (ref eq)))
     ;; A try_table whose body has no reachable throwing instructions leaves the
-    ;; subsequent if unreachable in LocalGraph, so the remaining local.get is
-    ;; omitted from setInfluences, but StackIR dce retains the if and the get.
+    ;; subsequent local.get unreachable in LocalGraph (omitted from
+    ;; setInfluences), while StackIR dce retains the block end and the get.
     ;; Structural dominance must still keep the local.tee.
     (call $use-nondefaultable
       (tuple.extract 2 0
@@ -1099,80 +1051,43 @@
         (local.get $temp)
       )
     )
-    (if
-      (ref.test (ref i31)
-        (tuple.extract 2 0
-          (block $catch (result anyref (ref exn))
-            (try_table (catch_ref $tag $catch)
-              (drop
-                (call $unreachable-call
-                  (tuple.extract 2 0
-                    (unreachable)
-                  )
-                )
-              )
-            )
-            (unreachable)
-          )
-        )
+    (block $catch
+      (try_table (catch_all $catch)
+        (unreachable)
       )
-      (then
-        (return
-          (tuple.extract 2 1
-            (local.get $temp)
-          )
-        )
-      )
+      (unreachable)
     )
-    (unreachable)
+    (tuple.extract 2 1
+      (local.get $temp)
+    )
   )
 
   ;; CHECK:      (func $try-table-unreachable-defaultable (type $4) (result eqref)
   ;; CHECK-NEXT:  (local $temp (tuple i32 eqref))
   ;; CHECK-NEXT:  call $make-defaultable
   ;; CHECK-NEXT:  call $use-defaultable
-  ;; CHECK-NEXT:  block $catch (type $5) (result anyref (ref exn))
-  ;; CHECK-NEXT:   try_table (catch_ref $tag $catch)
+  ;; CHECK-NEXT:  block $catch
+  ;; CHECK-NEXT:   try_table (catch_all $catch)
   ;; CHECK-NEXT:    unreachable
   ;; CHECK-NEXT:   end
   ;; CHECK-NEXT:   unreachable
   ;; CHECK-NEXT:  end
-  ;; CHECK-NEXT:  tuple.extract 2 0
-  ;; CHECK-NEXT:  ref.test (ref i31)
-  ;; CHECK-NEXT:  if
-  ;; CHECK-NEXT:   local.get $temp
-  ;; CHECK-NEXT:   tuple.extract 2 1
-  ;; CHECK-NEXT:   return
-  ;; CHECK-NEXT:  end
-  ;; CHECK-NEXT:  unreachable
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  tuple.extract 2 1
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $try-table-unreachable-defaultable (type $4) (result eqref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 eqref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 eqref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_3 (tuple anyref (ref exn)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 anyref)
   ;; ROUNDTRIP-NEXT:  call $make-defaultable
   ;; ROUNDTRIP-NEXT:  call $use-defaultable
-  ;; ROUNDTRIP-NEXT:  block $catch (type $5) (result anyref (ref exn))
-  ;; ROUNDTRIP-NEXT:   try_table (catch_ref $tag $catch)
+  ;; ROUNDTRIP-NEXT:  block $catch
+  ;; ROUNDTRIP-NEXT:   try_table (catch_all $catch)
   ;; ROUNDTRIP-NEXT:    unreachable
   ;; ROUNDTRIP-NEXT:   end
   ;; ROUNDTRIP-NEXT:   unreachable
   ;; ROUNDTRIP-NEXT:  end
-  ;; ROUNDTRIP-NEXT:  local.tee $scratch_3
-  ;; ROUNDTRIP-NEXT:  tuple.extract 2 0
-  ;; ROUNDTRIP-NEXT:  local.set $scratch_4
-  ;; ROUNDTRIP-NEXT:  local.get $scratch_3
-  ;; ROUNDTRIP-NEXT:  tuple.extract 2 1
-  ;; ROUNDTRIP-NEXT:  drop
-  ;; ROUNDTRIP-NEXT:  local.get $scratch_4
-  ;; ROUNDTRIP-NEXT:  ref.test (ref i31)
-  ;; ROUNDTRIP-NEXT:  if
-  ;; ROUNDTRIP-NEXT:   local.get $1
-  ;; ROUNDTRIP-NEXT:   return
-  ;; ROUNDTRIP-NEXT:  end
-  ;; ROUNDTRIP-NEXT:  unreachable
+  ;; ROUNDTRIP-NEXT:  local.get $1
   ;; ROUNDTRIP-NEXT: )
   (func $try-table-unreachable-defaultable (result eqref)
     (local $temp (tuple i32 eqref))
@@ -1189,31 +1104,14 @@
         (local.get $temp)
       )
     )
-    (if
-      (ref.test (ref i31)
-        (tuple.extract 2 0
-          (block $catch (result anyref (ref exn))
-            (try_table (catch_ref $tag $catch)
-              (drop
-                (call $unreachable-call
-                  (tuple.extract 2 0
-                    (unreachable)
-                  )
-                )
-              )
-            )
-            (unreachable)
-          )
-        )
+    (block $catch
+      (try_table (catch_all $catch)
+        (unreachable)
       )
-      (then
-        (return
-          (tuple.extract 2 1
-            (local.get $temp)
-          )
-        )
-      )
+      (unreachable)
     )
-    (unreachable)
+    (tuple.extract 2 1
+      (local.get $temp)
+    )
   )
 )
