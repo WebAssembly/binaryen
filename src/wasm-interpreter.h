@@ -3193,6 +3193,8 @@ public:
 template<typename SubType>
 class ModuleRunnerBase : public ExpressionRunner<SubType> {
 public:
+  static constexpr bool canAccessImportedMemory = true;
+
   //
   // You need to implement one of these to create a concrete interpreter. The
   // ExternalInterface provides embedding-specific functionality like calling
@@ -3856,6 +3858,9 @@ private:
     Export* memoryExport = nullptr;
     for (auto* memory = instance->wasm.getMemory(name); memory->imported();
          memory = instance->wasm.getMemory(*memoryExport->getInternalName())) {
+      if constexpr (!SubType::canAccessImportedMemory) {
+        trap("access to imported memory");
+      }
       instance = instance->linkedInstances.at(memory->module).get();
       memoryExport = instance->wasm.getExport(memory->base);
     }
@@ -3878,6 +3883,12 @@ private:
       }
 
       auto* memory = wasm.getMemory(segment->memory);
+      if (!SubType::canAccessImportedMemory && memory->imported()) {
+        // The segment will initialize the host memory at runtime. Later
+        // instructions in this instance still see it as dropped.
+        droppedDataSegments.insert(segment->name);
+        continue;
+      }
 
       Const zero;
       zero.value = Literal::makeFromInt32(0, memory->addressType);
