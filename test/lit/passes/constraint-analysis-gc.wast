@@ -329,4 +329,103 @@
       (local.get $a)
     )
   )
+
+  ;; CHECK:      (func $contradiction-before-non-null (type $8) (param $p (ref any))
+  ;; CHECK-NEXT:  (local $a anyref)
+  ;; CHECK-NEXT:  (local $b anyref)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (local.get $p)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $b
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $contradiction-before-non-null (param $p (ref any))
+    (local $a anyref)
+    (local $b anyref)
+    ;; $a gets Eq $p and Ne null, while $p only gets Eq $a. Inside the
+    ;; if-then branch $p gets Eq null, so assigning $a to $b discovers a
+    ;; contradiction (making constraints unreachable) before the non-nullability
+    ;; constraint for $b is applied.
+    (local.set $a
+      (local.get $p)
+    )
+    (if
+      (ref.is_null
+        (local.get $p)
+      )
+      (then
+        (local.set $b
+          (ref.as_non_null
+            (local.get $a)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $contradiction-before-non-null-nullable-param (type $9) (param $p anyref)
+  ;; CHECK-NEXT:  (local $a anyref)
+  ;; CHECK-NEXT:  (local $b anyref)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $b
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $contradiction-before-non-null-nullable-param (param $p anyref)
+    (local $a anyref)
+    (local $b anyref)
+    ;; Same contradiction with a nullable parameter and a trailing check that
+    ;; becomes unreachable after the contradictory local.set.
+    (local.set $a
+      (ref.as_non_null
+        (local.get $p)
+      )
+    )
+    (if
+      (ref.is_null
+        (local.get $p)
+      )
+      (then
+        (local.set $b
+          (ref.as_non_null
+            (local.get $a)
+          )
+        )
+        (drop
+          (ref.is_null
+            (local.get $b)
+          )
+        )
+      )
+    )
+  )
 )

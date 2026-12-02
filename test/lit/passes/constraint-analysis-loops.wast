@@ -1569,6 +1569,41 @@
     )
   )
 
+  ;; CHECK:      (func $impossible-branch-signed-min (type $0)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (local.set $y
+  ;; CHECK-NEXT:   (i32.const -2147483648)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (br_if $loop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $impossible-branch-signed-min
+    (local $x i32)
+    (local $y i32)
+    ;; $x defaults to 0 and $y is INT32_MIN. On the taken branch of $x <s $y,
+    ;; loop widening turns $x == 0 into the range $x <s $y && $x >=s 0 by first
+    ;; setting $x <s $y and then adding $x >=s 0. Because $y is INT32_MIN,
+    ;; setting $x <s $y immediately discovers a contradiction (making the branch
+    ;; unreachable) before $x >=s 0 is added, so we must handle adding further
+    ;; constraints to an already-unreachable state without asserting and infer
+    ;; 0 for the condition.
+    (local.set $y
+      (i32.const -2147483648)
+    )
+    (loop $loop
+      (br_if $loop
+        (i32.lt_s
+          (local.get $x)
+          (local.get $y)
+        )
+      )
+    )
+  )
+
   ;; CHECK:      (func $add-overflow (type $1) (param $x i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (i32.ge_s
