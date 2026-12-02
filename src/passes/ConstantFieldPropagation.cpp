@@ -266,7 +266,8 @@ struct FunctionOptimizer : public WalkerPass<PostWalker<FunctionOptimizer>> {
       return;
     }
 
-    if (order && *order != MemoryOrder::Unordered) {
+    if (order && *order != MemoryOrder::Unordered && heapType.isShared() &&
+        heapType.getStruct().fields[index].mutable_ == Mutable) {
       // The analysis we're basing the optimization on is not precise enough to
       // rule out the field being used to synchronize between a write of the
       // constant value and a subsequent read on another thread. This
