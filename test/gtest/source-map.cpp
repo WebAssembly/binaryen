@@ -888,8 +888,8 @@ TEST_F(SourceMapTest, RangesDoNotMergeAcrossFunctions) {
     "f_unmapped", {}, Signature(Type::none, Type::none), {}, builder.makeNop());
   m1.addFunction(std::move(fUnmapped));
 
-  // f2: ALSO uses SharedName at j == 0; must be a separate top-level range from
-  // f1.
+  // f2: ALSO uses SharedName at frameIdx == 0; must be a separate top-level
+  // range from f1.
   auto* f2Nop = builder.makeNop();
   auto f2 = builder.makeFunction(
     "f2", {}, Signature(Type::none, Type::none), {}, f2Nop);
@@ -897,8 +897,8 @@ TEST_F(SourceMapTest, RangesDoNotMergeAcrossFunctions) {
     Function::DebugLocation{0, 12, 4, std::optional<BinaryLocation>(0)}};
   m1.addFunction(std::move(f2));
 
-  // f3 and f4: two adjacent functions with unnamed j == 0 frames; must also
-  // emit two distinct top-level 'EE' ranges rather than merging across
+  // f3 and f4: two adjacent functions with unnamed frameIdx == 0 frames; must
+  // also emit two distinct top-level 'EE' ranges rather than merging across
   // functions.
   auto* f3Nop = builder.makeNop();
   auto f3 = builder.makeFunction(

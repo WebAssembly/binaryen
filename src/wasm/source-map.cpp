@@ -625,14 +625,15 @@ ScopePos nextScopePos(ScopePos p) {
 // OriginalScope within a source file:
 //  - Named: grouped by (fileIndex, symbolNameIndex), so all locations
 //    belonging to the same named function share one OriginalScope.
-//  - UnnamedOuter (j == 0, no symbol name): grouped by (fileIndex, Wasm
+//  - UnnamedOuter (frameIdx == 0, no symbol name): grouped by (fileIndex, Wasm
 //    funcIdx), keeping all locations of an unnamed Wasm function in one scope
 //    without merging distinct unnamed functions in the same file.
-//  - UnnamedInlined (j > 0, no symbol name): grouped by (fileIndex, caller's
-//    file/line/col), keeping all instructions from a single inlined call in one
-//    scope and one GeneratedRange while distinguishing different unnamed
-//    callees (and separating an unnamed callee from an unnamed caller in the
-//    same file, as we do not want them to get merged into a single scope).
+//  - UnnamedInlined (frameIdx > 0, no symbol name): grouped by (fileIndex,
+//    caller's file/line/col), keeping all instructions from a single inlined
+//    call in one scope and one GeneratedRange while distinguishing different
+//    unnamed callees (and separating an unnamed callee from an unnamed caller
+//    in the same file, as we do not want them to get merged into a single
+//    scope).
 enum class ScopeKeyKind { Named, UnnamedOuter, UnnamedInlined };
 
 struct ScopeKey {
@@ -651,16 +652,17 @@ struct ScopeKey {
   }
 };
 
-ScopeKey
-makeScopeKey(size_t funcIdx, const Function::DebugLocations& locs, size_t j) {
-  const auto& dl = locs[j];
+ScopeKey makeScopeKey(size_t funcIdx,
+                      const Function::DebugLocations& locs,
+                      size_t frameIdx) {
+  const auto& dl = locs[frameIdx];
   if (dl.symbolNameIndex) {
     return {dl.fileIndex, ScopeKeyKind::Named, *dl.symbolNameIndex, 0, 0};
   }
-  if (j == 0) {
+  if (frameIdx == 0) {
     return {dl.fileIndex, ScopeKeyKind::UnnamedOuter, funcIdx, 0, 0};
   }
-  const auto& caller = locs[j - 1];
+  const auto& caller = locs[frameIdx - 1];
   return {dl.fileIndex,
           ScopeKeyKind::UnnamedInlined,
           caller.fileIndex,
@@ -693,12 +695,12 @@ collectScopeBounds(const SourceMapLocations& locations,
     if (!locs) {
       continue;
     }
-    for (size_t j = 0; j < locs->size(); ++j) {
-      const auto& dl = (*locs)[j];
+    for (size_t frameIdx = 0; frameIdx < locs->size(); ++frameIdx) {
+      const auto& dl = (*locs)[frameIdx];
       if (dl.fileIndex >= numFiles) {
         continue;
       }
-      ScopeKey key = makeScopeKey(funcIdx, *locs, j);
+      ScopeKey key = makeScopeKey(funcIdx, *locs, frameIdx);
       ScopePos pos = toScopePos(dl);
       auto it = scopeBoundsMap.find(key);
       if (it == scopeBoundsMap.end()) {
@@ -935,20 +937,21 @@ buildRanges(const SourceMapLocations& locations,
       continue;
     }
     SmallVector<TargetFrame, 4> targetFrames;
-    for (size_t j = 0; j < locs->size(); ++j) {
-      const auto& dl = (*locs)[j];
+    for (size_t frameIdx = 0; frameIdx < locs->size(); ++frameIdx) {
+      const auto& dl = (*locs)[frameIdx];
       TargetFrame tf;
       if (dl.fileIndex < numFiles) {
-        auto it = scopeIndices.find(makeScopeKey(funcIdx, *locs, j));
+        auto it = scopeIndices.find(makeScopeKey(funcIdx, *locs, frameIdx));
         if (it != scopeIndices.end()) {
           tf.def = ScopeDef{dl.fileIndex, it->second};
         }
       }
-      tf.isStackFrame = (j == 0);
-      if (j > 0 && tf.def && (*locs)[j - 1].fileIndex < numFiles) {
-        tf.callSite = CallSite{(*locs)[j - 1].fileIndex,
-                               (*locs)[j - 1].lineNumber,
-                               (*locs)[j - 1].columnNumber};
+      tf.isStackFrame = (frameIdx == 0);
+      if (frameIdx > 0 && tf.def &&
+          (*locs)[frameIdx - 1].fileIndex < numFiles) {
+        tf.callSite = CallSite{(*locs)[frameIdx - 1].fileIndex,
+                               (*locs)[frameIdx - 1].lineNumber,
+                               (*locs)[frameIdx - 1].columnNumber};
       }
       targetFrames.push_back(tf);
     }
@@ -962,11 +965,11 @@ buildRanges(const SourceMapLocations& locations,
       closeTopRange(closeOff);
     }
     gapOffset.reset();
-    for (size_t d = common; d < targetFrames.size(); ++d) {
+    for (size_t frameIdx = common; frameIdx < targetFrames.size(); ++frameIdx) {
       OutRange r;
       r.startOffset = offset;
       r.endOffset = offset;
-      r.frame = targetFrames[d];
+      r.frame = targetFrames[frameIdx];
       openStack.push_back(std::move(r));
     }
   }
@@ -1112,17 +1115,18 @@ void SourceMapWriter::writeScopesAndRanges(
   // can reconstruct inlined call stacks. Binaryen's IR only stores
   // per-instruction call-stack DebugLocations (no explicit lexical scope trees
   // from the frontend), so we synthesize the two structures in stages. In the
-  // following, j refers to the index in the vector of DebugLocations of an
-  // instruction (i.e. j == 0 means the outermost function, which is the current
-  // one, and j > 0 are the inlined frames nested inside/on top of it).
+  // following, frameIdx refers to the index in the vector of DebugLocations of
+  // an instruction (i.e. frameIdx == 0 means the outermost function, which is
+  // the current one, and frameIdx > 0 are the inlined frames nested inside/on
+  // top of it).
   //
   //   1. Collect (`ScopeKey->ScopeBounds`): Walk locations and group all
   //      authored frames into logical original function scopes, tracking each
   //      scope's inclusive [minPos, maxPos] source span. Outer functions at
-  //      j == 0 must also receive an OriginalScope / Definition; otherwise
-  //      consumers like Chrome DevTools treat a stack-frame range without a
-  //      Definition as a hidden compiler helper and drop it (along with its
-  //      inlined callees) from stack traces.
+  //      frameIdx == 0 must also receive an OriginalScope / Definition;
+  //      otherwise consumers like Chrome DevTools treat a stack-frame range
+  //      without a Definition as a hidden compiler helper and drop it (along
+  //      with its inlined callees) from stack traces.
   //   2. Deduplicate (`DedupKey`): Turn each [minPos, maxPos] into a nonempty
   //      half-open [start, end) interval (since OriginalScope.[[End]] is
   //      exclusive) and merge distinct ScopeKeys in the same file that ended up
@@ -1135,7 +1139,7 @@ void SourceMapWriter::writeScopesAndRanges(
   //      nested GeneratedRange trees per Wasm function (closing at function
   //      boundaries and bridging intra-function gaps), linking each range to
   //      its OriginalScope via scopeIndices and attaching CallSites for inlined
-  //      frames (j > 0), then serialize to "ranges".
+  //      frames (frameIdx > 0), then serialize to "ranges".
   auto scopeBoundsMap =
     collectScopeBounds(locations, functionEndOffsets, numFiles);
   auto perFileDedup = deduplicateScopes(scopeBoundsMap, numFiles);
