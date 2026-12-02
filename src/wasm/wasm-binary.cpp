@@ -1615,22 +1615,22 @@ void WasmBinaryWriter::writeSourceMapEpilog() {
     // current one, and j > 1 are the inlined frames nested inside/on top of
     // it).
     //
-    //   1. Collect (ScopeKey -> ScopeBounds): Walk sourceMapLocations and group
+    //   1. Collect (`ScopeKey->ScopeBounds`): Walk sourceMapLocations and group
     //      all authored frames into logical original function scopes, tracking
     //      each scope's inclusive [minPos, maxPos] source span. Outer functions
     //      at j == 0 must also receive an OriginalScope / Definition; otherwise
     //      consumers like Chrome DevTools treat a stack-frame range without a
     //      Definition as a hidden compiler helper and drop it (along with its
     //      inlined callees) from stack traces.
-    //   2. Deduplicate (DedupKey): Turn each [minPos, maxPos] into a non-empty
+    //   2. Deduplicate (`DedupKey`): Turn each [minPos, maxPos] into a nonempty
     //      half-open [start, end) interval (since OriginalScope.[[End]] is
     //      exclusive) and merge distinct ScopeKeys in the same file that ended
     //      up with identical (start, end, name).
-    //   3. Build & emit "scopes" (ScopeTreeNode): Arrange each file's scopes
+    //   3. Build & emit "scopes" (`ScopeTreeNode`): Arrange each file's scopes
     //      into a properly nested interval tree so unsigned relative VLQ
     //      positions never underflow, emit "scopes" in pre-order, and record
     //      each ScopeKey's pre-order scope index in scopeIndices.
-    //   4. Build & emit "ranges" (OutRange): Walk sourceMapLocations again to
+    //   4. Build & emit "ranges" (`OutRange`): Walk sourceMapLocations again to
     //      construct nested GeneratedRange trees per Wasm function (closing at
     //      function boundaries and bridging intra-function gaps), linking each
     //      range to its OriginalScope via scopeIndices and attaching CallSites
