@@ -67,7 +67,8 @@ void StackIROptimizer::dce() {
         // We can remove this.
         removeAt(i);
       }
-    } else if (inst->type == Type::unreachable) {
+    } else if (inst->op == StackInst::Basic &&
+               inst->origin->type == Type::unreachable) {
       inUnreachableCode = true;
     }
   }
@@ -279,13 +280,14 @@ void StackIROptimizer::local2Stack() {
       values.clear();
     }
     // This is something we should handle, look into it.
-    if (inst->type.isConcrete()) {
+    if ((inst->op == StackInst::Basic || inst->isControlFlowEnd()) &&
+        inst->origin->type.isConcrete()) {
       bool optimized = false;
       // Do not optimize multivalue locals, since those will be better
       // optimized when they are visited in the binary writer and this
       // optimization would interfere with that one.
       if (auto* get = inst->origin->dynCast<LocalGet>();
-          get && inst->type.isSingle() && !deferredGets.contains(get)) {
+          get && get->type.isSingle() && !deferredGets.contains(get)) {
         // Use another local to clarify what instIndex means in this scope.
         auto getIndex = instIndex;
 
@@ -370,7 +372,8 @@ void StackIROptimizer::local2Stack() {
         // This is an actual regular value on the value stack.
         values.push_back(null);
       }
-    } else if (inst->origin->is<LocalSet>() && inst->type == Type::none) {
+    } else if (inst->origin->is<LocalSet>() &&
+               inst->origin->type == Type::none) {
       // This set is potentially optimizable later, add to stack.
       values.push_back(instIndex);
     }

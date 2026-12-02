@@ -3870,7 +3870,8 @@ printStackInst(StackInst* inst, std::ostream& o, Function* func) {
     case StackInst::ControlFlowEnd: {
       printMedium(o, "end");
       o << " ;; type: ";
-      printer.printType(inst->type);
+      auto type = inst->origin->type;
+      printer.printType(type == Type::unreachable ? Type::none : type);
       break;
     }
     case StackInst::IfElse: {

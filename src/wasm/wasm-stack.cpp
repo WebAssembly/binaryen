@@ -3668,21 +3668,6 @@ StackInst* StackIRGenerator::makeStackInst(StackInst::Op op,
   auto* ret = module.allocator.alloc<StackInst>();
   ret->op = op;
   ret->origin = origin;
-  auto stackType = origin->type;
-  if (Properties::isControlFlowStructure(origin)) {
-    if (stackType == Type::unreachable) {
-      // There are no unreachable blocks, loops, ifs, trys, or try_tables. we
-      // emit extra unreachables to fix that up, so that they are valid as
-      // having none type.
-      stackType = Type::none;
-    } else if (op != StackInst::ControlFlowEnd && op != StackInst::Delegate) {
-      // If a concrete type is returned, we mark the end of the construct has
-      // having that type (as it is pushed to the value stack at that point),
-      // other parts are marked as none).
-      stackType = Type::none;
-    }
-  }
-  ret->type = stackType;
   return ret;
 }
 
