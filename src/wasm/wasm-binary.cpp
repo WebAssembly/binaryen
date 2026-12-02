@@ -1673,7 +1673,8 @@ void WasmBinaryWriter::writeSourceMapEpilog() {
     //    caller's file/line/col), keeping all instructions from a single
     //    inlined call in one scope and one GeneratedRange while distinguishing
     //    different unnamed callees (and separating an unnamed callee from an
-    //    unnamed caller in the same file).
+    //    unnamed caller in the same file, as we do not want them to get
+    //    merged into a single scope).
     enum class ScopeKeyKind { Named, UnnamedOuter, UnnamedInlined };
     struct ScopeKey {
       BinaryLocation fileIndex = 0;
