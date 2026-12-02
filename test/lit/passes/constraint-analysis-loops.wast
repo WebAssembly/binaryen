@@ -1584,9 +1584,13 @@
   (func $impossible-branch-signed-min
     (local $x i32)
     (local $y i32)
-    ;; $y == INT32_MIN, so $x <s $y is an immediate contradiction discovered
-    ;; during branch range extension before the following $x >=s 0 constraint
-    ;; is applied.
+    ;; $x defaults to 0 and $y is INT32_MIN. On the taken branch of $x <s $y,
+    ;; loop widening turns $x == 0 into the range $x <s $y && $x >=s 0 by first
+    ;; setting $x <s $y and then adding $x >=s 0. Because $y is INT32_MIN,
+    ;; setting $x <s $y immediately discovers a contradiction (making the branch
+    ;; unreachable) before $x >=s 0 is added, so we must handle adding further
+    ;; constraints to an already-unreachable state without asserting and infer
+    ;; 0 for the condition.
     (local.set $y
       (i32.const -2147483648)
     )
