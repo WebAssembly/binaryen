@@ -812,24 +812,30 @@ void emitFileScopes(std::ostream& out,
 
   std::vector<size_t> roots;
   std::vector<size_t> openStack;
+  auto popTop = [&]() {
+    size_t childIdx = openStack.back();
+    openStack.pop_back();
+    // Propagate a child's end to its parent on pop so every parent encloses its
+    // children (handling partial overlaps) in O(N) total time.
+    if (!openStack.empty() &&
+        nodes[openStack.back()].end < nodes[childIdx].end) {
+      nodes[openStack.back()].end = nodes[childIdx].end;
+    }
+  };
   for (size_t idx = 0; idx < nodes.size(); ++idx) {
     while (!openStack.empty() &&
            nodes[openStack.back()].end <= nodes[idx].start) {
-      openStack.pop_back();
+      popTop();
     }
     if (openStack.empty()) {
       roots.push_back(idx);
     } else {
       nodes[openStack.back()].children.push_back(idx);
-      // Widen ancestors if a child extends past them (partial overlap) so
-      // every parent strictly encloses its children.
-      for (size_t ancIdx : openStack) {
-        if (nodes[ancIdx].end < nodes[idx].end) {
-          nodes[ancIdx].end = nodes[idx].end;
-        }
-      }
     }
     openStack.push_back(idx);
+  }
+  while (!openStack.empty()) {
+    popTop();
   }
 
   out << "\"";
