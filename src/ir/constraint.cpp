@@ -1005,6 +1005,8 @@ localConstraintParseInternal(Expression* curr,
 
 std::optional<LocalConstraint> LocalConstraint::parse(Expression* curr) {
   LocalOperations localOperations;
+  // Only allow an exact constraint here, as we simply return it (unlike
+  // ParsedAndedConstraints which can represent hasUnknown).
   auto ret = localConstraintParseInternal(
     curr, localOperations, ParsedLocalConstraint::Exact);
   if (!ret || localOperations.hasLocalInterference()) {
