@@ -1609,11 +1609,14 @@ void WasmBinaryWriter::writeSourceMapEpilog() {
     // Emit the ECMA-426 Scopes proposal "scopes" and "ranges" fields so
     // consumers can reconstruct inlined call stacks. Binaryen's IR only stores
     // per-instruction call-stack DebugLocations (no explicit lexical scope
-    // trees from the frontend), so we synthesize the two structures in stages:
+    // trees from the frontend), so we synthesize the two structures in stages.
+    // In the following, j refers to the index in the vector of DebugLocations
+    // of an instruction (i.e. j == 0 means the outermost function, which is the
+    // current one, and j > 1 are the inlined frames nested inside/on top of
+    // it).
     //
     //   1. Collect (ScopeKey -> ScopeBounds): Walk sourceMapLocations and group
-    //      all authored frames (both outer Wasm functions at j == 0 and inlined
-    //      callees at j > 0) into logical original function scopes, tracking
+    //      all authored frames into logical original function scopes, tracking
     //      each scope's inclusive [minPos, maxPos] source span. Outer functions
     //      at j == 0 must also receive an OriginalScope / Definition; otherwise
     //      consumers like Chrome DevTools treat a stack-frame range without a
