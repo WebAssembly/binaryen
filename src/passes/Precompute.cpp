@@ -140,7 +140,38 @@ public:
 
   // TODO: Use immutability for values
   Flow visitStructNew(StructNew* curr) {
-    return getGCAllocation(curr, [&]() { return Super::visitStructNew(curr); });
+    return getGCAllocation(curr, [&]() -> Flow {
+      if (curr->type == Type::unreachable || curr->isWithDefault()) {
+        return Super::visitStructNew(curr);
+      }
+      const auto& fields = curr->type.getHeapType().getStruct().fields;
+      Literals data(fields.size());
+      for (Index i = 0; i < fields.size(); i++) {
+        auto value = visit(curr->operands[i]);
+        if (value.breaking()) {
+          // Reading a global has no side effects, so if its value is unknown
+          // (e.g. it is imported) we can still precompute the allocation's
+          // identity and its other fields. Leave the field as Literal() (none)
+          // to mark it as unknown (see visitStructGet).
+          if (curr->operands[i]->is<GlobalGet>()) {
+            continue;
+          }
+          return value;
+        }
+        data[i] = truncateForPacking(value.getSingleValue(), fields[i]);
+      }
+      if (!curr->desc) {
+        return makeGCData(std::move(data), curr->type);
+      }
+      auto desc = visit(curr->desc);
+      if (desc.breaking()) {
+        return desc;
+      }
+      if (desc.getSingleValue().isNull()) {
+        trap("null descriptor");
+      }
+      return makeGCData(std::move(data), curr->type, desc.getSingleValue());
+    });
   }
   Flow visitStructSet(StructSet* curr) { return Flow(NONCONSTANT_FLOW); }
   Flow visitStructRMW(StructRMW* curr) { return Flow(NONCONSTANT_FLOW); }
@@ -171,16 +202,27 @@ public:
     }
     // If this field is immutable then we may be able to precompute this, as
     // if we also created the data in this function (or it was created in an
-    // immutable global) then we know the value in the field. If it is
-    // immutable, call the super method which will do the rest here. That
-    // includes checking for the data being properly created, as if it was
-    // not then we will not have a constant value for it, which means the
-    // local.get of that value will stop us.
+    // immutable global) then we know the value in the field. If the data was
+    // not properly created then we will not have a constant value for it,
+    // which means the local.get of that value will stop us.
     auto& field = curr->ref->type.getHeapType().getStruct().fields[curr->index];
     if (field.mutable_ == Mutable) {
       return Flow(NONCONSTANT_FLOW);
     }
-    return Super::visitStructGet(curr);
+    auto ref = visit(curr->ref);
+    if (ref.breaking()) {
+      return ref;
+    }
+    auto data = ref.getSingleValue().getGCData();
+    if (!data) {
+      trap("null ref");
+    }
+    auto& value = data->getLiterals()[curr->index];
+    if (value.type == Type::none) {
+      // The field's value is unknown (see visitStructNew).
+      return Flow(NONCONSTANT_FLOW);
+    }
+    return extendForPacking(value, field, curr->signed_);
   }
   Flow visitArrayNew(ArrayNew* curr) {
     return getGCAllocation(curr, [&]() { return Super::visitArrayNew(curr); });
