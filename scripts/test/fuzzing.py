@@ -100,6 +100,7 @@ unfuzzable = [
     'vacuum-removable-if-unused.wast',
     'vacuum-removable-if-unused-func.wast',
     'inlining-optimizing-removable-if-unused.wast',
+    'strip-toolchain-annotations.wast',
     'strip-toolchain-annotations-func.wast',
     'idempotent.wast',
     'optimize-instructions_idempotent.wast',
@@ -110,6 +111,7 @@ unfuzzable = [
     'optimize-instructions-global-effects-idempotent.wast',
     'noreturn.wast',
     'optimize-noreturn.wast',
+    'dae2-results-noreturn.wast',
     # Not fully implemented.
     'waitqueue.wast',
     'gufa-waitqueue.wast',
