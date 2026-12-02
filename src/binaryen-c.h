@@ -3300,7 +3300,6 @@ BINARYEN_API BinaryenModuleRef
 BinaryenModuleParseWithFeatures(const char* text, BinaryenFeatures features);
 
 // Generate fuzz code using the module's enabled features and default settings.
-// Only available when the library is built with BUILD_TOOLS enabled.
 // input may be NULL when inputSize is zero.
 BINARYEN_API void BinaryenModuleTranslateToFuzz(
   BinaryenModuleRef module, const char* input, size_t inputSize);

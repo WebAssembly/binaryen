@@ -28,6 +28,7 @@
 #include "shell-interface.h"
 #include "support/colors.h"
 #include "support/string.h"
+#include "tools/fuzzing.h"
 #include "wasm-binary.h"
 #include "wasm-builder.h"
 #include "wasm-interpreter.h"
@@ -37,10 +38,6 @@
 #include "wasm2js.h"
 #include <iostream>
 #include <sstream>
-
-#ifdef BUILD_TOOLS
-#include "tools/fuzzing.h"
-#endif
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -6182,7 +6179,6 @@ BinaryenModuleRef BinaryenModuleParseWithFeatures(const char* text,
   return wasm;
 }
 
-#ifdef BUILD_TOOLS
 void BinaryenModuleTranslateToFuzz(BinaryenModuleRef module,
                                    const char* input,
                                    size_t inputSize) {
@@ -6195,7 +6191,6 @@ void BinaryenModuleTranslateToFuzz(BinaryenModuleRef module,
   TranslateToFuzzReader reader{FuzzParams{}, *module, std::move(bytes)};
   reader.build();
 }
-#endif
 
 void BinaryenModulePrint(BinaryenModuleRef module) {
   std::cout << *(Module*)module;

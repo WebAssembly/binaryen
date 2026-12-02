@@ -578,17 +578,10 @@ add_subdirectory(src/support)
 add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
 
-if(BUILD_TOOLS)
-  set_property(SOURCE src/binaryen-c.cpp APPEND PROPERTY
-    COMPILE_DEFINITIONS BUILD_TOOLS)
-  target_sources(binaryen PRIVATE
-    src/tools/fuzzing/fuzz-stats.cpp
-    src/tools/fuzzing/fuzzing.cpp
-    src/tools/fuzzing/heap-types.cpp
-    src/tools/fuzzing/parameters.cpp
-    src/tools/fuzzing/random.cpp
-  )
+file(GLOB fuzzing_SOURCES CONFIGURE_DEPENDS src/tools/fuzzing/*.cpp)
+target_sources(binaryen PRIVATE ${fuzzing_SOURCES})
 
+if(BUILD_TOOLS)
   # Build binaryen tools
   add_subdirectory(src/tools)
 endif()
