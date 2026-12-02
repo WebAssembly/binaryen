@@ -31,6 +31,9 @@
 namespace wasm {
 
 template<typename T, size_t N> class SmallVector {
+  static_assert(!std::is_same_v<T, bool>,
+                "SmallVector can't be used with bool, use uint8_t instead");
+
   // fixed-space storage
   size_t usedFixed = 0;
   std::array<T, N> fixed{};
@@ -40,7 +43,6 @@ template<typename T, size_t N> class SmallVector {
 
 public:
   using value_type = T;
-
   SmallVector() {}
   SmallVector(const SmallVector<T, N>& other)
     : usedFixed(other.usedFixed), fixed(other.fixed), flexible(other.flexible) {

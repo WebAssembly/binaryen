@@ -69,21 +69,19 @@
 
   ;; CHECK:      (func $relax-control-flow (type $3) (param $cond i32) (result (ref any))
   ;; CHECK-NEXT:  (local $l anyref)
+  ;; CHECK-NEXT:  (local.set $l
+  ;; CHECK-NEXT:   (ref.i31
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (ref.as_non_null
-  ;; CHECK-NEXT:   (block (result anyref)
-  ;; CHECK-NEXT:    (local.set $l
-  ;; CHECK-NEXT:     (ref.i31
-  ;; CHECK-NEXT:      (i32.const 1)
-  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:   (if (result anyref)
+  ;; CHECK-NEXT:    (local.get $cond)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (struct.new_default $struct)
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (if (result anyref)
-  ;; CHECK-NEXT:     (local.get $cond)
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (struct.new_default $struct)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (else
-  ;; CHECK-NEXT:      (local.get $l)
-  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (local.get $l)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -105,15 +103,13 @@
 
   ;; CHECK:      (func $relax-block-loop (type $4) (result (ref any))
   ;; CHECK-NEXT:  (local $l (ref null $struct))
+  ;; CHECK-NEXT:  (local.set $l
+  ;; CHECK-NEXT:   (struct.new_default $struct)
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (ref.as_non_null
   ;; CHECK-NEXT:   (block (result (ref null $struct))
-  ;; CHECK-NEXT:    (local.set $l
-  ;; CHECK-NEXT:     (struct.new_default $struct)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (block (result (ref null $struct))
-  ;; CHECK-NEXT:     (loop (result (ref null $struct))
-  ;; CHECK-NEXT:      (local.get $l)
-  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    (loop (result (ref null $struct))
+  ;; CHECK-NEXT:     (local.get $l)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -174,6 +170,243 @@
   )
 )
 
+;; Optimizes tuples.
+(module
+  ;; CHECK:      (type $0 (func (result anyref anyref)))
+
+  ;; CHECK:      (rec
+  ;; CHECK-NEXT:  (type $1 (func (result (ref any) (ref any))))
+
+  ;; CHECK:       (type $2 (func (result anyref (ref any))))
+
+  ;; CHECK:       (type $3 (func (param i32 anyref) (result (ref any) (ref any))))
+
+  ;; CHECK:       (type $4 (func (param anyref i32) (result anyref (ref any))))
+
+  ;; CHECK:       (type $5 (func (param anyref) (result (ref any) (ref any))))
+
+  ;; CHECK:       (type $6 (func (param anyref) (result anyref (ref any))))
+
+  ;; CHECK:      (type $7 (func (result anyref (ref i31))))
+
+  ;; CHECK:      (type $8 (func (result (ref any) (ref i31))))
+
+  ;; CHECK:      (func $returns-constrained-tuple-make (type $6) (param $ref anyref) (result anyref (ref any))
+  ;; CHECK-NEXT:  (nop)
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $ref)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $returns-constrained-tuple-make (param $ref (ref any)) (result anyref (ref any))
+    (nop)
+    ;; ref.as_non_null is inserted to the tuple.make arg.
+    (tuple.make 2 (local.get $ref) (local.get $ref))
+  )
+
+  ;; CHECK:      (func $multi-return (type $5) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK-NEXT:  (return
+  ;; CHECK-NEXT:   (tuple.make 2
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (local.get $ref)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (local.get $ref)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $multi-return (param $ref (ref any)) (result (ref any) (ref any))
+    ;; ref.as_non_null is inserted for an explicit return instrction.
+    (return
+      (local.get $ref)
+      (local.get $ref)
+    )
+  )
+
+  ;; CHECK:      (func $relaxes-multivalue-block-and-tuple (type $5) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK-NEXT:  (local $tup (tuple anyref anyref))
+  ;; CHECK-NEXT:  (local.set $tup
+  ;; CHECK-NEXT:   (block (type $0) (result anyref anyref)
+  ;; CHECK-NEXT:    (tuple.make 2
+  ;; CHECK-NEXT:     (local.get $ref)
+  ;; CHECK-NEXT:     (local.get $ref)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 0
+  ;; CHECK-NEXT:     (local.get $tup)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 1
+  ;; CHECK-NEXT:     (local.get $tup)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $relaxes-multivalue-block-and-tuple (param $ref (ref any)) (result (ref any) (ref any))
+    ;; Tuple local is relaxed.
+    (local $tup (tuple (ref any) (ref any)))
+
+    ;; Multi-value block results are also relaxed.
+    (block (result (ref any) (ref any))
+      (local.get $ref)
+      (local.get $ref)
+    )
+    (local.set $tup)
+
+    ;; ref.as_non_null is inserted to the tuple.make args.
+    (local.get $tup)
+  )
+
+  ;; CHECK:      (func $returns-tuple-expression (type $4) (param $ref anyref) (param $bool i32) (result anyref (ref any))
+  ;; CHECK-NEXT:  (local $2 (tuple anyref anyref))
+  ;; CHECK-NEXT:  (local.set $2
+  ;; CHECK-NEXT:   (if (type $0) (result anyref anyref)
+  ;; CHECK-NEXT:    (local.get $bool)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (tuple.make 2
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (tuple.make 2
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (tuple.extract 2 0
+  ;; CHECK-NEXT:    (local.get $2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 1
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $returns-tuple-expression (param $ref (ref any)) (param $bool i32) (result anyref (ref any))
+    (if (result (ref any) (ref any))
+      (local.get $bool)
+      (then
+        (local.get $ref)
+        (local.get $ref)
+      )
+      (else
+        (local.get $ref)
+        (local.get $ref)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $unreachable-tuple (type $5) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $unreachable-tuple (param $ref (ref any)) (result (ref any) (ref any))
+    ;; Argument 0 would normally need a ref.as_non_null, but the expression
+    ;; as a whole is unreachable, so no need.
+    (tuple.make 2 (local.get $ref) (unreachable))
+  )
+
+  ;; CHECK:      (func $uses-nullable-scratch-local (type $3) (param $bool i32) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK-NEXT:  (local $2 (tuple anyref i31ref))
+  ;; CHECK-NEXT:  (local.set $2
+  ;; CHECK-NEXT:   (if (type $7) (result anyref (ref i31))
+  ;; CHECK-NEXT:    (local.get $bool)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (tuple.make 2
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:      (ref.i31
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (tuple.make 2
+  ;; CHECK-NEXT:      (ref.i31
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.i31
+  ;; CHECK-NEXT:       (i32.const 2)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 0
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 1
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $uses-nullable-scratch-local (param $bool i32) (param $ref (ref any)) (result (ref any) (ref any))
+    ;; Test that the generated scratch local is always forced to be nullable.
+    ;; Most of the time the scratch local would be nullable by coincidence,
+    ;; because if the expression is non-null then no scratch local would have
+    ;; been needed to begin with.
+    ;; In this case a scratch local is needed, but element 1 could validly
+    ;; be made non-nullable. We choose to make it nullable here to match the
+    ;; other (now-relaxed) locals.
+    (if (result (ref any) (ref any))
+      (local.get $bool)
+      (then (local.get $ref) (ref.i31 (i32.const 1)))
+      (else (ref.i31 (i32.const 1)) (ref.i31 (i32.const 2)))
+    )
+  )
+
+  ;; CHECK:      (func $reuses-existing-scratch-local (type $5) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK-NEXT:  (local $local (tuple anyref anyref))
+  ;; CHECK-NEXT:  (local.set $local
+  ;; CHECK-NEXT:   (tuple.make 2
+  ;; CHECK-NEXT:    (local.get $ref)
+  ;; CHECK-NEXT:    (ref.i31
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (tuple.make 2
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 0
+  ;; CHECK-NEXT:     (local.get $local)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (tuple.extract 2 1
+  ;; CHECK-NEXT:     (local.get $local)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $reuses-existing-scratch-local (param $ref (ref any)) (result (ref any) (ref any))
+    ;; We need to remake the tuple and add ref.as_non_null. In other cases
+    ;; we add a scratch local for this, but here we already have a local. Re-use
+    ;; that.
+    (local $local (tuple (ref any) (ref any)))
+    (local.set $local (tuple.make 2 (local.get $ref) (ref.i31 (i32.const 1))))
+
+    (local.get $local)
+  )
+)
+
 (module
   (type $struct (struct))
   ;; CHECK:      (type $shared-sig (func (param (ref any)) (result (ref any))))
@@ -220,18 +453,16 @@
 
   ;; CHECK:      (func $exported-not-relaxed (type $shared-sig) (param $ref (ref any)) (result (ref any))
   ;; CHECK-NEXT:  (local $l anyref)
-  ;; CHECK-NEXT:  (ref.as_non_null
-  ;; CHECK-NEXT:   (block (result anyref)
-  ;; CHECK-NEXT:    (local.set $l
-  ;; CHECK-NEXT:     (local.get $ref)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (local.tee $ref
-  ;; CHECK-NEXT:      (local.get $ref)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $l)
+  ;; CHECK-NEXT:  (local.set $l
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (local.tee $ref
+  ;; CHECK-NEXT:    (local.get $ref)
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.as_non_null
+  ;; CHECK-NEXT:   (local.get $l)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $exported-not-relaxed (export "exported-not-relaxed") (param $ref (ref any)) (result (ref any))
@@ -248,13 +479,11 @@
 
   ;; CHECK:      (func $referenced-not-relaxed (type $shared-sig) (param $ref (ref any)) (result (ref any))
   ;; CHECK-NEXT:  (local $l anyref)
+  ;; CHECK-NEXT:  (local.set $l
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (ref.as_non_null
-  ;; CHECK-NEXT:   (block (result anyref)
-  ;; CHECK-NEXT:    (local.set $l
-  ;; CHECK-NEXT:     (local.get $ref)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $l)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $l)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $referenced-not-relaxed (type $shared-sig) (param $ref (ref any)) (result (ref any))
@@ -266,13 +495,11 @@
 
   ;; CHECK:      (func $referenced-via-table-not-relaxed (type $shared-sig) (param $ref (ref any)) (result (ref any))
   ;; CHECK-NEXT:  (local $l anyref)
+  ;; CHECK-NEXT:  (local.set $l
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (ref.as_non_null
-  ;; CHECK-NEXT:   (block (result anyref)
-  ;; CHECK-NEXT:    (local.set $l
-  ;; CHECK-NEXT:     (local.get $ref)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $l)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $l)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $referenced-via-table-not-relaxed (type $shared-sig) (param $ref (ref any)) (result (ref any))
