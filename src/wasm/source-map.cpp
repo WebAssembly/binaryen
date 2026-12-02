@@ -702,16 +702,11 @@ collectScopeBounds(const SourceMapLocations& locations,
       }
       ScopeKey key = makeScopeKey(funcIdx, *locs, frameIdx);
       ScopePos pos = toScopePos(dl);
-      auto it = scopeBoundsMap.find(key);
-      if (it == scopeBoundsMap.end()) {
-        scopeBoundsMap.emplace(key, ScopeBounds{pos, pos, dl.symbolNameIndex});
-      } else {
-        if (pos < it->second.minPos) {
-          it->second.minPos = pos;
-        }
-        if (it->second.maxPos < pos) {
-          it->second.maxPos = pos;
-        }
+      auto [it, inserted] = scopeBoundsMap.try_emplace(
+        key, ScopeBounds{pos, pos, dl.symbolNameIndex});
+      if (!inserted) {
+        it->second.minPos = std::min(it->second.minPos, pos);
+        it->second.maxPos = std::max(it->second.maxPos, pos);
       }
     }
   }
