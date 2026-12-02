@@ -1647,6 +1647,11 @@ void WasmBinaryWriter::writeSourceMapEpilog() {
     auto toScopePos = [](const Function::DebugLocation& dl) -> ScopePos {
       return {dl.lineNumber > 0 ? dl.lineNumber - 1 : 0, dl.columnNumber};
     };
+    // Return the smallest position after p, used to turn an inclusive maxPos
+    // into an exclusive OriginalScope [[End]] (so the scope includes maxPos
+    // while minimizing overlap with other scopes on the same line). Carries
+    // into the next line on column overflow, and saturates at max rather than
+    // wrapping around to a smaller position.
     auto nextScopePos = [](ScopePos p) -> ScopePos {
       if (p.col < std::numeric_limits<uint32_t>::max()) {
         return {p.line, p.col + 1};
