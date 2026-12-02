@@ -19,7 +19,10 @@
 #include "support/json.h"
 
 #include <algorithm>
+#include <cassert>
 #include <limits>
+#include <map>
+#include <tuple>
 
 namespace wasm {
 
@@ -562,6 +565,584 @@ int32_t SourceMapReader::readBase64VLQSigned(std::string_view str, size_t& p) {
 
 int32_t SourceMapReader::readBase64VLQ() {
   return readBase64VLQSigned(mappings, pos);
+}
+
+namespace {
+
+void writeBase64VLQUnsigned(std::ostream& out, uint32_t value) {
+  while (1) {
+    uint32_t digit = value & 0x1F;
+    value >>= 5;
+    if (!value) {
+      // last VLQ digit -- base64 codes 'A'..'Z', 'a'..'f'
+      out << char(digit < 26 ? 'A' + digit : 'a' + digit - 26);
+      break;
+    }
+    // more VLQ digit will follow -- add continuation bit (0x20),
+    // base64 codes 'g'..'z', '0'..'9', '+', '/'
+    out << char(digit < 20    ? 'g' + digit
+                : digit < 30  ? '0' + digit - 20
+                : digit == 30 ? '+'
+                              : '/');
+  }
+}
+
+void writeBase64VLQ(std::ostream& out, int32_t n) {
+  uint32_t value = n >= 0 ? uint32_t(n) << 1 : (uint32_t(-n) << 1) | 1;
+  writeBase64VLQUnsigned(out, value);
+}
+
+struct ScopePos {
+  uint32_t line = 0; // 0-based
+  uint32_t col = 0;  // 0-based
+  bool operator==(const ScopePos& other) const = default;
+  bool operator<(const ScopePos& other) const {
+    return std::tie(line, col) < std::tie(other.line, other.col);
+  }
+  bool operator<=(const ScopePos& other) const { return !(other < *this); }
+};
+
+ScopePos toScopePos(const Function::DebugLocation& dl) {
+  return {dl.lineNumber > 0 ? dl.lineNumber - 1 : 0, dl.columnNumber};
+}
+
+// Return the smallest position after p, used to turn an inclusive maxPos into
+// an exclusive OriginalScope [[End]] (so the scope includes maxPos while
+// minimizing overlap with other scopes on the same line). Carries into the next
+// line on column overflow, and saturates at max rather than wrapping around to
+// a smaller position.
+ScopePos nextScopePos(ScopePos p) {
+  if (p.col < std::numeric_limits<uint32_t>::max()) {
+    return {p.line, p.col + 1};
+  }
+  if (p.line < std::numeric_limits<uint32_t>::max()) {
+    return {p.line + 1, 0};
+  }
+  return p;
+}
+
+// Identifies which DebugLocation frames belong to the same synthesized
+// OriginalScope within a source file:
+//  - Named: grouped by (fileIndex, symbolNameIndex), so all locations
+//    belonging to the same named function share one OriginalScope.
+//  - UnnamedOuter (j == 0, no symbol name): grouped by (fileIndex, Wasm
+//    funcIdx), keeping all locations of an unnamed Wasm function in one scope
+//    without merging distinct unnamed functions in the same file.
+//  - UnnamedInlined (j > 0, no symbol name): grouped by (fileIndex, caller's
+//    file/line/col), keeping all instructions from a single inlined call in one
+//    scope and one GeneratedRange while distinguishing different unnamed
+//    callees (and separating an unnamed callee from an unnamed caller in the
+//    same file, as we do not want them to get merged into a single scope).
+enum class ScopeKeyKind { Named, UnnamedOuter, UnnamedInlined };
+
+struct ScopeKey {
+  BinaryLocation fileIndex = 0;
+  ScopeKeyKind kind = ScopeKeyKind::Named;
+  // Named: symbolNameIndex.
+  // UnnamedOuter: Wasm function index.
+  // UnnamedInlined: caller's fileIndex / lineNumber / columnNumber.
+  uint64_t id1 = 0;
+  uint32_t id2 = 0;
+  uint32_t id3 = 0;
+  bool operator<(const ScopeKey& other) const {
+    return std::tie(fileIndex, kind, id1, id2, id3) <
+           std::tie(
+             other.fileIndex, other.kind, other.id1, other.id2, other.id3);
+  }
+};
+
+ScopeKey
+makeScopeKey(size_t funcIdx, const Function::DebugLocations& locs, size_t j) {
+  const auto& dl = locs[j];
+  if (dl.symbolNameIndex) {
+    return {dl.fileIndex, ScopeKeyKind::Named, *dl.symbolNameIndex, 0, 0};
+  }
+  if (j == 0) {
+    return {dl.fileIndex, ScopeKeyKind::UnnamedOuter, funcIdx, 0, 0};
+  }
+  const auto& caller = locs[j - 1];
+  return {dl.fileIndex,
+          ScopeKeyKind::UnnamedInlined,
+          caller.fileIndex,
+          caller.lineNumber,
+          caller.columnNumber};
+}
+
+// Tracks the inclusive [minPos, maxPos] source span (0-based) observed across
+// all DebugLocations mapped to a ScopeKey, plus its optional name. Later
+// converted to [minPos, nextScopePos(maxPos)) so the emitted OriginalScope has
+// an exclusive [[End]] that contains every position in the scope (including
+// mappings and inlined call sites).
+struct ScopeBounds {
+  ScopePos minPos;
+  ScopePos maxPos;
+  std::optional<BinaryLocation> nameIndex;
+};
+
+std::map<ScopeKey, ScopeBounds>
+collectScopeBounds(const SourceMapLocations& locations,
+                   const std::vector<size_t>& functionEndOffsets,
+                   size_t numFiles) {
+  std::map<ScopeKey, ScopeBounds> scopeBoundsMap;
+  size_t funcIdx = 0;
+  for (const auto& [offset, locs] : locations) {
+    while (funcIdx < functionEndOffsets.size() &&
+           offset >= functionEndOffsets[funcIdx]) {
+      ++funcIdx;
+    }
+    if (!locs) {
+      continue;
+    }
+    for (size_t j = 0; j < locs->size(); ++j) {
+      const auto& dl = (*locs)[j];
+      if (dl.fileIndex >= numFiles) {
+        continue;
+      }
+      ScopeKey key = makeScopeKey(funcIdx, *locs, j);
+      ScopePos pos = toScopePos(dl);
+      auto it = scopeBoundsMap.find(key);
+      if (it == scopeBoundsMap.end()) {
+        scopeBoundsMap.emplace(key, ScopeBounds{pos, pos, dl.symbolNameIndex});
+      } else {
+        if (pos < it->second.minPos) {
+          it->second.minPos = pos;
+        }
+        if (it->second.maxPos < pos) {
+          it->second.maxPos = pos;
+        }
+      }
+    }
+  }
+  return scopeBoundsMap;
+}
+
+// Deduplicate scopes in the same file that end up with identical (start, end,
+// name) bounds. Because unnamed frames are keyed by Wasm function index or call
+// site, the same unnamed original function can produce multiple ScopeKeys (e.g.
+// inlined at N call sites, or both inlined and kept out-of-line). Merging them
+// avoids emitting redundant identical OriginalScopes (which would also
+// artificially nest inside one another in the scope tree below) and lets all
+// their GeneratedRanges share one OriginalScope definition.
+using DedupKey = std::tuple<ScopePos, ScopePos, std::optional<BinaryLocation>>;
+using PerFileDedup = std::vector<std::map<DedupKey, std::vector<ScopeKey>>>;
+
+PerFileDedup
+deduplicateScopes(const std::map<ScopeKey, ScopeBounds>& scopeBoundsMap,
+                  size_t numFiles) {
+  PerFileDedup perFileDedup(numFiles);
+  for (const auto& [key, bounds] : scopeBoundsMap) {
+    DedupKey dk{bounds.minPos, nextScopePos(bounds.maxPos), bounds.nameIndex};
+    perFileDedup[key.fileIndex][dk].push_back(key);
+  }
+  return perFileDedup;
+}
+
+struct ScopeTreeNode {
+  ScopePos start;
+  ScopePos end;
+  std::optional<BinaryLocation> nameIndex;
+  std::vector<ScopeKey> keys;
+  std::vector<size_t> children;
+};
+
+struct ScopeEmitter {
+  std::ostream& out;
+  const std::vector<ScopeTreeNode>& nodes;
+  std::map<ScopeKey, BinaryLocation>& scopeIndices;
+  ScopePos lastPos{0, 0};
+  int32_t lastNameIdx = 0;
+  BinaryLocation nextScopeIdx = 0;
+  bool firstItem = true;
+
+  void emitPos(ScopePos pos) {
+    assert(lastPos <= pos);
+    uint32_t lineDiff = pos.line - lastPos.line;
+    uint32_t colDiff = (lineDiff == 0) ? (pos.col - lastPos.col) : pos.col;
+    lastPos = pos;
+    writeBase64VLQUnsigned(out, lineDiff);
+    writeBase64VLQUnsigned(out, colDiff);
+  }
+
+  void emitNode(size_t nodeIdx) {
+    const auto& node = nodes[nodeIdx];
+    BinaryLocation myIdx = nextScopeIdx++;
+    for (const auto& key : node.keys) {
+      scopeIndices[key] = myIdx;
+    }
+    if (!firstItem) {
+      out << ",";
+    }
+    firstItem = false;
+    // 'B' (OriginalScopeStart) with flags = 0x4 (is stack frame) => 'E',
+    // or 0x1 (has name) | 0x4 (is stack frame) => 'F'.
+    out << (node.nameIndex ? "BF" : "BE");
+    emitPos(node.start);
+    if (node.nameIndex) {
+      writeBase64VLQ(out, int32_t(*node.nameIndex) - lastNameIdx);
+      lastNameIdx = int32_t(*node.nameIndex);
+    }
+    for (size_t childIdx : node.children) {
+      emitNode(childIdx);
+    }
+    // 'C' (OriginalScopeEnd) at the exclusive end position.
+    out << ",C";
+    emitPos(node.end);
+  }
+};
+
+void emitFileScopes(std::ostream& out,
+                    std::map<DedupKey, std::vector<ScopeKey>>& fileDedup,
+                    std::map<ScopeKey, BinaryLocation>& scopeIndices) {
+  std::vector<ScopeTreeNode> nodes;
+  nodes.reserve(fileDedup.size());
+  for (auto& [dk, keys] : fileDedup) {
+    nodes.push_back(ScopeTreeNode{
+      std::get<0>(dk), std::get<1>(dk), std::get<2>(dk), std::move(keys), {}});
+  }
+  // Sort by start ascending, then end descending so enclosing scopes precede
+  // nested scopes and unsigned relative positions never underflow.
+  std::sort(nodes.begin(),
+            nodes.end(),
+            [](const ScopeTreeNode& a, const ScopeTreeNode& b) {
+              if (a.start != b.start) {
+                return a.start < b.start;
+              }
+              if (a.end != b.end) {
+                return b.end < a.end;
+              }
+              return a.nameIndex < b.nameIndex;
+            });
+
+  std::vector<size_t> roots;
+  std::vector<size_t> openStack;
+  for (size_t idx = 0; idx < nodes.size(); ++idx) {
+    while (!openStack.empty() &&
+           nodes[openStack.back()].end <= nodes[idx].start) {
+      openStack.pop_back();
+    }
+    if (openStack.empty()) {
+      roots.push_back(idx);
+    } else {
+      nodes[openStack.back()].children.push_back(idx);
+      // Widen ancestors if a child extends past them (partial overlap) so
+      // every parent strictly encloses its children.
+      for (size_t ancIdx : openStack) {
+        if (nodes[ancIdx].end < nodes[idx].end) {
+          nodes[ancIdx].end = nodes[idx].end;
+        }
+      }
+    }
+    openStack.push_back(idx);
+  }
+
+  out << "\"";
+  ScopeEmitter emitter{out, nodes, scopeIndices};
+  for (size_t rootIdx : roots) {
+    emitter.emitNode(rootIdx);
+  }
+  out << "\"";
+}
+
+std::map<ScopeKey, BinaryLocation> emitScopes(std::ostream& out,
+                                              PerFileDedup& perFileDedup) {
+  std::map<ScopeKey, BinaryLocation> scopeIndices;
+  out << ",\"scopes\":[";
+  for (size_t i = 0; i < perFileDedup.size(); ++i) {
+    if (i > 0) {
+      out << ",";
+    }
+    if (perFileDedup[i].empty()) {
+      out << "null";
+      continue;
+    }
+    emitFileScopes(out, perFileDedup[i], scopeIndices);
+  }
+  out << "]";
+  return scopeIndices;
+}
+
+// The caller source position for an inlined GeneratedRange.
+struct CallSite {
+  BinaryLocation fileIndex = 0;
+  BinaryLocation lineNumber = 1;
+  BinaryLocation columnNumber = 0;
+  bool operator==(const CallSite& other) const = default;
+};
+
+struct ScopeDef {
+  BinaryLocation fileIndex = 0;
+  BinaryLocation scopeIndex = 0;
+  bool operator==(const ScopeDef& other) const = default;
+};
+
+struct TargetFrame {
+  std::optional<ScopeDef> def;
+  bool isStackFrame = false;
+  std::optional<CallSite> callSite;
+  bool operator==(const TargetFrame& other) const = default;
+};
+
+// A GeneratedRange node constructed from DebugLocations to be serialized to the
+// source map's "ranges" field.
+struct OutRange {
+  size_t startOffset = 0;
+  size_t endOffset = 0;
+  TargetFrame frame;
+  std::vector<OutRange> children;
+};
+
+std::vector<OutRange>
+buildRanges(const SourceMapLocations& locations,
+            const std::vector<size_t>& functionEndOffsets,
+            size_t numFiles,
+            const std::map<ScopeKey, BinaryLocation>& scopeIndices) {
+  std::vector<OutRange> rootRanges;
+  std::vector<OutRange> openStack;
+  auto closeTopRange = [&](size_t endOff) {
+    auto finished = std::move(openStack.back());
+    openStack.pop_back();
+    finished.endOffset = endOff;
+    if (finished.endOffset > finished.startOffset) {
+      if (openStack.empty()) {
+        rootRanges.push_back(std::move(finished));
+      } else {
+        openStack.back().children.push_back(std::move(finished));
+      }
+    }
+  };
+
+  size_t funcIdx = 0;
+  std::optional<size_t> gapOffset;
+  for (const auto& [offset, locs] : locations) {
+    // Close all open ranges when crossing a function boundary so ranges never
+    // merge or smear across distinct Wasm functions.
+    while (funcIdx < functionEndOffsets.size() &&
+           offset >= functionEndOffsets[funcIdx]) {
+      size_t closeOff = gapOffset ? *gapOffset : functionEndOffsets[funcIdx];
+      while (!openStack.empty()) {
+        closeTopRange(closeOff);
+      }
+      gapOffset.reset();
+      ++funcIdx;
+    }
+    if (!locs) {
+      // Defer closing open ranges across intra-function gaps so ranges that
+      // continue after the gap stay merged, while any range that does not
+      // continue closes at gapOffset without smearing into the gap.
+      if (!gapOffset && !openStack.empty()) {
+        gapOffset = offset;
+      }
+      continue;
+    }
+    SmallVector<TargetFrame, 4> targetFrames;
+    for (size_t j = 0; j < locs->size(); ++j) {
+      const auto& dl = (*locs)[j];
+      TargetFrame tf;
+      if (dl.fileIndex < numFiles) {
+        auto it = scopeIndices.find(makeScopeKey(funcIdx, *locs, j));
+        if (it != scopeIndices.end()) {
+          tf.def = ScopeDef{dl.fileIndex, it->second};
+        }
+      }
+      tf.isStackFrame = (j == 0);
+      if (j > 0 && tf.def && (*locs)[j - 1].fileIndex < numFiles) {
+        tf.callSite = CallSite{(*locs)[j - 1].fileIndex,
+                               (*locs)[j - 1].lineNumber,
+                               (*locs)[j - 1].columnNumber};
+      }
+      targetFrames.push_back(tf);
+    }
+    size_t common = 0;
+    while (common < openStack.size() && common < targetFrames.size() &&
+           openStack[common].frame == targetFrames[common]) {
+      ++common;
+    }
+    size_t closeOff = gapOffset ? *gapOffset : offset;
+    while (openStack.size() > common) {
+      closeTopRange(closeOff);
+    }
+    gapOffset.reset();
+    for (size_t d = common; d < targetFrames.size(); ++d) {
+      OutRange r;
+      r.startOffset = offset;
+      r.endOffset = offset;
+      r.frame = targetFrames[d];
+      openStack.push_back(std::move(r));
+    }
+  }
+  size_t finalCloseOff =
+    gapOffset ? *gapOffset
+              : (functionEndOffsets.empty() ? 0 : functionEndOffsets.back());
+  while (!openStack.empty()) {
+    closeTopRange(finalCloseOff);
+  }
+  return rootRanges;
+}
+
+struct RangeEmitter {
+  std::ostream& out;
+  size_t lastCol = 0;
+  int32_t lastDefSource = 0;
+  int32_t lastDefScope = 0;
+  bool firstItem = true;
+
+  void emit(const OutRange& r) {
+    if (!firstItem) {
+      out << ",";
+    }
+    firstItem = false;
+    out << 'E';
+    uint32_t flags = 0;
+    if (r.frame.def) {
+      flags |= 0x2;
+    }
+    if (r.frame.isStackFrame) {
+      flags |= 0x4;
+    }
+    writeBase64VLQUnsigned(out, flags);
+    writeBase64VLQUnsigned(out, uint32_t(r.startOffset - lastCol));
+    lastCol = r.startOffset;
+    if (r.frame.def) {
+      int32_t srcDiff = int32_t(r.frame.def->fileIndex) - lastDefSource;
+      lastDefSource = int32_t(r.frame.def->fileIndex);
+      writeBase64VLQ(out, srcDiff);
+      if (srcDiff == 0) {
+        int32_t scpDiff = int32_t(r.frame.def->scopeIndex) - lastDefScope;
+        writeBase64VLQ(out, scpDiff);
+      } else {
+        writeBase64VLQUnsigned(out, r.frame.def->scopeIndex);
+      }
+      lastDefScope = int32_t(r.frame.def->scopeIndex);
+    }
+    if (r.frame.callSite) {
+      out << ",I";
+      writeBase64VLQUnsigned(out, r.frame.callSite->fileIndex);
+      uint32_t csLine0 =
+        r.frame.callSite->lineNumber > 0 ? r.frame.callSite->lineNumber - 1 : 0;
+      writeBase64VLQUnsigned(out, csLine0);
+      writeBase64VLQUnsigned(out, r.frame.callSite->columnNumber);
+    }
+    for (const auto& child : r.children) {
+      emit(child);
+    }
+    out << ",F";
+    writeBase64VLQUnsigned(out, uint32_t(r.endOffset - lastCol));
+    lastCol = r.endOffset;
+  }
+};
+
+void emitRanges(std::ostream& out, const std::vector<OutRange>& rootRanges) {
+  out << ",\"ranges\":[\"";
+  RangeEmitter emitter{out};
+  for (const auto& r : rootRanges) {
+    emitter.emit(r);
+  }
+  out << "\"]";
+}
+
+} // anonymous namespace
+
+void SourceMapWriter::writeMappings(std::ostream& out,
+                                    const SourceMapLocations& locations) {
+  size_t lastOffset = 0;
+  BinaryLocation lastFileIndex = 0;
+  BinaryLocation lastLineNumber = 1;
+  BinaryLocation lastColumnNumber = 0;
+  BinaryLocation lastSymbolNameIndex = 0;
+  std::optional<Function::DebugLocation> activeMapping;
+  bool firstMapping = true;
+  for (const auto& [offset, locs] : locations) {
+    const Function::DebugLocation* loc =
+      (locs && !locs->empty()) ? &locs->back() : nullptr;
+    if (loc) {
+      if (activeMapping && *loc == *activeMapping) {
+        continue;
+      }
+      if (!firstMapping) {
+        out << ",";
+      }
+      firstMapping = false;
+      writeBase64VLQ(out, int32_t(offset - lastOffset));
+      lastOffset = offset;
+
+      writeBase64VLQ(out, int32_t(loc->fileIndex - lastFileIndex));
+      lastFileIndex = loc->fileIndex;
+
+      writeBase64VLQ(out, int32_t(loc->lineNumber - lastLineNumber));
+      lastLineNumber = loc->lineNumber;
+
+      writeBase64VLQ(out, int32_t(loc->columnNumber - lastColumnNumber));
+      lastColumnNumber = loc->columnNumber;
+
+      if (loc->symbolNameIndex) {
+        writeBase64VLQ(out,
+                       int32_t(*loc->symbolNameIndex - lastSymbolNameIndex));
+        lastSymbolNameIndex = *loc->symbolNameIndex;
+      }
+      activeMapping = *loc;
+    } else if (activeMapping) {
+      if (!firstMapping) {
+        out << ",";
+      }
+      firstMapping = false;
+      writeBase64VLQ(out, int32_t(offset - lastOffset));
+      lastOffset = offset;
+      activeMapping.reset();
+    }
+  }
+}
+
+void SourceMapWriter::writeScopesAndRanges(
+  std::ostream& out,
+  const SourceMapLocations& locations,
+  const std::vector<size_t>& functionEndOffsets,
+  size_t numFiles) {
+  bool hasInlinedScopes = false;
+  for (const auto& [_, locs] : locations) {
+    if (locs && locs->size() > 1) {
+      hasInlinedScopes = true;
+      break;
+    }
+  }
+  if (!hasInlinedScopes) {
+    return;
+  }
+
+  // Emit the ECMA-426 Scopes proposal "scopes" and "ranges" fields so consumers
+  // can reconstruct inlined call stacks. Binaryen's IR only stores
+  // per-instruction call-stack DebugLocations (no explicit lexical scope trees
+  // from the frontend), so we synthesize the two structures in stages. In the
+  // following, j refers to the index in the vector of DebugLocations of an
+  // instruction (i.e. j == 0 means the outermost function, which is the current
+  // one, and j > 0 are the inlined frames nested inside/on top of it).
+  //
+  //   1. Collect (`ScopeKey->ScopeBounds`): Walk locations and group all
+  //      authored frames into logical original function scopes, tracking each
+  //      scope's inclusive [minPos, maxPos] source span. Outer functions at
+  //      j == 0 must also receive an OriginalScope / Definition; otherwise
+  //      consumers like Chrome DevTools treat a stack-frame range without a
+  //      Definition as a hidden compiler helper and drop it (along with its
+  //      inlined callees) from stack traces.
+  //   2. Deduplicate (`DedupKey`): Turn each [minPos, maxPos] into a nonempty
+  //      half-open [start, end) interval (since OriginalScope.[[End]] is
+  //      exclusive) and merge distinct ScopeKeys in the same file that ended up
+  //      with identical (start, end, name).
+  //   3. Build & emit "scopes" (`ScopeTreeNode`): Arrange each file's scopes
+  //      into a properly nested interval tree so unsigned relative VLQ
+  //      positions never underflow, emit "scopes" in pre-order, and record each
+  //      ScopeKey's pre-order scope index in scopeIndices.
+  //   4. Build & emit "ranges" (`OutRange`): Walk locations again to construct
+  //      nested GeneratedRange trees per Wasm function (closing at function
+  //      boundaries and bridging intra-function gaps), linking each range to
+  //      its OriginalScope via scopeIndices and attaching CallSites for inlined
+  //      frames (j > 0), then serialize to "ranges".
+  auto scopeBoundsMap =
+    collectScopeBounds(locations, functionEndOffsets, numFiles);
+  auto perFileDedup = deduplicateScopes(scopeBoundsMap, numFiles);
+  auto scopeIndices = emitScopes(out, perFileDedup);
+  auto rootRanges =
+    buildRanges(locations, functionEndOffsets, numFiles, scopeIndices);
+  emitRanges(out, rootRanges);
 }
 
 } // namespace wasm

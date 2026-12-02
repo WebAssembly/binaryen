@@ -18,11 +18,17 @@
 #define wasm_source_map_h
 
 #include <optional>
+#include <ostream>
+#include <utility>
+#include <vector>
 
 #include "support/json.h"
 #include "wasm.h"
 
 namespace wasm {
+
+using SourceMapLocations =
+  std::vector<std::pair<size_t, const Function::DebugLocations*>>;
 
 struct MapParseException {
   std::string errorText;
@@ -102,6 +108,20 @@ private:
   static uint32_t readBase64VLQUnsigned(std::string_view str, size_t& p);
   static int32_t readBase64VLQSigned(std::string_view str, size_t& p);
 };
+
+namespace SourceMapWriter {
+
+// Writes the Base64 VLQ "mappings" entries (without surrounding quotes).
+void writeMappings(std::ostream& out, const SourceMapLocations& locations);
+
+// If any entry in `locations` has inlined frames, writes the ECMA-426 Scopes
+// proposal `"scopes"` and `"ranges"` JSON fields (each prefixed with `,`).
+void writeScopesAndRanges(std::ostream& out,
+                          const SourceMapLocations& locations,
+                          const std::vector<size_t>& functionEndOffsets,
+                          size_t numFiles);
+
+} // namespace SourceMapWriter
 
 } // namespace wasm
 
