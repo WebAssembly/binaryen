@@ -667,12 +667,14 @@ class StackIROptimizer {
   StackIR& insts;
   const PassOptions& passOptions;
   FeatureSet features;
+  MixedArena* allocator = nullptr;
 
 public:
   StackIROptimizer(Function* func,
                    StackIR& insts,
                    const PassOptions& passOptions,
-                   FeatureSet features);
+                   FeatureSet features,
+                   MixedArena* allocator = nullptr);
 
   void run();
   std::vector<bool> getUsedLocals();
@@ -689,13 +691,21 @@ private:
   void optimizeTupleTees(LazyLocalGraph& localGraph);
   void
   threadSetAcrossBlocks(Index setIndex, Type type, Local2StackState& state);
+  bool tryParameterizeLoop(Index loopBeginIdx,
+                           std::vector<Index>& values,
+                           Local2StackState& state);
   void removeUnneededBlocks();
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
+  bool
+  hasOnlyActiveInfluence(LocalSet* set, LocalGet* get, Local2StackState& state);
   bool isSingleUseSetGetPair(Index setIndex,
                              Index getIndex,
                              Local2StackState& state);
-  bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
+  bool canRemoveSet(Index setIndex,
+                    Index removedStart,
+                    Index removedEnd,
+                    Index coverIndex = Index(-1));
   bool isConsumedBySymmetricOp(Index getIndex);
 };
 
