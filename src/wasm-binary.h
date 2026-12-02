@@ -1502,6 +1502,7 @@ public:
   };
 
   Module* getModule() { return wasm; }
+  bool isLocalUsed(Function* func, Index local) const;
   bool getDebugInfo() const { return debugInfo; }
 
   void writeType(Type type);
