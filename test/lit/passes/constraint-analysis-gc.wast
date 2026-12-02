@@ -497,7 +497,7 @@
     )
   )
 
-  ;; CHECK:      (func $loop-array-len-bound (type $8) (param $arr (ref $Array))
+  ;; CHECK:      (func $loop-array-len-bound (type $10) (param $arr (ref $Array))
   ;; CHECK-NEXT:  (local $i i32)
   ;; CHECK-NEXT:  (loop $loop
   ;; CHECK-NEXT:   (if
