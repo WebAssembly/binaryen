@@ -21,35 +21,31 @@
 //
 
 #include "pass.h"
-#include "wasm-binary.h"
 #include "wasm.h"
 
 namespace wasm {
 
-struct StripToolchainAnnotations
-  : public WalkerPass<PostWalker<StripToolchainAnnotations>> {
-  bool isFunctionParallel() override { return true; }
-
+struct StripToolchainAnnotations : public Pass {
   bool requiresNonNullableLocalFixups() override { return false; }
 
-  std::unique_ptr<Pass> create() override {
-    return std::make_unique<StripToolchainAnnotations>();
-  }
+  void run(Module* module) override {
+    // Iterate over all functions, including imports (which function-parallel
+    // passes skip).
+    for (auto& func : module->functions) {
+      remove(func->funcAnnotations);
 
-  void doWalkFunction(Function* func) {
-    remove(func->funcAnnotations);
+      auto& annotations = func->codeAnnotations;
+      auto iter = annotations.begin();
+      while (iter != annotations.end()) {
+        auto& annotation = iter->second;
+        remove(annotation);
 
-    auto& annotations = func->codeAnnotations;
-    auto iter = annotations.begin();
-    while (iter != annotations.end()) {
-      auto& annotation = iter->second;
-      remove(annotation);
-
-      // If nothing remains, remove the entire annotation.
-      if (annotation == CodeAnnotation()) {
-        iter = annotations.erase(iter);
-      } else {
-        ++iter;
+        // If nothing remains, remove the entire annotation.
+        if (annotation == CodeAnnotation()) {
+          iter = annotations.erase(iter);
+        } else {
+          ++iter;
+        }
       }
     }
   }
