@@ -578,8 +578,9 @@ add_subdirectory(src/support)
 add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
 
+file(GLOB fuzzing_HEADERS CONFIGURE_DEPENDS src/tools/fuzzing/*.h)
 file(GLOB fuzzing_SOURCES CONFIGURE_DEPENDS src/tools/fuzzing/*.cpp)
-target_sources(binaryen PRIVATE ${fuzzing_SOURCES})
+target_sources(binaryen PRIVATE ${fuzzing_SOURCES} ${fuzzing_HEADERS})
 
 if(BUILD_TOOLS)
   # Build binaryen tools
