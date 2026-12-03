@@ -29,8 +29,6 @@ struct StripToolchainAnnotations : public Pass {
   bool requiresNonNullableLocalFixups() override { return false; }
 
   void run(Module* module) override {
-    // Iterate over all functions, including imports (which function-parallel
-    // passes skip).
     for (auto& func : module->functions) {
       remove(func->funcAnnotations);
 
