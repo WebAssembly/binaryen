@@ -41,6 +41,7 @@
 #include "ir/child-typer.h"
 #include "ir/intrinsics.h"
 #include "ir/module-utils.h"
+#include "ir/properties.h"
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "support/graph_traversal.h"
@@ -146,11 +147,30 @@ struct InsertRefAsNonNull
     using Super = ChildTyper<Typer>;
     using Super::note;
 
-    Typer(Module& module, Function* func) : ChildTyper(module, func) {}
+    const PassOptions& passOptions;
+
+    Typer(const PassOptions& passOptions, Module& module, Function* func)
+      : ChildTyper(module, func), passOptions(passOptions) {}
+
+    Expression** getFallthroughPtr(Expression** currp) {
+      while (true) {
+        // Try's type is the LUB of its body and catch bodies, so fixing the
+        // body alone does not necessarily make the try non-null.
+        if ((*currp)->is<Try>()) {
+          return currp;
+        }
+        Expression** nextp = Properties::getImmediateFallthroughPtr(
+          currp, passOptions, wasm, Properties::FallthroughBehavior::NoTeeBrIf);
+        if (nextp == currp) {
+          return currp;
+        }
+        currp = nextp;
+      }
+    }
 
     // Insert ref.as_non_null as needed when an expression's parent demands it.
     // Most of the complexity here is for handling tuple-typed expressions.
-    // For single (non-tuple) types, we just insert ref.as_non_null when the 
+    // For single (non-tuple) types, we just insert ref.as_non_null when the
     // child is nullable and the parent is not e.g.
     //
     //   (global $g (ref any))
@@ -160,7 +180,8 @@ struct InsertRefAsNonNull
     // For tuple constraints, it's more complicated since we can't wrap tuple
     // expressions in ref.as_non_null. Instead we need to rebuild the tuple
     // with the correct nullability of its arguments.
-    // In general this requires us to create a scratch local and rebuild the tuple:
+    // In general this requires us to create a scratch local and rebuild the
+    // tuple:
     //
     //   ;; e.g. element 1 must be non-null here.
     //   (local $scratch)
@@ -171,15 +192,17 @@ struct InsertRefAsNonNull
     //
     // We also implement some special-casing. When the expression is already
     // a tuple.make, we don't use a scratch local and insert ref.as_non_null
-    // directly to its arguments. When the expression is a local.get or local.tee,
-    // we re-use it as our scratch local and still rebuild with tuple.make.
+    // directly to its arguments. When the expression is a local.get or
+    // local.tee, we re-use it as our scratch local and still rebuild with
+    // tuple.make.
     void note(Expression** currp, Constraints constraints) {
       assert(!constraints.empty());
       if ((*currp)->type == Type::unreachable) {
         return;
       }
 
-      // Semantically bools, using uint8_t because SmallVector doesn't allow bool.
+      // Semantically bools, using uint8_t because SmallVector doesn't allow
+      // bool.
       SmallVector<uint8_t, 5> demandsNonNull(constraints.size());
       for (size_t i = 0; i < demandsNonNull.size(); i++) {
         demandsNonNull[i] = std::visit(
@@ -203,7 +226,8 @@ struct InsertRefAsNonNull
 
       Builder builder(wasm);
       if (constraints.size() == 1) {
-        if (demandsNonNull[0]) {
+        if (demandsNonNull[0] && (*currp)->type.isNullableRef()) {
+          currp = getFallthroughPtr(currp);
           insertRefAsNonNull(currp, builder);
         }
 
@@ -224,6 +248,8 @@ struct InsertRefAsNonNull
       if (!requiresFixup) {
         return;
       }
+
+      currp = getFallthroughPtr(currp);
 
       if (auto* tupleMake = (*currp)->dynCast<TupleMake>(); tupleMake) {
         // Add ref.as_non_null as needed for tuple.make args
@@ -248,7 +274,8 @@ struct InsertRefAsNonNull
       if (auto* localGet = (*currp)->dynCast<LocalGet>(); localGet) {
         scratch = localGet->index;
         scratchType = localGet->type;
-      } else if (auto* localSet = (*currp)->dynCast<LocalSet>(); localSet && localSet->isTee()) {
+      } else if (auto* localSet = (*currp)->dynCast<LocalSet>();
+                 localSet && localSet->isTee()) {
         scratch = localSet->index;
         scratchType = localSet->type;
         localSet->makeSet();
@@ -314,30 +341,16 @@ struct InsertRefAsNonNull
     }
   } typer;
 
-  InsertRefAsNonNull(Module& module, Function* func) : typer(module, func) {}
+  InsertRefAsNonNull(const PassOptions& passOptions,
+                     Module& module,
+                     Function* func)
+    : typer(passOptions, module, func) {}
 
   void doWalkFunction(Function* func) {
     Super::doWalkFunction(func);
 
     // Handle the implicit return.
-    // We check block->list.back() for unnamed blocks so that we can special
-    // case some tuple cases, e.g. when function returning a tuple.make
-    // expression needs to be fixed up, we can insert ref.as_non_null directly
-    // to its arguments without introducing scratch locals.
-    //
-    // For unreachable blocks, there is nothing to be fixed anyway, and it
-    // allows us to assume that the arity of the last expression matches the
-    // arity of the block.
-    if (auto* block = func->body->dynCast<Block>();
-        block && !block->name.is() && block->type != Type::unreachable) {
-      if (block->list.empty()) {
-        return;
-      }
-      typer.note(&block->list.back(), func->getResults());
-      block->finalize();
-    } else {
-      typer.note(&func->body, func->getResults());
-    }
+    typer.note(&func->body, func->getResults());
   }
 
   void visitExpression(Expression* curr) {
@@ -387,9 +400,8 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
   // 2. Refinalize to fixup block types
   // 3. Insert ref.as_non_null where a parent demands it, e.g. return values,
   //    calls to unrelaxed imports, unrelaxed struct.set.
-  //
-  // Refinalize is not needed after step 3 because a block never demands a
-  // non-null and thus step 3 makes no difference to block types.
+  // 4. Refinalize to update types of blocks and other fallthrough expressions
+  //    whose inner values were modified in step 3.
   void doWalkFunction(Function* func) {
     signatureWasRelaxed = funcsWithRelaxedSignature.contains(func);
 
@@ -407,8 +419,9 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
       return;
     }
     ReFinalize().walkFunctionInModule(func, getModule());
-    InsertRefAsNonNull(*getModule(), func)
+    InsertRefAsNonNull(getPassOptions(), *getModule(), func)
       .walkFunctionInModule(func, getModule());
+    ReFinalize().walkFunctionInModule(func, getModule());
   }
 
   void visitLocalGet(LocalGet* curr) {
