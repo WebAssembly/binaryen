@@ -1051,16 +1051,19 @@ struct FunctionSplitter {
     }
     // This has the general shape we seek. Check each if: it must be in the
     // form mentioned above (simple condition, no returns in body). We must also
-    // have no sets of locals that the final item notices, as then we could
-    // have this:
+    // have no sets of locals in an if that a subsequent if or the final item
+    // reads, as then we could have this:
     //
     //  if (A) {
     //    x = 10;
     //  }
+    //  if (x) {
+    //    ..
+    //  }
     //  return x;
     //
-    // We cannot split out the if in such a case because of the local
-    // dependency.
+    // We cannot split out the if in such a case because the mutation to x in
+    // the outlined helper is lost on return and not observed by later code.
     std::unordered_set<Index> writtenLocals;
     for (Index i = 0; i < numIfs; i++) {
       auto* iff = getIf(body, i);
@@ -1078,14 +1081,25 @@ struct FunctionSplitter {
         // unreachable, and we ruled out none before.
         assert(iff->ifTrue->type == Type::unreachable);
       }
-      if (finalItem) {
-        for (auto* set : FindAll<LocalSet>(iff).list) {
+      // Check reads in this if (both condition and body) against locals written
+      // by earlier ifs.
+      if (!writtenLocals.empty()) {
+        for (auto* get : FindAll<LocalGet>(iff).list) {
+          if (writtenLocals.contains(get->index)) {
+            return InliningMode::Uninlineable;
+          }
+        }
+      }
+      // Record writes so subsequent ifs and the final item check for
+      // interference.
+      if (finalItem || i + 1 < numIfs) {
+        for (auto* set : FindAll<LocalSet>(iff->ifTrue).list) {
           writtenLocals.insert(set->index);
         }
       }
     }
-    // Finish the locals check mentioned above.
-    if (finalItem) {
+    // Finish checking the optional final item against locals written by ifs.
+    if (finalItem && !writtenLocals.empty()) {
       for (auto* get : FindAll<LocalGet>(finalItem).list) {
         if (writtenLocals.contains(get->index)) {
           return InliningMode::Uninlineable;

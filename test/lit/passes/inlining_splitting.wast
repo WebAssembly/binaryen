@@ -2378,6 +2378,8 @@
 
   ;; CHECK:      (type $2 (func (param i32 i32)))
 
+  ;; CHECK:      (type $3 (func (param i32)))
+
   ;; CHECK:      (import "out" "func" (func $import (type $0)))
   (import "out" "func" (func $import))
 
@@ -2781,7 +2783,7 @@
   ;; CHECK-NEXT:     (if
   ;; CHECK-NEXT:      (local.get $1)
   ;; CHECK-NEXT:      (then
-  ;; CHECK-NEXT:       (call $byn-split-outlined-B$good-5_17
+  ;; CHECK-NEXT:       (call $byn-split-outlined-B$good-5_29
   ;; CHECK-NEXT:        (local.get $0)
   ;; CHECK-NEXT:        (local.get $1)
   ;; CHECK-NEXT:       )
@@ -2812,7 +2814,7 @@
   ;; CHECK-NEXT:     (if
   ;; CHECK-NEXT:      (local.get $3)
   ;; CHECK-NEXT:      (then
-  ;; CHECK-NEXT:       (call $byn-split-outlined-B$good-5_17
+  ;; CHECK-NEXT:       (call $byn-split-outlined-B$good-5_29
   ;; CHECK-NEXT:        (local.get $2)
   ;; CHECK-NEXT:        (local.get $3)
   ;; CHECK-NEXT:       )
@@ -2832,6 +2834,398 @@
       (call $good-5 (i32.const 1) (i32.const 2))
     )
   )
+
+  ;; CHECK:      (func $bad-if-to-if-condition (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.eqz
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.eqz
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-if-condition (param $x i32)
+    ;; The first if writes $x and the second if reads $x in its condition,
+    ;; with no final item after the ifs. We cannot split here.
+    (if
+      (i32.eqz
+        (local.get $x)
+      )
+      (then
+        (block
+          (local.set $x
+            (i32.const 42)
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (i32.eqz
+        (local.get $x)
+      )
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-if-condition (type $0)
+  ;; CHECK-NEXT:  (call $bad-if-to-if-condition
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $bad-if-to-if-condition
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-if-condition
+    ;; These should not be inlined/split.
+    (call $bad-if-to-if-condition (i32.const 0))
+    (call $bad-if-to-if-condition (i32.const 0))
+  )
+
+  ;; CHECK:      (func $bad-if-to-if-body (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $y)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-if-body (param $x i32) (param $y i32)
+    ;; The first if writes $x and the second if reads $x in its body, with no
+    ;; final item after the ifs. We cannot split here.
+    (if
+      (local.get $x)
+      (then
+        (block
+          (local.set $x
+            (i32.const 42)
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $y)
+      (then
+        (block
+          (drop
+            (local.get $x)
+          )
+          (call $import)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-if-body (type $0)
+  ;; CHECK-NEXT:  (call $bad-if-to-if-body
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (i32.const 2)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $bad-if-to-if-body
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (i32.const 2)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-if-body
+    ;; These should not be inlined/split.
+    (call $bad-if-to-if-body (i32.const 1) (i32.const 2))
+    (call $bad-if-to-if-body (i32.const 1) (i32.const 2))
+  )
+
+  ;; CHECK:      (func $bad-if-to-if-with-final (type $1) (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $y)
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-if-with-final (param $x i32) (param $y i32) (result i32)
+    ;; The first if writes $x and the second if reads $x in its condition,
+    ;; while the final item only reads $y. We cannot split here.
+    (if
+      (local.get $x)
+      (then
+        (block
+          (local.set $x
+            (i32.const 42)
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $x)
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+    (local.get $y)
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-if-with-final (type $0)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $bad-if-to-if-with-final
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $bad-if-to-if-with-final
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-if-with-final
+    ;; These should not be inlined/split.
+    (drop
+      (call $bad-if-to-if-with-final (i32.const 1) (i32.const 2))
+    )
+    (drop
+      (call $bad-if-to-if-with-final (i32.const 1) (i32.const 2))
+    )
+  )
+
+  ;; CHECK:      (func $bad-if-to-if-local (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (local $z i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $z
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $z)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-if-local (param $x i32)
+    (local $z i32)
+    ;; The first if writes non-parameter local $z and the second if reads $z
+    ;; in its condition. We cannot split here.
+    (if
+      (local.get $x)
+      (then
+        (block
+          (local.set $z
+            (i32.const 42)
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $z)
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-if-local (type $0)
+  ;; CHECK-NEXT:  (call $bad-if-to-if-local
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $bad-if-to-if-local
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-if-local
+    ;; These should not be inlined/split.
+    (call $bad-if-to-if-local (i32.const 1))
+    (call $bad-if-to-if-local (i32.const 1))
+  )
+
+  ;; CHECK:      (func $bad-if-to-if-tee (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (local.tee $x
+  ;; CHECK-NEXT:      (i32.const 42)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-if-tee (param $x i32)
+    ;; The first if writes $x via local.tee and the second if reads $x in its
+    ;; condition. We cannot split here.
+    (if
+      (local.get $x)
+      (then
+        (block
+          (drop
+            (local.tee $x
+              (i32.const 42)
+            )
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $x)
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-if-tee (type $0)
+  ;; CHECK-NEXT:  (call $bad-if-to-if-tee
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $bad-if-to-if-tee
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-if-tee
+    ;; These should not be inlined/split.
+    (call $bad-if-to-if-tee (i32.const 1))
+    (call $bad-if-to-if-tee (i32.const 1))
+  )
+
+  ;; CHECK:      (func $bad-if-to-third-if (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $y)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bad-if-to-third-if (param $x i32) (param $y i32)
+    ;; Three ifs: the first writes $x, the second only reads $y, and the third
+    ;; reads $x in its condition. We cannot split here.
+    (if
+      (local.get $x)
+      (then
+        (block
+          (local.set $x
+            (i32.const 42)
+          )
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $y)
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+    (if
+      (local.get $x)
+      (then
+        (block
+          (call $import)
+          (call $import)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $calls-bad-if-to-third-if (type $0)
+  ;; CHECK-NEXT:  (call $bad-if-to-third-if
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (i32.const 2)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $bad-if-to-third-if
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (i32.const 2)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $calls-bad-if-to-third-if
+    ;; These should not be inlined/split.
+    (call $bad-if-to-third-if (i32.const 1) (i32.const 2))
+    (call $bad-if-to-third-if (i32.const 1) (i32.const 2))
+  )
 )
 
 ;; CHECK:      (func $byn-split-outlined-B$good (type $2) (param $x i32) (param $y i32)
@@ -2848,7 +3242,7 @@
 ;; CHECK-NEXT:  (call $import)
 ;; CHECK-NEXT: )
 
-;; CHECK:      (func $byn-split-outlined-B$good-5_17 (type $2) (param $x i32) (param $y i32)
+;; CHECK:      (func $byn-split-outlined-B$good-5_29 (type $2) (param $x i32) (param $y i32)
 ;; CHECK-NEXT:  (local.set $x
 ;; CHECK-NEXT:   (i32.const 42)
 ;; CHECK-NEXT:  )
