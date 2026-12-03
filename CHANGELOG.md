@@ -38,9 +38,8 @@ v134
   panics on tuples and can't be used with multivalue. (#9349)
 - Instrinsic: `binaryen.noreturn` (#9189)
 - [JS API] support `BinaryenAddFunctionWithHeapType` by adding a new overload:
-  `mod.addFunction(name, heapType, varTypes, body)`.
+  `mod.addFunction(name, heapType, varTypes, body)`. (#9437)
 - [C API] Add BinaryenModuleTranslateToFuzz (#9435)
-- [JS API] support `BinaryenAddFunctionWithHeapType` (#9437)
 - [JS API] add `{struct,array}.get_{s,u}` (#9311)
   The four-argument `struct.get()` and `array.get()` methods
   (with the fourth argument being `isSigned`) are no longer supported.
