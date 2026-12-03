@@ -326,11 +326,10 @@ struct InsertRefAsNonNull
     }
 
     void visitCall(Call* curr) {
-      // call.without.effects imports are treated as having a private type,
-      // so its params were relaxed regardless of what the underlying function
-      // being called demands. We don't need to note anything for the call to
-      // call.without.effects but we do need to note the demanded type for the
-      // underlying function's params separately. Do that here.
+      // Super::visitCall notes any constraints for the call to
+      // call.without.effects (which will often be private and thus relaxed with
+      // no ref.as_non_null needed). We also need to note constraints from the
+      // underlying call target as if it were a call_ref.
       if (Intrinsics(wasm).isCallWithoutEffects(curr)) {
         if (curr->operands.back()->type.isSignature()) {
           const auto& params =
@@ -340,8 +339,6 @@ struct InsertRefAsNonNull
             note(&curr->operands[i], params[i]);
           }
         }
-
-        return;
       }
 
       Super::visitCall(curr);
