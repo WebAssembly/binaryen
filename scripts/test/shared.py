@@ -526,14 +526,24 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
 
 
 def _can_run_spec_test(test):
-    test = Path(test)
-    if 'testsuite' not in test.parts:
-        return not any(test.match(f"test/spec/{test_to_skip}") for test_to_skip in SPEC_TESTS_TO_SKIP)
+    test = Path(os.path.abspath(test))
+    spec_dir = Path(os.path.abspath(get_test_dir('spec')))
+    if not test.is_relative_to(spec_dir):
+        return True
 
-    if any(proposal in test.parts for proposal in SPEC_TESTSUITE_PROPOSALS_TO_SKIP):
+    rel = test.relative_to(spec_dir)
+    if rel.parts[0] != 'testsuite':
+        return rel.as_posix() not in SPEC_TESTS_TO_SKIP
+
+    testsuite_rel = rel.relative_to('testsuite')
+    if (
+        len(testsuite_rel.parts) > 1
+        and testsuite_rel.parts[0] == 'proposals'
+        and testsuite_rel.parts[1] in SPEC_TESTSUITE_PROPOSALS_TO_SKIP
+    ):
         return False
 
-    return not any(Path(test).match(f"test/spec/testsuite/{test_to_skip}") for test_to_skip in SPEC_TESTSUITE_TESTS_TO_SKIP)
+    return testsuite_rel.as_posix() not in SPEC_TESTSUITE_TESTS_TO_SKIP
 
 
 options.spec_tests = [t for t in options.spec_tests if _can_run_spec_test(t)]
