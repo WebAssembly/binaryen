@@ -24,6 +24,7 @@
 
 #include <array>
 #include <cassert>
+#include <type_traits>
 #include <vector>
 
 #include "support/parent_index_iterator.h"
@@ -43,6 +44,7 @@ template<typename T, size_t N> class SmallVector {
 
 public:
   using value_type = T;
+
   SmallVector() {}
   SmallVector(const SmallVector<T, N>& other)
     : usedFixed(other.usedFixed), fixed(other.fixed), flexible(other.flexible) {

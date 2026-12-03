@@ -101,7 +101,7 @@ bool isSignatureRewritable(Function* func,
          !jsCalledFuncs.contains(func);
 }
 
-[[nodiscard]] bool makeNonTupleNullable(Type& t) {
+[[nodiscard]] bool makeSingleNullable(Type& t) {
   assert(!t.isTuple());
   if (t.isNonNullableRef()) {
     t = t.with(Nullability::Nullable);
@@ -113,7 +113,7 @@ bool isSignatureRewritable(Function* func,
 
 [[nodiscard]] bool makeNullable(Type& t) {
   if (!t.isTuple()) {
-    return makeNonTupleNullable(t);
+    return makeSingleNullable(t);
   }
 
   Tuple newType;
@@ -123,7 +123,9 @@ bool isSignatureRewritable(Function* func,
     newType.push_back(element);
   }
 
-  t = newType;
+  if (changed) {
+    t = newType;
+  }
   return changed;
 }
 
@@ -146,14 +148,66 @@ struct InsertRefAsNonNull
 
     Typer(Module& module, Function* func) : ChildTyper(module, func) {}
 
+    // Insert ref.as_non_null as needed when an expression's parent demands it.
+    // Most of the complexity here is for handling tuple-typed expressions.
+    // For single (non-tuple) types, we just insert ref.as_non_null when the 
+    // child is nullable and the parent is not e.g.
+    //
+    //   (global $g (ref any))
+    //   ;; $nullable was relaxed, requires ref.as_non_null
+    //   (global.set $g (local.get $nullable))
+    //
+    // For tuple constraints, it's more complicated, since we can't wrap tuple
+    // expressions in ref.as_non_null. Instead we need to rebuild the tuple
+    // with the correct nullability of its arguments.
+    // In general this requires us to create a scratch local and rebuild the tuple:
+    //
+    //   ;; e.g. element 1 must be non-null here.
+    //   (local $scratch)
+    //   (local.set $scratch (.. some tuple expr ..))
+    //   (tuple.make 2
+    //     (tuple.extract 0 (local.get $scratch)))
+    //     (tuple.extract 1 (ref.as_non_null (local.get $scratch))))
+    //
+    // We also implement some special-casing. When the expression is already
+    // a tuple.make, we don't use a scratch local and insert ref.as_non_null
+    // directly to its arguments. When the expression is a local.get or local.tee,
+    // we re-use it as our scratch local and still rebuild with tuple.make.
     void note(Expression** currp, Constraints constraints) {
-      if (constraints.size() == 0) {
-        return;
-      }
-      if ((*currp)->type == Type::unreachable) {
-        return;
+      assert(!constraints.empty());
+
+      // Unwrap unnamed blocks so that we can note their last child directly.
+      // This avoids introducing scratch locals for e.g. a block ending in a
+      // tuple.make, and places ref.as_non_null inside the block.
+      //
+      // Note that unreachable blocks return early, so we can assume that the
+      // arity of the last expression matches the arity of the block.
+      SmallVector<Block*, 4> blocks;
+      while (true) {
+        if ((*currp)->type == Type::unreachable) {
+          return;
+        }
+        auto* block = (*currp)->dynCast<Block>();
+        if (!block || block->name.is()) {
+          break;
+        }
+        if (block->list.empty()) {
+          return;
+        }
+        blocks.push_back(block);
+        currp = &block->list.back();
       }
 
+      noteUnwrapped(currp, constraints);
+
+      while (!blocks.empty()) {
+        blocks.back()->finalize();
+        blocks.pop_back();
+      }
+    }
+
+    void noteUnwrapped(Expression** currp, Constraints constraints) {
+      // Semantically bools, using uint8_t because SmallVector doesn't allow bool.
       SmallVector<uint8_t, 5> demandsNonNull(constraints.size());
       for (size_t i = 0; i < demandsNonNull.size(); i++) {
         demandsNonNull[i] = std::visit(
@@ -188,8 +242,9 @@ struct InsertRefAsNonNull
       assert((*currp)->type.isTuple());
 
       bool requiresFixup = false;
-      for (size_t i = 0; i < (*currp)->type.getTuple().size(); i++) {
-        if (demandsNonNull[i] && (*currp)->type.getTuple()[i].isNullableRef()) {
+      Tuple currType = (*currp)->type.getTuple();
+      for (size_t i = 0; i < currType.size(); i++) {
+        if (demandsNonNull[i] && currType[i].isNullableRef()) {
           requiresFixup = true;
           break;
         }
@@ -198,8 +253,7 @@ struct InsertRefAsNonNull
         return;
       }
 
-      TupleMake* tupleMake = nullptr;
-      if (tupleMake = (*currp)->dynCast<TupleMake>(); tupleMake) {
+      if (auto* tupleMake = (*currp)->dynCast<TupleMake>(); tupleMake) {
         // Add ref.as_non_null as needed for tuple.make args
         for (size_t i = 0; i < tupleMake->operands.size(); ++i) {
           if (demandsNonNull[i]) {
@@ -222,8 +276,13 @@ struct InsertRefAsNonNull
       if (auto* localGet = (*currp)->dynCast<LocalGet>(); localGet) {
         scratch = localGet->index;
         scratchType = localGet->type;
+      } else if (auto* localSet = (*currp)->dynCast<LocalSet>(); localSet && localSet->isTee()) {
+        scratch = localSet->index;
+        scratchType = localSet->type;
+        localSet->makeSet();
+        setScratch = localSet;
       } else {
-        scratchType = (*currp)->type;
+        scratchType = currType;
         std::ignore = makeNullable(scratchType);
         scratch = builder.addVar(func, scratchType);
 
@@ -241,7 +300,7 @@ struct InsertRefAsNonNull
         tupleArgs.push_back(extract);
       }
 
-      tupleMake = builder.makeTupleMake(tupleArgs);
+      auto* tupleMake = builder.makeTupleMake(tupleArgs);
 
       if (setScratch) {
         *currp = builder.makeBlock({setScratch, tupleMake});
@@ -289,24 +348,7 @@ struct InsertRefAsNonNull
     Super::doWalkFunction(func);
 
     // Handle the implicit return.
-    // We check block->list.back() for unnamed blocks so that we can special
-    // case some tuple cases, e.g. when function returning a tuple.make
-    // expression needs to be fixed up, we can insert ref.as_non_null directly
-    // to its arguments without introducing scratch locals.
-    //
-    // For unreachable blocks, there is nothing to be fixed anyway, and it
-    // allows us to assume that the arity of the last expression matches the
-    // arity of the block.
-    if (auto* block = func->body->dynCast<Block>();
-        block && !block->name.is() && block->type != Type::unreachable) {
-      if (block->list.empty()) {
-        return;
-      }
-      typer.note(&block->list.back(), func->getResults());
-      block->finalize();
-    } else {
-      typer.note(&func->body, func->getResults());
-    }
+    typer.note(&func->body, func->getResults());
   }
 
   void visitExpression(Expression* curr) {
