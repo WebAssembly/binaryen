@@ -713,27 +713,6 @@ collectScopeBounds(const SourceMapLocations& locations,
   return scopeBoundsMap;
 }
 
-// Deduplicate scopes in the same file that end up with identical (start, end,
-// name) bounds. Because unnamed frames are keyed by Wasm function index or call
-// site, the same unnamed original function can produce multiple ScopeKeys (e.g.
-// inlined at N call sites, or both inlined and kept out-of-line). Merging them
-// avoids emitting redundant identical OriginalScopes (which would also
-// artificially nest inside one another in the scope tree below) and lets all
-// their GeneratedRanges share one OriginalScope definition.
-using DedupKey = std::tuple<ScopePos, ScopePos, std::optional<BinaryLocation>>;
-using PerFileDedup = std::vector<std::map<DedupKey, std::vector<ScopeKey>>>;
-
-PerFileDedup
-deduplicateScopes(const std::map<ScopeKey, ScopeBounds>& scopeBoundsMap,
-                  size_t numFiles) {
-  PerFileDedup perFileDedup(numFiles);
-  for (const auto& [key, bounds] : scopeBoundsMap) {
-    DedupKey dk{bounds.minPos, nextScopePos(bounds.maxPos), bounds.nameIndex};
-    perFileDedup[key.fileIndex][dk].push_back(key);
-  }
-  return perFileDedup;
-}
-
 struct ScopeTreeNode {
   ScopePos start;
   ScopePos end;
@@ -788,14 +767,8 @@ struct ScopeEmitter {
 };
 
 void emitFileScopes(std::ostream& out,
-                    std::map<DedupKey, std::vector<ScopeKey>>& fileDedup,
+                    std::vector<ScopeTreeNode>& nodes,
                     std::map<ScopeKey, BinaryLocation>& scopeIndices) {
-  std::vector<ScopeTreeNode> nodes;
-  nodes.reserve(fileDedup.size());
-  for (auto& [dk, keys] : fileDedup) {
-    nodes.push_back(ScopeTreeNode{
-      std::get<0>(dk), std::get<1>(dk), std::get<2>(dk), std::move(keys), {}});
-  }
   // Sort by start ascending, then end descending so enclosing scopes precede
   // nested scopes and unsigned relative positions never underflow.
   std::sort(nodes.begin(),
@@ -809,6 +782,34 @@ void emitFileScopes(std::ostream& out,
               }
               return a.nameIndex < b.nameIndex;
             });
+
+  // Deduplicate adjacent scopes in the same file that ended up with identical
+  // (start, end, name) bounds. Because unnamed frames are keyed by Wasm
+  // function index or call site, the same unnamed original function can produce
+  // multiple ScopeKeys (e.g. inlined at N call sites, or both inlined and kept
+  // out-of-line). Merging them avoids emitting redundant identical
+  // OriginalScopes (which would also artificially nest inside one another in
+  // the scope tree below) and lets all their GeneratedRanges share one
+  // OriginalScope definition.
+  size_t write = 0;
+  for (size_t read = 0; read < nodes.size(); ++read) {
+    if (write > 0 &&
+        std::tie(nodes[read].start, nodes[read].end, nodes[read].nameIndex) ==
+          std::tie(nodes[write - 1].start,
+                   nodes[write - 1].end,
+                   nodes[write - 1].nameIndex)) {
+      // Each input node starts with a single ScopeKey from scopeBoundsMap
+      // before deduplication merges duplicates into nodes[write - 1].
+      assert(nodes[read].keys.size() == 1);
+      nodes[write - 1].keys.push_back(nodes[read].keys[0]);
+    } else {
+      if (write != read) {
+        nodes[write] = std::move(nodes[read]);
+      }
+      ++write;
+    }
+  }
+  nodes.resize(write);
 
   std::vector<size_t> roots;
   std::vector<size_t> openStack;
@@ -846,19 +847,27 @@ void emitFileScopes(std::ostream& out,
   out << "\"";
 }
 
-std::map<ScopeKey, BinaryLocation> emitScopes(std::ostream& out,
-                                              PerFileDedup& perFileDedup) {
+std::map<ScopeKey, BinaryLocation>
+emitScopes(std::ostream& out,
+           const std::map<ScopeKey, ScopeBounds>& scopeBoundsMap,
+           size_t numFiles) {
+  std::vector<std::vector<ScopeTreeNode>> perFileNodes(numFiles);
+  for (const auto& [key, bounds] : scopeBoundsMap) {
+    perFileNodes[key.fileIndex].push_back(ScopeTreeNode{
+      bounds.minPos, nextScopePos(bounds.maxPos), bounds.nameIndex, {key}, {}});
+  }
+
   std::map<ScopeKey, BinaryLocation> scopeIndices;
   out << ",\"scopes\":[";
-  for (size_t i = 0; i < perFileDedup.size(); ++i) {
+  for (size_t i = 0; i < perFileNodes.size(); ++i) {
     if (i > 0) {
       out << ",";
     }
-    if (perFileDedup[i].empty()) {
+    if (perFileNodes[i].empty()) {
       out << "null";
       continue;
     }
-    emitFileScopes(out, perFileDedup[i], scopeIndices);
+    emitFileScopes(out, perFileNodes[i], scopeIndices);
   }
   out << "]";
   return scopeIndices;
@@ -1128,23 +1137,21 @@ void SourceMapWriter::writeScopesAndRanges(
   //      otherwise consumers like Chrome DevTools treat a stack-frame range
   //      without a Definition as a hidden compiler helper and drop it (along
   //      with its inlined callees) from stack traces.
-  //   2. Deduplicate (`DedupKey`): Turn each [minPos, maxPos] into a nonempty
-  //      half-open [start, end) interval (since OriginalScope.[[End]] is
-  //      exclusive) and merge distinct ScopeKeys in the same file that ended up
-  //      with identical (start, end, name).
-  //   3. Build & emit "scopes" (`ScopeTreeNode`): Arrange each file's scopes
-  //      into a properly nested interval tree so unsigned relative VLQ
+  //   2. Build & emit "scopes" (`ScopeTreeNode`): Turn each [minPos, maxPos]
+  //      into a nonempty half-open [start, end) interval (since
+  //      OriginalScope.[[End]] is exclusive), sort per file, merge adjacent
+  //      duplicates with identical (start, end, name), arrange each file's
+  //      scopes into a properly nested interval tree so unsigned relative VLQ
   //      positions never underflow, emit "scopes" in pre-order, and record each
   //      ScopeKey's pre-order scope index in scopeIndices.
-  //   4. Build & emit "ranges" (`OutRange`): Walk locations again to construct
+  //   3. Build & emit "ranges" (`OutRange`): Walk locations again to construct
   //      nested GeneratedRange trees per Wasm function (closing at function
   //      boundaries and bridging intra-function gaps), linking each range to
   //      its OriginalScope via scopeIndices and attaching CallSites for inlined
   //      frames (frameIdx > 0), then serialize to "ranges".
   auto scopeBoundsMap =
     collectScopeBounds(locations, functionEndOffsets, numFiles);
-  auto perFileDedup = deduplicateScopes(scopeBoundsMap, numFiles);
-  auto scopeIndices = emitScopes(out, perFileDedup);
+  auto scopeIndices = emitScopes(out, scopeBoundsMap, numFiles);
   auto rootRanges =
     buildRanges(locations, functionEndOffsets, numFiles, scopeIndices);
   emitRanges(out, rootRanges);
