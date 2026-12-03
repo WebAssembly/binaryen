@@ -1082,7 +1082,7 @@ struct FunctionSplitter {
         assert(iff->ifTrue->type == Type::unreachable);
       }
       // Check reads in this if (both condition and body) against locals written
-      // by earlier ifs.
+      // by earlier fall-through ifs.
       if (!writtenLocals.empty()) {
         for (auto* get : FindAll<LocalGet>(iff).list) {
           if (writtenLocals.contains(get->index)) {
@@ -1090,9 +1090,10 @@ struct FunctionSplitter {
           }
         }
       }
-      // Record writes so subsequent ifs and the final item check for
-      // interference.
-      if (finalItem || i + 1 < numIfs) {
+      // Record writes from fall-through ifs so subsequent ifs and the final
+      // item check for interference. Unreachable if bodies never fall through,
+      // because doSplit returns after calling them.
+      if (iff->ifTrue->type == Type::none && (finalItem || i + 1 < numIfs)) {
         for (auto* set : FindAll<LocalSet>(iff->ifTrue).list) {
           writtenLocals.insert(set->index);
         }
@@ -1242,14 +1243,22 @@ private:
 
       // The outlined function either returns the same results as the original
       // one, or nothing, depending on if a value is returned here.
-      auto valueReturned =
-        func->getResults() != Type::none && outlined->body->type != Type::none;
+      auto unreachableBody = outlined->body->type == Type::unreachable;
+      auto valueReturned = func->getResults() != Type::none && unreachableBody;
       outlined->setResults(valueReturned ? func->getResults() : Type::none);
       inlineableIf->ifTrue = builder.makeCall(outlined->name,
                                               getForwardedArgs(func, builder),
                                               outlined->getResults());
-      if (valueReturned) {
-        inlineableIf->ifTrue = builder.makeReturn(inlineableIf->ifTrue);
+      if (unreachableBody) {
+        // An unreachable if body never falls through in the original function,
+        // so return after the outlined call to prevent falling through into
+        // subsequent ifs.
+        if (valueReturned) {
+          inlineableIf->ifTrue = builder.makeReturn(inlineableIf->ifTrue);
+        } else {
+          inlineableIf->ifTrue =
+            builder.makeSequence(inlineableIf->ifTrue, builder.makeReturn());
+        }
       }
     }
 
