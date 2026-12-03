@@ -37,7 +37,7 @@ def run_test(input_path):
                                ' does not exist')
 
     cmd = list(shared.WASM_EMSCRIPTEN_FINALIZE)
-    if '64' in input_path:
+    if '64' in os.path.basename(input_path):
         cmd += ['--enable-memory64', '--bigint']
     cmd += [input_path, '-S']
     cmd += args_for_finalize(os.path.basename(input_path))
@@ -66,7 +66,7 @@ def update_finalize_tests():
             if ext != '.out' and not os.path.exists(out_path):
                 continue
             cmd = shared.WASM_EMSCRIPTEN_FINALIZE + ext_args
-            if '64' in input_path:
+            if '64' in os.path.basename(input_path):
                 cmd += ['--enable-memory64', '--bigint']
             cmd += [input_path, '-S']
             cmd += args_for_finalize(os.path.basename(input_path))
