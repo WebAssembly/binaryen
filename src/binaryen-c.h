@@ -3299,6 +3299,11 @@ BINARYEN_API BinaryenModuleRef BinaryenModuleParse(const char* text);
 BINARYEN_API BinaryenModuleRef
 BinaryenModuleParseWithFeatures(const char* text, BinaryenFeatures features);
 
+// Generate fuzz code using the module's enabled features and default settings.
+// input may be NULL when inputSize is zero.
+BINARYEN_API void BinaryenModuleTranslateToFuzz(
+  BinaryenModuleRef module, const char* input, size_t inputSize);
+
 // Print a module to stdout in s-expression text format. Useful for debugging.
 BINARYEN_API void BinaryenModulePrint(BinaryenModuleRef module);
 
