@@ -48,6 +48,32 @@
 // comparison. But we can compare structs, so if the function references are in
 // vtables, and the vtables follow the above pattern, then we can optimize.
 //
+// The same type information also lets us optimize comparisons of a field to a
+// global, even when the field has too many values for the above:
+//
+//  (ref.eq
+//    (struct.get $foo i (..ref..))
+//    (global.get $value))
+//  =>
+//  (ref.eq
+//    (..ref..)
+//    (global.get $global))
+//
+// That is valid when all of these hold:
+//
+//  1. $foo is only created in globals, so we know every object of the type.
+//  2. Field |i| is immutable, so each object's initial value is its only value.
+//  3. $global is the only global of $foo (or of its subtypes, unless the read
+//     is exact) whose field |i| contains $value. So if the field is $value, the
+//     ref is $global.
+//  4. No global of $foo (or of its subtypes) has a value in field |i| that
+//     might secretly be $value, such as an imported global or an alias of
+//     another global. So the converse also holds.
+//
+// Together, these make comparing the field to $value exactly equivalent to
+// comparing the ref to $global. As with the other optimizations here, we must
+// still trap if the ref is null.
+//
 // This also optimizes some related things - reads from structs created in
 // globals - that benefit from the infrastructure here (see unnesting, below),
 // even without this type-based approach, and even in open world.
@@ -93,6 +119,16 @@ struct GlobalStructInference : public Pass {
   // This is filled in when in closed world. In open world, we cannot do such
   // type-based inference, and this remains empty.
   std::unordered_map<HeapType, std::vector<Name>> typeGlobals, exactTypeGlobals;
+
+  // For optimizing ref.eq (see optimizeRefEq): maps a field index (or
+  // DescriptorIndex) and a struct global (see isStructGlobal) to the globals in
+  // typeGlobals whose field contains that struct global.
+  std::unordered_map<std::pair<Index, Name>, std::vector<Name>> fieldHolders;
+
+  // The fields that might contain a value we cannot identify, in the globals of
+  // each exact type, and of each type and its subtypes.
+  std::unordered_map<HeapType, std::unordered_set<Index>> exactUnknownFields,
+    unknownFields;
 
   // Whether to optimize ref.cast to ref.cast_desc_eq. This increases code size,
   // so it may not always be beneficial (perhaps running it late in the
@@ -266,6 +302,51 @@ struct GlobalStructInference : public Pass {
     for (auto& [type, globals] : typeGlobals) {
       std::sort(globals.begin(), globals.end());
     }
+
+    // Note which globals contain which struct globals, so that we can optimize
+    // ref.eq without scanning all the globals of a type each time.
+    for (auto& [type, globals] : exactTypeGlobals) {
+      for (auto global : globals) {
+        auto note = [&](Index index, Expression* operand) {
+          auto* get = operand->dynCast<GlobalGet>();
+          if (get && isStructGlobal(*module, get->name)) {
+            fieldHolders[{index, get->name}].push_back(global);
+          } else if (!operand->is<RefNull>() && !operand->is<StructNew>()) {
+            // Anything but a null or a new object might equal a struct global.
+            exactUnknownFields[type].insert(index);
+          }
+        };
+        auto* structNew = module->getGlobal(global)->init->cast<StructNew>();
+        // With struct.new_default, all reference fields are null.
+        if (!structNew->isWithDefault()) {
+          for (Index i = 0; i < structNew->operands.size(); i++) {
+            if (structNew->operands[i]->type.isRef()) {
+              note(i, structNew->operands[i]);
+            }
+          }
+        }
+        if (structNew->desc) {
+          note(DescriptorIndex, structNew->desc);
+        }
+      }
+    }
+    // A read of a type might read from any of its subtypes.
+    unknownFields = exactUnknownFields;
+    for (auto& [type, fields] : exactUnknownFields) {
+      for (auto super = type.getDeclaredSuperType(); super;
+           super = super->getDeclaredSuperType()) {
+        unknownFields[*super].insert(fields.begin(), fields.end());
+      }
+    }
+  }
+
+  // Immutable globals initialized to a struct.new are distinct objects, so they
+  // are equal only if they are the same global. Other globals, such as imported
+  // ones or ones that refer to other globals, might be equal to anything.
+  static bool isStructGlobal(Module& wasm, Name name) {
+    auto* global = wasm.getGlobal(name);
+    return !global->imported() && !global->mutable_ &&
+           global->init->is<StructNew>();
   }
 
   void optimize(Module* module) {
@@ -613,6 +694,97 @@ struct GlobalStructInference : public Pass {
           builder.makeGlobalGet(global, wasm.getGlobal(global)->type);
         auto* castDesc = builder.makeRefCast(curr->ref, getGlobal, curr->type);
         replaceCurrent(castDesc);
+      }
+
+      void visitRefEq(RefEq* curr) {
+        // The global.get may be on either side.
+        auto* rep = optimizeRefEq(curr->left, curr->right);
+        if (!rep) {
+          rep = optimizeRefEq(curr->right, curr->left);
+        }
+        if (rep) {
+          debuginfo::copyOriginalToReplacement(curr, rep, getFunction());
+          replaceCurrent(rep);
+        }
+      }
+
+      // Optimize (ref.eq (struct.get $T $f ref) (global.get $value)) to compare
+      // ref to the only global of $T whose field $f contains $value. Likewise
+      // for ref.get_desc and the descriptor.
+      Expression* optimizeRefEq(Expression* fieldSide, Expression* valueSide) {
+        Expression* ref;
+        Index fieldIndex;
+        if (auto* get = fieldSide->dynCast<StructGet>()) {
+          ref = get->ref;
+          fieldIndex = get->index;
+        } else if (auto* get = fieldSide->dynCast<RefGetDesc>()) {
+          ref = get->ref;
+          fieldIndex = DescriptorIndex;
+        } else {
+          return nullptr;
+        }
+        // Ignore global.gets that we are in the process of un-nesting, as their
+        // names are not valid yet (see getReadValue).
+        auto* value = valueSide->dynCast<GlobalGet>();
+        if (!value || !ref->type.isRef() ||
+            unnestingGlobalGets.contains(value)) {
+          return nullptr;
+        }
+
+        // Conditions 1 and 2 (see the top of the file): we must know every
+        // object the ref can be, and the field must be immutable.
+        bool exact = ref->type.isExact();
+        auto heapType = ref->type.getHeapType();
+        auto& typeGlobals =
+          exact ? parent.exactTypeGlobals : parent.typeGlobals;
+        if (!typeGlobals.contains(heapType)) {
+          return nullptr;
+        }
+        if (fieldIndex != DescriptorIndex &&
+            heapType.getStruct().fields[fieldIndex].mutable_ == Mutable) {
+          return nullptr;
+        }
+
+        // Condition 4: give up if a global's field might secretly be $value.
+        auto& unknownFields =
+          exact ? parent.exactUnknownFields : parent.unknownFields;
+        if (auto it = unknownFields.find(heapType);
+            it != unknownFields.end() && it->second.contains(fieldIndex)) {
+          return nullptr;
+        }
+
+        // Condition 3: find the single global of the type whose field contains
+        // $value. If $value is not a struct global, no global is noted as
+        // containing it.
+        auto it = parent.fieldHolders.find({fieldIndex, value->name});
+        if (it == parent.fieldHolders.end()) {
+          // No global contains $value, so the result must be 0. That is rare,
+          // so we do not bother to optimize it.
+          return nullptr;
+        }
+        auto& wasm = *getModule();
+        Name holder;
+        for (auto global : it->second) {
+          auto globalType = wasm.getGlobal(global)->init->type.getHeapType();
+          if (exact ? globalType != heapType
+                    : !HeapType::isSubType(globalType, heapType)) {
+            continue;
+          }
+          if (holder.is()) {
+            // More than one global contains $value.
+            return nullptr;
+          }
+          holder = global;
+        }
+        if (!holder.is()) {
+          return nullptr;
+        }
+
+        // As with other optimizations here, we must trap if the ref is null.
+        Builder builder(wasm);
+        return builder.makeRefEq(
+          builder.makeRefAs(RefAsNonNull, ref),
+          builder.makeGlobalGet(holder, wasm.getGlobal(holder)->type));
       }
 
       void visitFunction(Function* func) {
