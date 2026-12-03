@@ -157,7 +157,7 @@ struct InsertRefAsNonNull
     //   ;; $nullable was relaxed, requires ref.as_non_null
     //   (global.set $g (local.get $nullable))
     //
-    // For tuple constraints, it's more complicated, since we can't wrap tuple
+    // For tuple constraints, it's more complicated since we can't wrap tuple
     // expressions in ref.as_non_null. Instead we need to rebuild the tuple
     // with the correct nullability of its arguments.
     // In general this requires us to create a scratch local and rebuild the tuple:
@@ -175,38 +175,10 @@ struct InsertRefAsNonNull
     // we re-use it as our scratch local and still rebuild with tuple.make.
     void note(Expression** currp, Constraints constraints) {
       assert(!constraints.empty());
-
-      // Unwrap unnamed blocks so that we can note their last child directly.
-      // This avoids introducing scratch locals for e.g. a block ending in a
-      // tuple.make, and places ref.as_non_null inside the block.
-      //
-      // Note that unreachable blocks return early, so we can assume that the
-      // arity of the last expression matches the arity of the block.
-      SmallVector<Block*, 4> blocks;
-      while (true) {
-        if ((*currp)->type == Type::unreachable) {
-          return;
-        }
-        auto* block = (*currp)->dynCast<Block>();
-        if (!block || block->name.is()) {
-          break;
-        }
-        if (block->list.empty()) {
-          return;
-        }
-        blocks.push_back(block);
-        currp = &block->list.back();
+      if ((*currp)->type == Type::unreachable) {
+        return;
       }
 
-      noteUnwrapped(currp, constraints);
-
-      while (!blocks.empty()) {
-        blocks.back()->finalize();
-        blocks.pop_back();
-      }
-    }
-
-    void noteUnwrapped(Expression** currp, Constraints constraints) {
       // Semantically bools, using uint8_t because SmallVector doesn't allow bool.
       SmallVector<uint8_t, 5> demandsNonNull(constraints.size());
       for (size_t i = 0; i < demandsNonNull.size(); i++) {
@@ -348,7 +320,24 @@ struct InsertRefAsNonNull
     Super::doWalkFunction(func);
 
     // Handle the implicit return.
-    typer.note(&func->body, func->getResults());
+    // We check block->list.back() for unnamed blocks so that we can special
+    // case some tuple cases, e.g. when function returning a tuple.make
+    // expression needs to be fixed up, we can insert ref.as_non_null directly
+    // to its arguments without introducing scratch locals.
+    //
+    // For unreachable blocks, there is nothing to be fixed anyway, and it
+    // allows us to assume that the arity of the last expression matches the
+    // arity of the block.
+    if (auto* block = func->body->dynCast<Block>();
+        block && !block->name.is() && block->type != Type::unreachable) {
+      if (block->list.empty()) {
+        return;
+      }
+      typer.note(&block->list.back(), func->getResults());
+      block->finalize();
+    } else {
+      typer.note(&func->body, func->getResults());
+    }
   }
 
   void visitExpression(Expression* curr) {

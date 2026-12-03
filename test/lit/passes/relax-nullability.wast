@@ -106,8 +106,8 @@
   ;; CHECK-NEXT:  (local.set $l
   ;; CHECK-NEXT:   (struct.new_default $struct)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (block (result (ref $struct))
-  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:  (ref.as_non_null
+  ;; CHECK-NEXT:   (block (result (ref null $struct))
   ;; CHECK-NEXT:    (loop (result (ref null $struct))
   ;; CHECK-NEXT:     (local.get $l)
   ;; CHECK-NEXT:    )
@@ -464,9 +464,9 @@
 
 (module
   (type $struct (struct))
-  ;; CHECK:      (type $0 (func (param anyref)))
-
   ;; CHECK:      (type $shared-sig (func (param (ref any)) (result (ref any))))
+
+  ;; CHECK:      (type $1 (func (param anyref)))
 
   ;; CHECK:      (type $struct-with-nonnull (struct (field (mut (ref any)))))
   (type $struct-with-nonnull (struct (field (mut (ref any)))))
@@ -598,7 +598,7 @@
     (local.get $ref)
   )
 
-  ;; CHECK:      (func $calls-insert-nonnull (type $0) (param $x anyref)
+  ;; CHECK:      (func $calls-insert-nonnull (type $1) (param $x anyref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (call $imported-not-relaxed
   ;; CHECK-NEXT:    (ref.as_non_null
@@ -636,32 +636,7 @@
     (drop (call $referenced-via-table-not-relaxed (local.get $x)))
   )
 
-  ;; CHECK:      (func $call-unnamed-block (type $0) (param $x anyref)
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (call $imported-not-relaxed
-  ;; CHECK-NEXT:    (block (result (ref any))
-  ;; CHECK-NEXT:     (nop)
-  ;; CHECK-NEXT:     (ref.as_non_null
-  ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $call-unnamed-block (param $x (ref any))
-    ;; Unnamed blocks are unwrapped inside note(), placing ref.as_non_null
-    ;; inside the block.
-    (drop
-      (call $imported-not-relaxed
-        (block (result (ref any))
-          (nop)
-          (local.get $x)
-        )
-      )
-    )
-  )
-
-  ;; CHECK:      (func $throw-inserts-nonnull (type $0) (param $x anyref)
+  ;; CHECK:      (func $throw-inserts-nonnull (type $1) (param $x anyref)
   ;; CHECK-NEXT:  (throw $tag
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (local.get $x)
@@ -672,7 +647,7 @@
     (throw $tag (local.get $x))
   )
 
-  ;; CHECK:      (func $struct-inserts-nonnull (type $0) (param $x anyref)
+  ;; CHECK:      (func $struct-inserts-nonnull (type $1) (param $x anyref)
   ;; CHECK-NEXT:  (local $s (ref null $struct-with-nonnull))
   ;; CHECK-NEXT:  (local.set $s
   ;; CHECK-NEXT:   (struct.new $struct-with-nonnull
@@ -694,7 +669,7 @@
     (struct.set $struct-with-nonnull 0 (local.get $s) (local.get $x))
   )
 
-  ;; CHECK:      (func $global-set-inserts-nonnull (type $0) (param $ref anyref)
+  ;; CHECK:      (func $global-set-inserts-nonnull (type $1) (param $ref anyref)
   ;; CHECK-NEXT:  (global.set $g
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (local.get $ref)
