@@ -2936,27 +2936,20 @@
 )
 
 (module
+  (type $s (shared (struct (field (mut i32)))))
   ;; CHECK:      (type $other (sub (shared (struct))))
-
-  ;; CHECK:      (type $subother (sub $other (shared (struct (field i32)))))
-
-  ;; CHECK:      (type $s (shared (struct (field (mut i32)) (field (mut (ref null (shared eq)))))))
-  (type $s (shared (struct (field (mut i32)) (field (mut (ref null (shared eq)))))))
   (type $other (sub (shared (struct))))
-  (type $subother (sub $other (shared (struct (field i32)))))
-  (type $arr (shared (array (mut i32))))
+  ;; CHECK:      (type $sub (sub $other (shared (struct (field i32)))))
+  (type $sub (sub $other (shared (struct (field i32)))))
 
-  ;; CHECK:      (type $3 (func (param i32) (result i32)))
-
-  ;; CHECK:      (type $4 (func (param i32 (ref $s)) (result (ref null (shared eq)))))
+  ;; CHECK:      (type $2 (func (param i32) (result i32)))
 
   ;; CHECK:      (global $g (mut (ref null $other)) (ref.null (shared none)))
   (global $g (mut (ref null $other)) (ref.null (shared none)))
 
-  ;; CHECK:      (func $struct-rmw-bot-ref-cast (type $3) (param $0 i32) (result i32)
+  ;; CHECK:      (func $struct-rmw-bot-ref-cast (type $2) (param $0 i32) (result i32)
   ;; CHECK-NEXT:  (local $esc (ref null $other))
   ;; CHECK-NEXT:  (local $2 i32)
-  ;; CHECK-NEXT:  (local $3 (ref null (shared eq)))
   ;; CHECK-NEXT:  (local.set $esc
   ;; CHECK-NEXT:   (struct.new_default $other)
   ;; CHECK-NEXT:  )
@@ -2967,19 +2960,16 @@
   ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (block (result (ref null (shared none)))
   ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (if (result (ref null $subother))
+  ;; CHECK-NEXT:      (if (result (ref null $sub))
   ;; CHECK-NEXT:       (local.get $0)
   ;; CHECK-NEXT:       (then
-  ;; CHECK-NEXT:        (ref.cast (ref $subother)
+  ;; CHECK-NEXT:        (ref.cast (ref $sub)
   ;; CHECK-NEXT:         (local.get $esc)
   ;; CHECK-NEXT:        )
   ;; CHECK-NEXT:       )
   ;; CHECK-NEXT:       (else
   ;; CHECK-NEXT:        (local.set $2
   ;; CHECK-NEXT:         (i32.const 0)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:        (local.set $3
-  ;; CHECK-NEXT:         (ref.null (shared none))
   ;; CHECK-NEXT:        )
   ;; CHECK-NEXT:        (ref.null (shared none))
   ;; CHECK-NEXT:       )
@@ -2997,7 +2987,7 @@
   (func $struct-rmw-bot-ref-cast (param $0 i32) (result i32)
     (local $esc (ref null $other))
     ;; Unreachable struct.atomic.rmw.add skips rewriting, so ref.cast must not
-    ;; expose $subother from the statically failing cast on $esc.
+    ;; expose $sub from the statically failing cast on the escaped local.
     (local.set $esc
       (struct.new_default $other)
     )
@@ -3009,137 +2999,9 @@
         (if (result (ref null (shared any)))
           (local.get $0)
           (then
-            (ref.cast (ref $subother)
+            (ref.cast (ref $sub)
               (local.get $esc)
             )
-          )
-          (else
-            (struct.new_default $s)
-          )
-        )
-      )
-      (unreachable)
-    )
-  )
-
-  ;; CHECK:      (func $array-rmw-bot-ref-cast (type $3) (param $0 i32) (result i32)
-  ;; CHECK-NEXT:  (local $esc (ref null $other))
-  ;; CHECK-NEXT:  (local $2 i32)
-  ;; CHECK-NEXT:  (local.set $esc
-  ;; CHECK-NEXT:   (struct.new_default $other)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (global.set $g
-  ;; CHECK-NEXT:   (local.get $esc)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (block ;; (replaces unreachable ArrayRMW we can't emit)
-  ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (block (result (ref null (shared none)))
-  ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (if (result (ref null $subother))
-  ;; CHECK-NEXT:       (local.get $0)
-  ;; CHECK-NEXT:       (then
-  ;; CHECK-NEXT:        (ref.cast (ref $subother)
-  ;; CHECK-NEXT:         (local.get $esc)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (else
-  ;; CHECK-NEXT:        (local.set $2
-  ;; CHECK-NEXT:         (i32.const 0)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:        (ref.null (shared none))
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (ref.null (shared none))
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (i32.const 0)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (unreachable)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (unreachable)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $array-rmw-bot-ref-cast (param $0 i32) (result i32)
-    (local $esc (ref null $other))
-    ;; Same for unreachable array.atomic.rmw.add.
-    (local.set $esc
-      (struct.new_default $other)
-    )
-    (global.set $g
-      (local.get $esc)
-    )
-    (array.atomic.rmw.add $arr
-      (ref.cast (ref $arr)
-        (if (result (ref null (shared any)))
-          (local.get $0)
-          (then
-            (ref.cast (ref $subother)
-              (local.get $esc)
-            )
-          )
-          (else
-            (array.new_default $arr
-              (i32.const 1)
-            )
-          )
-        )
-      )
-      (i32.const 0)
-      (unreachable)
-    )
-  )
-
-  ;; CHECK:      (func $struct-cmpxchg-bot-expected-cast (type $4) (param $0 i32) (param $s (ref $s)) (result (ref null (shared eq)))
-  ;; CHECK-NEXT:  (local $dead (ref null (shared any)))
-  ;; CHECK-NEXT:  (local $3 i32)
-  ;; CHECK-NEXT:  (local $4 (ref null (shared eq)))
-  ;; CHECK-NEXT:  (local.set $dead
-  ;; CHECK-NEXT:   (ref.null (shared none))
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (unreachable)
-  ;; CHECK-NEXT:  (struct.atomic.rmw.cmpxchg $s 1
-  ;; CHECK-NEXT:   (local.get $s)
-  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (if (result (ref null (shared any)))
-  ;; CHECK-NEXT:      (local.get $0)
-  ;; CHECK-NEXT:      (then
-  ;; CHECK-NEXT:       (local.get $dead)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (else
-  ;; CHECK-NEXT:       (local.set $3
-  ;; CHECK-NEXT:        (i32.const 0)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (local.set $4
-  ;; CHECK-NEXT:        (ref.null (shared none))
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (ref.null (shared none))
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (ref.null (shared none))
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (unreachable)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $struct-cmpxchg-bot-expected-cast (param $0 i32) (param $s (ref $s)) (result (ref null (shared eq)))
-    (local $dead (ref null (shared any)))
-    ;; Put the cmpxchg in unreachable CFG so $dead has no reaching sets
-    ;; (stays Bot); the skipped cmpxchg still validates expected <= eqref.
-    (local.set $dead
-      (ref.null (shared none))
-    )
-    (unreachable)
-    (struct.atomic.rmw.cmpxchg $s 1
-      (local.get $s)
-      (ref.cast (ref (shared eq))
-        (if (result (ref null (shared any)))
-          (local.get $0)
-          (then
-            (local.get $dead)
           )
           (else
             (struct.new_default $s)

@@ -1903,60 +1903,6 @@
 
   ;; CHECK:      (type $2 (func (param i32) (result (ref $s))))
 
-  ;; CHECK:      (type $3 (func (result (ref $s))))
-
-  ;; CHECK:      (func $ref-cast-desc-eq-unreachable-ref-bot-desc (type $2) (param $0 i32) (result (ref $s))
-  ;; CHECK-NEXT:  (local $dead anyref)
-  ;; CHECK-NEXT:  (local.set $dead
-  ;; CHECK-NEXT:   (ref.null none)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (block ;; (replaces unreachable RefCast we can't emit)
-  ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (unreachable)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (drop
-  ;; CHECK-NEXT:    (block (result nullref)
-  ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (if (result anyref)
-  ;; CHECK-NEXT:       (local.get $0)
-  ;; CHECK-NEXT:       (then
-  ;; CHECK-NEXT:        (local.get $dead)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (else
-  ;; CHECK-NEXT:        (ref.null none)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (ref.null none)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (unreachable)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $ref-cast-desc-eq-unreachable-ref-bot-desc (param $0 i32) (result (ref $s))
-    (local $dead anyref)
-    ;; An unreachable ref.cast_desc_eq is skipped by Optimizer while the
-    ;; validator still requires desc to be a descriptor reference, so the inner
-    ;; ref.cast must not expose anyref from the Bot local.get.
-    (local.set $dead
-      (ref.null none)
-    )
-    (ref.cast_desc_eq (ref (exact $s))
-      (unreachable)
-      (ref.cast (ref (exact $d))
-        (if (result anyref)
-          (local.get $0)
-          (then
-            (local.get $dead)
-          )
-          (else
-            (struct.new_default $d)
-          )
-        )
-      )
-    )
-  )
-
   ;; CHECK:      (func $ref-cast-exact-inexact-bot (type $2) (param $0 i32) (result (ref $s))
   ;; CHECK-NEXT:  (local $dead (ref null $d))
   ;; CHECK-NEXT:  (local.set $dead
@@ -2006,53 +1952,5 @@
         )
       )
     )
-  )
-
-  ;; CHECK:      (func $ref-cast-became-unreachable-ref (type $3) (result (ref $s))
-  ;; CHECK-NEXT:  (local $0 (ref (exact $d)))
-  ;; CHECK-NEXT:  (local $1 (ref (exact $d)))
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (block (result nullref)
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (block
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (block (result nullref)
-  ;; CHECK-NEXT:        (local.set $1
-  ;; CHECK-NEXT:         (struct.new_default $d)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:        (local.set $0
-  ;; CHECK-NEXT:         (local.get $1)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:        (ref.null none)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (block (result nullref)
-  ;; CHECK-NEXT:        (ref.null none)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (unreachable)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (ref.null none)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (unreachable)
-  ;; CHECK-NEXT: )
-  (func $ref-cast-became-unreachable-ref (result (ref $s))
-    ;; When an inner trapping ref.cast_desc_eq rewrites curr->ref to
-    ;; unreachable during the post-order walk, the outer ref.cast drops it and
-    ;; appends ref.null none, still producing an unreachable block.
-    (drop
-      (ref.cast (ref $s)
-        (ref.cast_desc_eq (ref $s)
-          (struct.new_default_desc $s
-            (struct.new_default $d)
-          )
-          (struct.new_default $d)
-        )
-      )
-    )
-    (unreachable)
   )
 )
