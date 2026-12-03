@@ -15,6 +15,8 @@ full changeset diff at the end of each section.
 Current Trunk
 -------------
 
+- `--relax-nullability` now supports tuples + `--enable-multivalue`. (#9449)
+
 v134
 ----
 
