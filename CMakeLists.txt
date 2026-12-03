@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16.3)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum OS X deployment version")
 
-project(binaryen LANGUAGES C CXX VERSION 133)
+project(binaryen LANGUAGES C CXX VERSION 134)
 include(GNUInstallDirs)
 
 # The C++ standard whose features are required to build Binaryen.
@@ -577,6 +577,10 @@ add_subdirectory(src/parser)
 add_subdirectory(src/support)
 add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
+
+file(GLOB fuzzing_HEADERS CONFIGURE_DEPENDS src/tools/fuzzing/*.h)
+file(GLOB fuzzing_SOURCES CONFIGURE_DEPENDS src/tools/fuzzing/*.cpp)
+target_sources(binaryen PRIVATE ${fuzzing_SOURCES} ${fuzzing_HEADERS})
 
 if(BUILD_TOOLS)
   # Build binaryen tools

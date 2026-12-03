@@ -2014,13 +2014,17 @@ struct OptimizeInstructions
 
   void visitStructGet(StructGet* curr) {
     skipNonNullCast(curr->ref, curr);
-    trapOnNull(curr, curr->ref);
-    // Relax acquire loads of unshared fields to unordered because they cannot
-    // synchronize with other threads.
-    // TODO: Relax all other memory orderings as well.
-    if (curr->order == MemoryOrder::AcqRel && curr->ref->type.isRef() &&
-        !curr->ref->type.getHeapType().isShared()) {
-      curr->order = MemoryOrder::Unordered;
+    if (trapOnNull(curr, curr->ref)) {
+      return;
+    }
+    // Relax atomic loads of unshared or immutable fields to unordered because
+    // they cannot synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isStruct()) {
+      auto heapType = curr->ref->type.getHeapType();
+      if (!heapType.isShared() ||
+          heapType.getStruct().fields[curr->index].mutable_ == Immutable) {
+        curr->order = MemoryOrder::Unordered;
+      }
     }
   }
 
@@ -2039,10 +2043,9 @@ struct OptimizeInstructions
       }
     }
 
-    // Relax release stores of unshared fields to unordered because they cannot
+    // Relax atomic stores of unshared fields to unordered because they cannot
     // synchronize with other threads.
-    // TODO: Relax all other memory orderings as well.
-    if (curr->order == MemoryOrder::AcqRel && curr->ref->type.isRef() &&
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isStruct() &&
         !curr->ref->type.getHeapType().isShared()) {
       curr->order = MemoryOrder::Unordered;
     }
@@ -2068,17 +2071,17 @@ struct OptimizeInstructions
 
     Builder builder(*getModule());
 
-    // This RMW is either to non-shared memory or has acquire-release ordering.
-    // In the former case, it trivially does not synchronize with other threads
-    // and we can optimize to our heart's content. In the latter case, if we
-    // know the RMW does not change the value in memory, then we can consider
-    // all subsequent reads as reading from the previous write rather than from
-    // this RMW op, which means this RMW does not synchronize with later reads
-    // and we can optimize out the write part. This optimization wouldn't be
-    // valid for sequentially consistent RMW ops because the next reads from
-    // this location in the total order of seqcst ops would have to be
-    // considered to be reading from this RMW and therefore would synchronize
-    // with it.
+    // This RMW is either to non-shared memory or has acquire-release or
+    // relaxed ordering. In the former case, it trivially does not synchronize
+    // with other threads and we can optimize to our heart's content. In the
+    // latter case, if we know the RMW does not change the value in memory, then
+    // we can consider all subsequent reads as reading from the previous write
+    // rather than from this RMW op, which means this RMW does not synchronize
+    // with later reads and we can optimize out the write part. This
+    // optimization wouldn't be valid for sequentially consistent RMW ops
+    // because the next reads from this location in the total order of seqcst
+    // ops would have to be considered to be reading from this RMW and therefore
+    // would synchronize with it.
     auto* value = getFallthrough(curr->value);
     if (Properties::isSingleConstantExpression(value)) {
       auto val = Properties::getLiteral(value);
@@ -2098,10 +2101,13 @@ struct OptimizeInstructions
           break;
       }
       if (canOptimize) {
+        auto order = curr->ref->type.getHeapType().isShared()
+                       ? curr->order
+                       : MemoryOrder::Unordered;
         replaceCurrent(builder.makeStructGet(
           curr->index,
           getResultOfFirst(curr->ref, builder.makeDrop(curr->value)),
-          curr->order,
+          order,
           curr->type));
         return;
       }
@@ -2194,17 +2200,20 @@ struct OptimizeInstructions
       return;
     }
 
-    // Just like other RMW operations, unshared or release-acquire cmpxchg can
-    // be optimized to just a read if it is known not to change the in-memory
-    // value. This is the case when `expected` and `replacement` are known to be
-    // the same.
+    // Just like other RMW operations, unshared, acquire-release, or relaxed
+    // cmpxchg can be optimized to just a read if it is known not to change the
+    // in-memory value. This is the case when `expected` and `replacement` are
+    // known to be the same.
     if (areConsecutiveInputsEqual(curr->expected, curr->replacement)) {
       auto* ref = getResultOfFirst(
         curr->ref,
         builder.makeSequence(builder.makeDrop(curr->expected),
                              builder.makeDrop(curr->replacement)));
+      auto order = curr->ref->type.getHeapType().isShared()
+                     ? curr->order
+                     : MemoryOrder::Unordered;
       replaceCurrent(
-        builder.makeStructGet(curr->index, ref, curr->order, curr->type));
+        builder.makeStructGet(curr->index, ref, order, curr->type));
       return;
     }
 
@@ -2469,7 +2478,18 @@ struct OptimizeInstructions
 
   void visitArrayGet(ArrayGet* curr) {
     skipNonNullCast(curr->ref, curr);
-    trapOnNull(curr, curr->ref);
+    if (trapOnNull(curr, curr->ref)) {
+      return;
+    }
+    // Relax atomic loads of unshared or immutable elements to unordered because
+    // they cannot synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isArray()) {
+      auto heapType = curr->ref->type.getHeapType();
+      if (!heapType.isShared() ||
+          heapType.getArray().element.mutable_ == Immutable) {
+        curr->order = MemoryOrder::Unordered;
+      }
+    }
   }
 
   void visitArraySet(ArraySet* curr) {
@@ -2482,6 +2502,13 @@ struct OptimizeInstructions
       if (auto field = GCTypeUtils::getField(curr->ref->type)) {
         optimizeStoredValue(curr->value, field->getByteSize());
       }
+    }
+
+    // Relax atomic stores of unshared elements to unordered because they cannot
+    // synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isArray() &&
+        !curr->ref->type.getHeapType().isShared()) {
+      curr->order = MemoryOrder::Unordered;
     }
   }
 
@@ -3134,6 +3161,12 @@ private:
     // time, it is the expressions that execute before, not after, the
     // fallthrough that can affect its value.
     while (true) {
+      if (right->is<Loop>()) {
+        // Inside a loop, expressions after the fallthrough can execute in prior
+        // iterations and affect the fallthrough value. For simplicity, give up
+        // rather than tracking those effects.
+        return false;
+      }
       auto* next = Properties::getImmediateFallthrough(
         right, getPassOptions(), *getModule());
       if (next == right) {

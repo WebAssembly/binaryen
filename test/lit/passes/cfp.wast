@@ -3214,26 +3214,46 @@
     (type $shared (shared (struct (mut i32))))
     ;; CHECK:       (type $unwritten (shared (struct (field (mut i32)))))
     (type $unwritten (shared (struct (mut i32))))
+    ;; CHECK:       (type $shared-immutable (shared (struct (field i32))))
+    (type $shared-immutable (shared (struct i32)))
+    ;; CHECK:       (type $unshared (struct (field (mut i32))))
+    (type $unshared (struct (mut i32)))
   )
 
-  ;; CHECK:      (type $2 (func))
+  ;; CHECK:      (type $4 (func))
 
-  ;; CHECK:      (type $3 (func (param (ref $shared))))
+  ;; CHECK:      (type $5 (func (param (ref $shared))))
 
-  ;; CHECK:      (type $4 (func (param (ref $unwritten))))
+  ;; CHECK:      (type $6 (func (param (ref $shared-immutable))))
 
-  ;; CHECK:      (func $init (type $2)
+  ;; CHECK:      (type $7 (func (param (ref $unshared))))
+
+  ;; CHECK:      (type $8 (func (param (ref $unwritten))))
+
+  ;; CHECK:      (func $init (type $4)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (struct.new_default $shared)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.new_default $shared-immutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.new_default $unshared)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $init
     (drop
       (struct.new_default $shared)
     )
+    (drop
+      (struct.new_default $shared-immutable)
+    )
+    (drop
+      (struct.new_default $unshared)
+    )
   )
 
-  ;; CHECK:      (func $gets (type $3) (param $0 (ref $shared))
+  ;; CHECK:      (func $gets (type $5) (param $0 (ref $shared))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
   ;; CHECK-NEXT:    (drop
@@ -3246,6 +3266,11 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (struct.atomic.get acqrel $shared 0
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.get relaxed $shared 0
   ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -3270,13 +3295,153 @@
     )
     (drop
       ;; Same as above.
+      (struct.atomic.get relaxed $shared 0
+        (local.get 0)
+      )
+    )
+    (drop
+      ;; Same as above.
       (struct.atomic.get $shared 0
         (local.get 0)
       )
     )
   )
 
-  ;; CHECK:      (func $traps (type $4) (param $0 (ref $unwritten))
+  ;; CHECK:      (func $gets-shared-immutable (type $6) (param $0 (ref $shared-immutable))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $gets-shared-immutable (param (ref $shared-immutable))
+    ;; Immutable fields cannot synchronize with writes, so all atomic gets can
+    ;; be optimized.
+    (drop
+      (struct.get $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get acqrel $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get relaxed $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get $shared-immutable 0
+        (local.get 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $gets-unshared (type $7) (param $0 (ref $unshared))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $gets-unshared (param (ref $unshared))
+    ;; Unshared structs cannot synchronize with other threads, so all atomic
+    ;; gets can be optimized.
+    (drop
+      (struct.get $unshared 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get acqrel $unshared 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get relaxed $unshared 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get $unshared 0
+        (local.get 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $traps (type $8) (param $0 (ref $unwritten))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block
   ;; CHECK-NEXT:    (drop

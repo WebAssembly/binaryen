@@ -2934,3 +2934,81 @@
     )
   )
 )
+
+(module
+  (type $s (shared (struct (field (mut i32)))))
+  ;; CHECK:      (type $other (sub (shared (struct))))
+  (type $other (sub (shared (struct))))
+  ;; CHECK:      (type $sub (sub $other (shared (struct (field i32)))))
+  (type $sub (sub $other (shared (struct (field i32)))))
+
+  ;; CHECK:      (type $2 (func (param i32) (result i32)))
+
+  ;; CHECK:      (global $g (mut (ref null $other)) (ref.null (shared none)))
+  (global $g (mut (ref null $other)) (ref.null (shared none)))
+
+  ;; CHECK:      (func $struct-rmw-bot-ref-cast (type $2) (param $0 i32) (result i32)
+  ;; CHECK-NEXT:  (local $esc (ref null $other))
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (local.set $esc
+  ;; CHECK-NEXT:   (struct.new_default $other)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (global.set $g
+  ;; CHECK-NEXT:   (local.get $esc)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable StructRMW we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (if (result (ref null $sub))
+  ;; CHECK-NEXT:       (local.get $0)
+  ;; CHECK-NEXT:       (then
+  ;; CHECK-NEXT:        (ref.cast (ref $sub)
+  ;; CHECK-NEXT:         (local.get $esc)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (else
+  ;; CHECK-NEXT:        (local.set $2
+  ;; CHECK-NEXT:         (i32.const 0)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (ref.null (shared none))
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-rmw-bot-ref-cast (param $0 i32) (result i32)
+    (local $esc (ref null $other))
+    ;; Unreachable struct.atomic.rmw.add skips rewriting, so ref.cast must not
+    ;; expose $sub from the statically failing cast on the escaped local.
+    (local.set $esc
+      (struct.new_default $other)
+    )
+    (global.set $g
+      (local.get $esc)
+    )
+    (struct.atomic.rmw.add $s 0
+      (ref.cast (ref $s)
+        (if (result (ref null (shared any)))
+          (local.get $0)
+          (then
+            (ref.cast (ref $sub)
+              (local.get $esc)
+            )
+          )
+          (else
+            (struct.new_default $s)
+          )
+        )
+      )
+      (unreachable)
+    )
+  )
+)

@@ -441,7 +441,9 @@ void StackIROptimizer::local2Stack() {
         break;
       }
     }
-    if (ok) {
+    // We will remove the tee at `instIndex` and the `2 * size - 1` following
+    // extract/get instructions in `[instIndex + 1, instIndex + 2 * size)`.
+    if (ok && canRemoveSet(instIndex, instIndex + 1, instIndex + 2 * size)) {
       // Optimize.
       for (Index i = 0; i < size * 2; i++) {
         insts[instIndex + i] = nullptr;
@@ -576,13 +578,18 @@ bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
     return false;
   }
   assert(*setInfluences.begin() == get);
-  return canRemoveSetGetPair(setIndex, getIndex);
+  // Only the single `local.get` at `getIndex` is removed with `setIndex`, so
+  // pass the half-open range `[getIndex, getIndex + 1)`.
+  return canRemoveSet(setIndex, getIndex, getIndex + 1);
 }
 
-// Given a pair of a local.set and local.get, see if we can remove them
-// without breaking validation. Specifically, we must keep sets of non-
-// nullable locals that dominate a get until the end of the block, such as
-// here:
+// Given a local.set (or local.tee) at |setIndex| and a half-open range
+// [removedStart, removedEnd) of instructions after it being removed along with
+// it (which must contain all local.gets of that local that are being removed
+// and no other local.gets; the range need not be adjacent to |setIndex| and
+// may be inside nested blocks), see if we can remove them without breaking
+// validation. Specifically, we must keep sets of non-defaultable locals that
+// dominate a remaining get until the end of the block, such as here:
 //
 //  local.set 0    ;; Can we remove
 //  local.get 0    ;; this pair?
@@ -599,22 +606,22 @@ bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
 //
 // The logic below is related to LocalStructuralDominance, but sharing code
 // with it is difficult as this uses StackIR and not BinaryenIR, and it checks
-// a particular set/get pair.
+// a particular set and the gets being removed with it.
 //
-// We are given the indexes of the set and get instructions in |insts|.
-bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
-  // The set must be before the get.
-  assert(setIndex < getIndex);
+// We are given the index of the set and the half-open range
+// [removedStart, removedEnd) of removed instructions in |insts|.
+bool StackIROptimizer::canRemoveSet(Index setIndex,
+                                    Index removedStart,
+                                    Index removedEnd) {
+  // The set must be before the removed instructions.
+  assert(setIndex < removedStart);
+  assert(removedStart <= removedEnd);
 
   auto* set = insts[setIndex]->origin->cast<LocalSet>();
   auto localType = func->getLocalType(set->index);
-  // Note we do not need to handle tuples here, as the parent ignores them
-  // anyhow (hence we can check non-nullability instead of non-
-  // defaultability).
-  assert(localType.isSingle());
-  if (func->isParam(set->index) || !localType.isNonNullableRef()) {
+  if (func->isParam(set->index) || localType.isDefaultable()) {
     // This local cannot pose a problem for validation (params are always
-    // initialized, and it is ok if nullable locals are uninitialized).
+    // initialized, and it is ok if defaultable locals are uninitialized).
     return true;
   }
 
@@ -623,11 +630,11 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
   // help things at our depth or deeper to validate.
   Index currDepth = 0;
 
-  // Look for a different get than the one in getIndex (since that one is
-  // being removed) which would stop validating without the set. While doing
-  // so, note other sets that ensure validation even if our set is removed. We
-  // track those in this stack of booleans, one for each scope, which is true
-  // if another sets covers us and ours is not needed.
+  // Look for a different get than those in [removedStart, removedEnd) (since
+  // those are being removed) which would stop validating without the set. While
+  // doing so, note other sets that ensure validation even if our set is
+  // removed. We track those in this stack of booleans, one for each scope,
+  // which is true if another set covers us and ours is not needed.
   //
   // We begin in the current scope and with no other set covering us.
   std::vector<bool> coverStack = {false};
@@ -685,9 +692,11 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
         }
       }
     } else if (auto* otherGet = inst->origin->dynCast<LocalGet>()) {
-      if (otherGet->index == set->index && i != getIndex && !covers) {
+      if (otherGet->index == set->index &&
+          (i < removedStart || i >= removedEnd) && !covers) {
         // We found a get that might be a problem: it uses the same index, but
-        // is not the get we were told about, and no other set covers us.
+        // is not one of the gets we were told are being removed, and no other
+        // set covers us.
         return false;
       }
     }
