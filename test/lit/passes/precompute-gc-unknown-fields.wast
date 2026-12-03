@@ -2,9 +2,8 @@
 
 ;; RUN: wasm-opt %s --precompute -all -S -o - | filecheck %s
 
-;; Struct fields read from globals with unknown values (e.g. imports) are left
-;; unknown, but the allocation's identity and its other fields can still be
-;; precomputed.
+;; Struct fields read from immutable imported globals are left unknown, while
+;; the allocation's identity and its other fields can still be precomputed.
 (module
   (rec
     ;; CHECK:      (rec
@@ -13,14 +12,22 @@
     ;; CHECK:       (type $desc (describes $struct) (struct (field externref) (field funcref)))
     (type $desc (describes $struct) (struct (field externref) (field funcref)))
   )
+  ;; CHECK:      (type $simple (struct (field i32)))
+  (type $simple (struct (field i32)))
 
   ;; CHECK:      (import "env" "extern" (global $extern externref))
   (import "env" "extern" (global $extern externref))
   ;; CHECK:      (import "env" "i32" (global $i32 i32))
   (import "env" "i32" (global $i32 i32))
+  ;; CHECK:      (import "env" "mut" (global $imp-mut (mut i32)))
+  (import "env" "mut" (global $imp-mut (mut i32)))
+  ;; CHECK:      (import "env" "desc" (global $imp-desc (ref (exact $desc))))
+  (import "env" "desc" (global $imp-desc (ref (exact $desc))))
 
   ;; CHECK:      (global $mut (mut i32) (i32.const 0))
   (global $mut (mut i32) (i32.const 0))
+  ;; CHECK:      (global $const i32 (i32.const 42))
+  (global $const i32 (i32.const 42))
 
   ;; CHECK:      (global $desc (ref (exact $desc)) (struct.new $desc
   ;; CHECK-NEXT:  (global.get $extern)
@@ -59,7 +66,16 @@
     )
   )
 
-  ;; CHECK:      (func $func (type $3)
+  ;; CHECK:      (global $c (ref $simple) (struct.new $simple
+  ;; CHECK-NEXT:  (global.get $const)
+  ;; CHECK-NEXT: ))
+  (global $c (ref $simple)
+    (struct.new $simple
+      (global.get $const)
+    )
+  )
+
+  ;; CHECK:      (func $func (type $4)
   ;; CHECK-NEXT:  (nop)
   ;; CHECK-NEXT: )
   (func $func)
@@ -93,6 +109,16 @@
   (func $get-known (result i32)
     (struct.get $struct 0
       (global.get $a)
+    )
+  )
+
+  ;; A field read from an immutable defined global: this is 42.
+  ;; CHECK:      (func $get-const-global (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 42)
+  ;; CHECK-NEXT: )
+  (func $get-const-global (result i32)
+    (struct.get $simple 0
+      (global.get $c)
     )
   )
 
@@ -131,7 +157,7 @@
   )
 
   ;; A known descriptor field: this is (ref.func $func).
-  ;; CHECK:      (func $get-desc-known (type $4) (result funcref)
+  ;; CHECK:      (func $get-desc-known (type $5) (result funcref)
   ;; CHECK-NEXT:  (ref.func $func)
   ;; CHECK-NEXT: )
   (func $get-desc-known (result funcref)
@@ -143,7 +169,7 @@
   )
 
   ;; A descriptor field read from an import cannot be precomputed.
-  ;; CHECK:      (func $get-desc-unknown (type $5) (result externref)
+  ;; CHECK:      (func $get-desc-unknown (type $6) (result externref)
   ;; CHECK-NEXT:  (struct.get $desc 0
   ;; CHECK-NEXT:   (ref.get_desc $struct
   ;; CHECK-NEXT:    (global.get $a)
@@ -158,15 +184,148 @@
     )
   )
 
-  ;; A field read from a mutable global: the allocation can still be
-  ;; precomputed, so this is 0.
-  ;; CHECK:      (func $mutable (type $0) (result i32)
+  ;; struct.new_default still precomputes normally.
+  ;; CHECK:      (func $new-default (type $0) (result i32)
   ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $new-default (result i32)
+    (struct.get $simple 0
+      (struct.new_default $simple)
+    )
+  )
+
+  ;; An unreachable operand in struct.new does not fold.
+  ;; CHECK:      (func $new-unreachable (type $0) (result i32)
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable StructGet we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable StructNew we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $new-unreachable (result i32)
+    (struct.get $simple 0
+      (struct.new $simple
+        (unreachable)
+      )
+    )
+  )
+
+  ;; A branching operand in struct.new transfers control normally: this is 7.
+  ;; CHECK:      (func $new-br (type $0) (result i32)
+  ;; CHECK-NEXT:  (block $l (result i32)
+  ;; CHECK-NEXT:   (block ;; (replaces unreachable StructGet we can't emit)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br $l
+  ;; CHECK-NEXT:      (i32.const 7)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $new-br (result i32)
+    (block $l (result i32)
+      (struct.get $simple 0
+        (struct.new $simple
+          (br_if $l
+            (i32.const 7)
+            (i32.const 1)
+          )
+        )
+      )
+    )
+  )
+
+  ;; An imported descriptor cannot be skipped; this does not fold.
+  ;; CHECK:      (func $new-imported-desc (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.get $struct 0
+  ;; CHECK-NEXT:   (struct.new_desc $struct
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:    (global.get $imp-desc)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $new-imported-desc (result i32)
+    (struct.get $struct 0
+      (struct.new_desc $struct
+        (i32.const 1)
+        (i32.const 2)
+        (global.get $imp-desc)
+      )
+    )
+  )
+
+  ;; A null descriptor traps and does not fold.
+  ;; CHECK:      (func $new-null-desc (type $0) (result i32)
+  ;; CHECK-NEXT:  (local $d (ref null (exact $desc)))
+  ;; CHECK-NEXT:  (local.set $d
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (struct.get $struct 0
+  ;; CHECK-NEXT:   (struct.new_desc $struct
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $new-null-desc (result i32)
+    (local $d (ref null (exact $desc)))
+    (block (result i32)
+      (local.set $d
+        (ref.null none)
+      )
+      (struct.get $struct 0
+        (struct.new_desc $struct
+          (i32.const 1)
+          (i32.const 2)
+          (local.get $d)
+        )
+      )
+    )
+  )
+
+  ;; A mutable defined global is not skipped; this does not fold.
+  ;; CHECK:      (func $mutable (type $0) (result i32)
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (struct.new_desc $struct
+  ;; CHECK-NEXT:    (global.get $mut)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (global.get $desc)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $mutable (result i32)
     (ref.is_null
       (struct.new_desc $struct
         (global.get $mut)
+        (i32.const 0)
+        (global.get $desc)
+      )
+    )
+  )
+
+  ;; A mutable imported global is not skipped; this does not fold.
+  ;; CHECK:      (func $imported-mutable (type $0) (result i32)
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (struct.new_desc $struct
+  ;; CHECK-NEXT:    (global.get $imp-mut)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (global.get $desc)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $imported-mutable (result i32)
+    (ref.is_null
+      (struct.new_desc $struct
+        (global.get $imp-mut)
         (i32.const 0)
         (global.get $desc)
       )
@@ -194,10 +353,51 @@
     )
   )
 
+  ;; struct.get on a non-constant ref does not fold.
+  ;; CHECK:      (func $get-breaking-ref (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.get $simple 0
+  ;; CHECK-NEXT:   (call $get-simple)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-breaking-ref (result i32)
+    (struct.get $simple 0
+      (call $get-simple)
+    )
+  )
+
+  ;; struct.get on a null ref traps and does not fold.
+  ;; CHECK:      (func $get-null-ref (type $0) (result i32)
+  ;; CHECK-NEXT:  (local $s (ref null $simple))
+  ;; CHECK-NEXT:  (local.set $s
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (struct.get $simple 0
+  ;; CHECK-NEXT:   (local.get $s)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-null-ref (result i32)
+    (local $s (ref null $simple))
+    (block (result i32)
+      (local.set $s
+        (ref.null none)
+      )
+      (struct.get $simple 0
+        (local.get $s)
+      )
+    )
+  )
+
   ;; CHECK:      (func $get-i32 (type $0) (result i32)
   ;; CHECK-NEXT:  (global.get $mut)
   ;; CHECK-NEXT: )
   (func $get-i32 (result i32)
     (global.get $mut)
+  )
+
+  ;; CHECK:      (func $get-simple (type $7) (result (ref $simple))
+  ;; CHECK-NEXT:  (global.get $c)
+  ;; CHECK-NEXT: )
+  (func $get-simple (result (ref $simple))
+    (global.get $c)
   )
 )

@@ -147,15 +147,18 @@ public:
       const auto& fields = curr->type.getHeapType().getStruct().fields;
       Literals data(fields.size());
       for (Index i = 0; i < fields.size(); i++) {
-        auto value = visit(curr->operands[i]);
-        if (value.breaking()) {
-          // Reading a global has no side effects, so if its value is unknown
-          // (e.g. it is imported) we can still precompute the allocation's
-          // identity and its other fields. Leave the field as Literal() (none)
-          // to mark it as unknown (see visitStructGet).
-          if (curr->operands[i]->is<GlobalGet>()) {
+        auto* operand = curr->operands[i];
+        if (auto* get = operand->dynCast<GlobalGet>()) {
+          auto* global = this->module->getGlobal(get->name);
+          if (global->imported() && !global->mutable_) {
+            // An immutable imported global has an unknown value and no side
+            // effects. Leave data[i] as Literal() to mark it unknown (see
+            // visitStructGet).
             continue;
           }
+        }
+        auto value = visit(operand);
+        if (value.breaking()) {
           return value;
         }
         data[i] = truncateForPacking(value.getSingleValue(), fields[i]);
@@ -218,7 +221,7 @@ public:
       trap("null ref");
     }
     auto& value = data->getLiterals()[curr->index];
-    if (value.type == Type::none) {
+    if (value == Literal()) {
       // The field's value is unknown (see visitStructNew).
       return Flow(NONCONSTANT_FLOW);
     }
