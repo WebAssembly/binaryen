@@ -25,7 +25,7 @@ v134
   constant numeric values to `array.new_data` when that is smaller. It runs
   in the last set of default optimizations (when
   `--expect-later-toolchain-opts` is not passed). (#9274)
-- Add a new HeapUntangling pass. (#9330)
+- Add a new MultiHeap2Local pass. (#9330)
 - Add a MarkNoReturn pass (#9229)
 - Add StripRefiningCasts pass to eliminate redundant subtype casts (#9188)
 - Add a flag to expect later toolchain opts, and use it to know which are the
