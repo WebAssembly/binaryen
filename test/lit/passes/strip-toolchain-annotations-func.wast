@@ -7,10 +7,14 @@
   ;; CHECK:      (import "env" "a" (@metadata.code.inline "\00")
   ;; CHECK-NEXT: (func $import-a (type $0))
   (@metadata.code.inline "\00")
-  (func $import-a (import "env" "a"))
+  (func $import-a (import "env" "a")
+    ;; This VM annotation is kept.
+  )
 
   (@binaryen.removable.if.unused)
-  (func $import-b (import "env" "b"))
+  (func $import-b (import "env" "b")
+    ;; Toolchain one is removed.
+  )
 
   ;; CHECK:      (import "env" "b" (func $import-b (type $0)))
 
@@ -18,23 +22,33 @@
   ;; CHECK-NEXT: (func $import-c (type $0))
   (@metadata.code.inline "\00")
   (@binaryen.removable.if.unused)
-  (func $import-c (import "env" "c"))
+  (func $import-c (import "env" "c")
+    ;; Toolchain one is removed, VM one is kept.
+  )
 
   ;; CHECK:      (import "env" "d" (@metadata.code.inline "\00")
   ;; CHECK-NEXT: (func $import-d (type $0))
   (@binaryen.removable.if.unused)
   (@metadata.code.inline "\00")
   (@binaryen.js.called)
-  (func $import-d (import "env" "d"))
+  (func $import-d (import "env" "d")
+    ;; Reverse order of above, and also includes js.called which is removed.
+  )
 
   (@binaryen.idempotent)
-  (func $import-idempotent (import "env" "idempotent"))
+  (func $import-idempotent (import "env" "idempotent")
+    ;; This hint should be removed too.
+  )
 
   (@binaryen.inline "\00")
-  (func $import-inline (import "env" "inline"))
+  (func $import-inline (import "env" "inline")
+    ;; This hint should be removed too.
+  )
 
   (@binaryen.noreturn)
-  (func $import-noreturn (import "env" "noreturn"))
+  (func $import-noreturn (import "env" "noreturn")
+    ;; This hint should be removed too.
+  )
 
   ;; CHECK:      (import "env" "idempotent" (func $import-idempotent (type $0)))
 
