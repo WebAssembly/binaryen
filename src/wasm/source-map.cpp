@@ -592,6 +592,35 @@ void writeBase64VLQ(std::ostream& out, int32_t n) {
   writeBase64VLQUnsigned(out, value);
 }
 
+// Scopes proposal support to emit the "scopes" and "ranges" fields so consumers
+// can reconstruct inlined call stacks. Binaryen's IR only stores
+// per-instruction call-stack DebugLocations (no explicit lexical scope trees
+// from the frontend), so we synthesize the two structures in stages. In the
+// following, frameIdx refers to the index in the vector of DebugLocations of
+// an instruction (i.e. frameIdx == 0 means the outermost function, which is
+// the current one, and frameIdx > 0 are the inlined frames nested inside/on
+// top of it).
+//
+//   1. Collect (`ScopeKey->ScopeBounds`): Walk locations and group all
+//      authored frames into logical original function scopes, tracking each
+//      scope's inclusive [minPos, maxPos] source span. Outer functions at
+//      frameIdx == 0 must also receive an OriginalScope / Definition;
+//      otherwise consumers like Chrome DevTools treat a stack-frame range
+//      without a Definition as a hidden compiler helper and drop it (along
+//      with its inlined callees) from stack traces.
+//   2. Build & emit "scopes" (`ScopeTreeNode`): Turn each [minPos, maxPos]
+//      into a nonempty half-open [start, end) interval (since
+//      OriginalScope.[[End]] is exclusive), sort per file, merge adjacent
+//      duplicates with identical (start, end, name), arrange each file's
+//      scopes into a properly nested interval tree so unsigned relative VLQ
+//      positions never underflow, emit "scopes" in pre-order, and record each
+//      ScopeKey's pre-order scope index in scopeIndices.
+//   3. Build & emit "ranges" (`OutRange`): Walk locations again to construct
+//      nested GeneratedRange trees per Wasm function (closing at function
+//      boundaries and bridging intra-function gaps), linking each range to
+//      its OriginalScope via scopeIndices and attaching CallSites for inlined
+//      frames (frameIdx > 0), then serialize to "ranges".
+
 struct ScopePos {
   uint32_t line = 0; // 0-based
   uint32_t col = 0;  // 0-based
@@ -1121,34 +1150,6 @@ void SourceMapWriter::writeScopesAndRanges(
     return;
   }
 
-  // Emit the ECMA-426 Scopes proposal "scopes" and "ranges" fields so consumers
-  // can reconstruct inlined call stacks. Binaryen's IR only stores
-  // per-instruction call-stack DebugLocations (no explicit lexical scope trees
-  // from the frontend), so we synthesize the two structures in stages. In the
-  // following, frameIdx refers to the index in the vector of DebugLocations of
-  // an instruction (i.e. frameIdx == 0 means the outermost function, which is
-  // the current one, and frameIdx > 0 are the inlined frames nested inside/on
-  // top of it).
-  //
-  //   1. Collect (`ScopeKey->ScopeBounds`): Walk locations and group all
-  //      authored frames into logical original function scopes, tracking each
-  //      scope's inclusive [minPos, maxPos] source span. Outer functions at
-  //      frameIdx == 0 must also receive an OriginalScope / Definition;
-  //      otherwise consumers like Chrome DevTools treat a stack-frame range
-  //      without a Definition as a hidden compiler helper and drop it (along
-  //      with its inlined callees) from stack traces.
-  //   2. Build & emit "scopes" (`ScopeTreeNode`): Turn each [minPos, maxPos]
-  //      into a nonempty half-open [start, end) interval (since
-  //      OriginalScope.[[End]] is exclusive), sort per file, merge adjacent
-  //      duplicates with identical (start, end, name), arrange each file's
-  //      scopes into a properly nested interval tree so unsigned relative VLQ
-  //      positions never underflow, emit "scopes" in pre-order, and record each
-  //      ScopeKey's pre-order scope index in scopeIndices.
-  //   3. Build & emit "ranges" (`OutRange`): Walk locations again to construct
-  //      nested GeneratedRange trees per Wasm function (closing at function
-  //      boundaries and bridging intra-function gaps), linking each range to
-  //      its OriginalScope via scopeIndices and attaching CallSites for inlined
-  //      frames (frameIdx > 0), then serialize to "ranges".
   auto scopeBoundsMap =
     collectScopeBounds(locations, functionEndOffsets, numFiles);
   auto scopeIndices = emitScopes(out, scopeBoundsMap, numFiles);
