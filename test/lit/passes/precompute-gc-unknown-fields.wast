@@ -2,8 +2,9 @@
 
 ;; RUN: wasm-opt %s --precompute -all -S -o - | filecheck %s
 
-;; Struct fields read from immutable imported globals are left unknown, while
-;; the allocation's identity and its other fields can still be precomputed.
+;; Struct fields read from immutable globals with unknown values are left
+;; unknown, while the allocation's identity and its other fields can still be
+;; precomputed.
 (module
   (rec
     ;; CHECK:      (rec
@@ -28,6 +29,8 @@
   (global $mut (mut i32) (i32.const 0))
   ;; CHECK:      (global $const i32 (i32.const 42))
   (global $const i32 (i32.const 42))
+  ;; CHECK:      (global $imp-alias i32 (global.get $i32))
+  (global $imp-alias i32 (global.get $i32))
 
   ;; CHECK:      (global $desc (ref (exact $desc)) (struct.new $desc
   ;; CHECK-NEXT:  (global.get $extern)
@@ -72,6 +75,19 @@
   (global $c (ref $simple)
     (struct.new $simple
       (global.get $const)
+    )
+  )
+
+  ;; CHECK:      (global $d (ref $struct) (struct.new_desc $struct
+  ;; CHECK-NEXT:  (global.get $imp-alias)
+  ;; CHECK-NEXT:  (i32.const 3)
+  ;; CHECK-NEXT:  (global.get $desc)
+  ;; CHECK-NEXT: ))
+  (global $d (ref $struct)
+    (struct.new_desc $struct
+      (global.get $imp-alias)
+      (i32.const 3)
+      (global.get $desc)
     )
   )
 
@@ -131,6 +147,30 @@
   (func $get-unknown (result i32)
     (struct.get $struct 0
       (global.get $b)
+    )
+  )
+
+  ;; A known field alongside an immutable global initialized from an import:
+  ;; this is 3.
+  ;; CHECK:      (func $get-known-with-alias (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 3)
+  ;; CHECK-NEXT: )
+  (func $get-known-with-alias (result i32)
+    (struct.get_s $struct 1
+      (global.get $d)
+    )
+  )
+
+  ;; A field read from an immutable global initialized from an import cannot be
+  ;; precomputed.
+  ;; CHECK:      (func $get-unknown-alias (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.get $struct 0
+  ;; CHECK-NEXT:   (global.get $d)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-unknown-alias (result i32)
+    (struct.get $struct 0
+      (global.get $d)
     )
   )
 

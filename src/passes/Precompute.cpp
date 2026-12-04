@@ -144,21 +144,33 @@ public:
       if (curr->type == Type::unreachable || curr->isWithDefault()) {
         return Super::visitStructNew(curr);
       }
+      // We want to handle the common case of an immutable global.get assigned
+      // to one of the fields here. In some cases that just works below when we
+      // call visit() (if the global is defined with a known constant value). In
+      // other cases (e.g. an imported immutable global, or an immutable global
+      // initialized from one), we do not know the value, but we know it is safe
+      // to leave this field unknown (an immutable global.get has no effects and
+      // cannot change), so we pattern-match a global.get below.
+      // TODO: We could check effects on general NONCONSTANT_FLOW operands,
+      // though the overhead might not be worth it.
       const auto& fields = curr->type.getHeapType().getStruct().fields;
       Literals data(fields.size());
       for (Index i = 0; i < fields.size(); i++) {
         auto* operand = curr->operands[i];
-        if (auto* get = operand->dynCast<GlobalGet>()) {
-          auto* global = this->module->getGlobal(get->name);
-          if (global->imported() && !global->mutable_) {
-            // An immutable imported global has an unknown value and no side
-            // effects. Leave data[i] as Literal() to mark it unknown (see
-            // visitStructGet).
-            continue;
-          }
-        }
         auto value = visit(operand);
         if (value.breaking()) {
+          // We do not know the value here. If it is an immutable global.get, as
+          // mentioned above, leave data[i] as Literal() to mark it unknown (see
+          // visitStructGet) rather than inferring nothing about the entire
+          // struct.new. (We exclude mutable globals so we do not cache an
+          // unknown value in heapValues before seeing an enclosing global.set.)
+          if (value.breakTo == NONCONSTANT_FLOW) {
+            if (auto* globalGet = operand->dynCast<GlobalGet>()) {
+              if (!this->module->getGlobal(globalGet->name)->mutable_) {
+                continue;
+              }
+            }
+          }
           return value;
         }
         data[i] = truncateForPacking(value.getSingleValue(), fields[i]);
