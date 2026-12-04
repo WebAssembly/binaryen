@@ -381,16 +381,7 @@ For more on how to optimize effectively, see
       reader.setImportedModule(fuzzImport);
     }
     if (fuzzPasses) {
-      for (const auto& pass :
-           reader.pickPasses(options.passOptions, options.passes.size())) {
-        if (pass.isDefaultOptPasses()) {
-          options.passes.emplace_back(OptimizationOptions::DEFAULT_OPT_PASSES,
-                                      *pass.optimizeLevel,
-                                      *pass.shrinkLevel);
-        } else {
-          options.passes.push_back(pass.name);
-        }
-      }
+      reader.pickPasses(options);
     }
     reader.build();
     if (options.passOptions.validate) {

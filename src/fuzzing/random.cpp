@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-#include "fuzzing/random.h"
 #include "literal.h"
+
+#include "random.h"
 
 namespace wasm {
 
