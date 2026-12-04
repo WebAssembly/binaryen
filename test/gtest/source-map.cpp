@@ -898,7 +898,7 @@ TEST_F(SourceMapTest, RangesDoNotMergeAcrossFunctions) {
   m1.addFunction(std::move(f2));
 
   // f3 and f4: two adjacent functions with unnamed frameIdx == 0 frames; must
-  // also emit two distinct top-level 'EE' ranges rather than merging across
+  // also emit two distinct top-level 'EG' ranges rather than merging across
   // functions.
   auto* f3Nop = builder.makeNop();
   auto f3 = builder.makeFunction(
