@@ -23,6 +23,7 @@
 #include <limits>
 #include <map>
 #include <tuple>
+#include <variant>
 
 namespace wasm {
 
@@ -663,21 +664,36 @@ ScopePos nextScopePos(ScopePos p) {
 //    unnamed callees (and separating an unnamed callee from an unnamed caller
 //    in the same file, as we do not want them to get merged into a single
 //    scope).
-enum class ScopeKeyKind { Named, UnnamedOuter, UnnamedInlined };
-
 struct ScopeKey {
+  struct Named {
+    BinaryLocation symbolNameIndex = 0;
+    bool operator<(const Named& other) const {
+      return symbolNameIndex < other.symbolNameIndex;
+    }
+  };
+  struct UnnamedOuter {
+    size_t funcIdx = 0;
+    bool operator<(const UnnamedOuter& other) const {
+      return funcIdx < other.funcIdx;
+    }
+  };
+  struct UnnamedInlined {
+    BinaryLocation callerFileIndex = 0;
+    BinaryLocation callerLineNumber = 1;
+    BinaryLocation callerColumnNumber = 0;
+    bool operator<(const UnnamedInlined& other) const {
+      return std::tie(callerFileIndex, callerLineNumber, callerColumnNumber) <
+             std::tie(other.callerFileIndex,
+                      other.callerLineNumber,
+                      other.callerColumnNumber);
+    }
+  };
+
   BinaryLocation fileIndex = 0;
-  ScopeKeyKind kind = ScopeKeyKind::Named;
-  // Named: symbolNameIndex.
-  // UnnamedOuter: Wasm function index.
-  // UnnamedInlined: caller's fileIndex / lineNumber / columnNumber.
-  uint64_t id1 = 0;
-  uint32_t id2 = 0;
-  uint32_t id3 = 0;
+  std::variant<Named, UnnamedOuter, UnnamedInlined> kind;
+
   bool operator<(const ScopeKey& other) const {
-    return std::tie(fileIndex, kind, id1, id2, id3) <
-           std::tie(
-             other.fileIndex, other.kind, other.id1, other.id2, other.id3);
+    return std::tie(fileIndex, kind) < std::tie(other.fileIndex, other.kind);
   }
 };
 
@@ -686,17 +702,15 @@ ScopeKey makeScopeKey(size_t funcIdx,
                       size_t frameIdx) {
   const auto& dl = locs[frameIdx];
   if (dl.symbolNameIndex) {
-    return {dl.fileIndex, ScopeKeyKind::Named, *dl.symbolNameIndex, 0, 0};
+    return {dl.fileIndex, ScopeKey::Named{*dl.symbolNameIndex}};
   }
   if (frameIdx == 0) {
-    return {dl.fileIndex, ScopeKeyKind::UnnamedOuter, funcIdx, 0, 0};
+    return {dl.fileIndex, ScopeKey::UnnamedOuter{funcIdx}};
   }
   const auto& caller = locs[frameIdx - 1];
   return {dl.fileIndex,
-          ScopeKeyKind::UnnamedInlined,
-          caller.fileIndex,
-          caller.lineNumber,
-          caller.columnNumber};
+          ScopeKey::UnnamedInlined{
+            caller.fileIndex, caller.lineNumber, caller.columnNumber}};
 }
 
 // Tracks the inclusive [minPos, maxPos] source span (0-based) observed across
