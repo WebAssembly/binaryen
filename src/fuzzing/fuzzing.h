@@ -19,20 +19,23 @@
 // This is helpful for fuzzing.
 //
 
+#ifndef wasm_fuzzing_fuzzing_h
+#define wasm_fuzzing_fuzzing_h
+
+#include "fuzzing/random.h"
 #include "ir/branch-utils.h"
+#include "ir/eh-utils.h"
+#include "ir/find_all.h"
+#include "ir/literal-utils.h"
+#include "ir/manipulation.h"
+#include "ir/names.h"
+#include "ir/public-type-validator.h"
 #include "ir/struct-utils.h"
+#include "ir/utils.h"
+#include "pass.h"
+#include "support/file.h"
 #include "support/insert_ordered.h"
-#include "tools/fuzzing/random.h"
-#include <ir/eh-utils.h>
-#include <ir/find_all.h>
-#include <ir/literal-utils.h>
-#include <ir/manipulation.h>
-#include <ir/names.h>
-#include <ir/public-type-validator.h>
-#include <ir/utils.h>
-#include <support/file.h>
-#include <tools/optimization-options.h>
-#include <wasm-builder.h>
+#include "wasm-builder.h"
 
 namespace wasm {
 
@@ -128,7 +131,22 @@ public:
                         std::string& filename,
                         WorldMode worldMode = WorldMode::Open);
 
-  void pickPasses(OptimizationOptions& options);
+  // A pass chosen by pickPasses: either a named pass, or default optimization
+  // passes with specific optimize and shrink levels (when name is empty).
+  struct PickedPass {
+    std::string name;
+    std::optional<int> optimizeLevel;
+    std::optional<int> shrinkLevel;
+
+    PickedPass(const char* name) : name(name) {}
+    PickedPass(int optimizeLevel, int shrinkLevel)
+      : optimizeLevel(optimizeLevel), shrinkLevel(shrinkLevel) {}
+
+    bool isDefaultOptPasses() const { return name.empty(); }
+  };
+
+  std::vector<PickedPass> pickPasses(PassOptions& passOptions,
+                                     size_t numExistingPasses = 0);
   void setAllowMemory(bool allowMemory_) { allowMemory = allowMemory_; }
   void setAllowOOB(bool allowOOB_) { allowOOB = allowOOB_; }
   void setPreserveImportsAndExports(bool preserveImportsAndExports_) {
@@ -622,3 +640,5 @@ private:
 };
 
 } // namespace wasm
+
+#endif // wasm_fuzzing_fuzzing_h

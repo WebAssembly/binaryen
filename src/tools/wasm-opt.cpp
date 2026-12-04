@@ -22,7 +22,7 @@
 #include <memory>
 
 #include "execution-results.h"
-#include "fuzzing.h"
+#include "fuzzing/fuzzing.h"
 #include "optimization-options.h"
 #include "pass.h"
 #include "shell-interface.h"
@@ -381,7 +381,16 @@ For more on how to optimize effectively, see
       reader.setImportedModule(fuzzImport);
     }
     if (fuzzPasses) {
-      reader.pickPasses(options);
+      for (const auto& pass :
+           reader.pickPasses(options.passOptions, options.passes.size())) {
+        if (pass.isDefaultOptPasses()) {
+          options.passes.emplace_back(OptimizationOptions::DEFAULT_OPT_PASSES,
+                                      *pass.optimizeLevel,
+                                      *pass.shrinkLevel);
+        } else {
+          options.passes.push_back(pass.name);
+        }
+      }
     }
     reader.build();
     if (options.passOptions.validate) {

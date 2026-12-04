@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-#include "tools/fuzzing.h"
+#include "fuzzing/fuzzing.h"
+#include "fuzzing/fuzz-stats.h"
+#include "fuzzing/heap-types.h"
 #include "ir/eh-utils.h"
 #include "ir/gc-type-utils.h"
 #include "ir/glbs.h"
@@ -27,11 +29,8 @@
 #include "ir/subtypes.h"
 #include "ir/type-updating.h"
 #include "support/string.h"
-#include "tools/fuzzing/heap-types.h"
 #include "wasm-io.h"
 #include "wasm-type.h"
-
-#include "tools/fuzzing/fuzz-stats.h"
 
 namespace wasm {
 
@@ -169,7 +168,11 @@ TranslateToFuzzReader::TranslateToFuzzReader(FuzzParams fuzzParams_,
                           read_file<std::vector<char>>(filename, Flags::Binary),
                           worldMode) {}
 
-void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
+std::vector<TranslateToFuzzReader::PickedPass>
+TranslateToFuzzReader::pickPasses(PassOptions& passOptions,
+                                  size_t numExistingPasses) {
+  std::vector<PickedPass> passes;
+
   // Pick random passes to further shape the wasm. This is similar to how we
   // pick random passes in fuzz_opt.py, but the goal there is to find problems
   // in the passes, while the goal here is more to shape the wasm, so that
@@ -184,127 +187,128 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
   // are in closed-world mode or not, as it is good to get this variety
   // regardless.
   if (oneIn(2)) {
-    options.passes.push_back("enclose-world");
+    passes.push_back("enclose-world");
   }
 
   // Main selection of passes.
-  while (options.passes.size() < 20 && !random.finished() && !oneIn(3)) {
+  while (numExistingPasses + passes.size() < 20 && !random.finished() &&
+         !oneIn(3)) {
     switch (upTo(42)) {
       case 0:
       case 1:
       case 2:
       case 3:
       case 4: {
-        options.passOptions.optimizeLevel = upTo(4);
-        options.passOptions.shrinkLevel = upTo(3);
-        options.addDefaultOptPasses();
+        passOptions.optimizeLevel = upTo(4);
+        passOptions.shrinkLevel = upTo(3);
+        passes.emplace_back(passOptions.optimizeLevel, passOptions.shrinkLevel);
         break;
       }
       case 5:
-        options.passes.push_back("coalesce-locals");
+        passes.push_back("coalesce-locals");
         break;
       case 6:
-        options.passes.push_back("code-pushing");
+        passes.push_back("code-pushing");
         break;
       case 7:
-        options.passes.push_back("code-folding");
+        passes.push_back("code-folding");
         break;
       case 8:
-        options.passes.push_back("dce");
+        passes.push_back("dce");
         break;
       case 9:
-        options.passes.push_back("duplicate-function-elimination");
+        passes.push_back("duplicate-function-elimination");
         break;
       case 10:
         // Some features do not support flatten yet.
         if (!wasm.features.hasReferenceTypes() &&
             !wasm.features.hasExceptionHandling() && !wasm.features.hasGC()) {
-          options.passes.push_back("flatten");
+          passes.push_back("flatten");
           if (oneIn(2)) {
-            options.passes.push_back("rereloop");
+            passes.push_back("rereloop");
           }
         }
         break;
       case 11:
-        options.passes.push_back("inlining");
+        passes.push_back("inlining");
         break;
       case 12:
-        options.passes.push_back("inlining-optimizing");
+        passes.push_back("inlining-optimizing");
         break;
       case 13:
-        options.passes.push_back("local-cse");
+        passes.push_back("local-cse");
         break;
       case 14:
-        options.passes.push_back("memory-packing");
+        passes.push_back("memory-packing");
         break;
       case 15:
-        options.passes.push_back("merge-blocks");
+        passes.push_back("merge-blocks");
         break;
       case 16:
-        options.passes.push_back("optimize-instructions");
+        passes.push_back("optimize-instructions");
         break;
       case 17:
-        options.passes.push_back("pick-load-signs");
+        passes.push_back("pick-load-signs");
         break;
       case 18:
-        options.passes.push_back("precompute");
+        passes.push_back("precompute");
         break;
       case 19:
-        options.passes.push_back("precompute-propagate");
+        passes.push_back("precompute-propagate");
         break;
       case 20:
-        options.passes.push_back("remove-unused-brs");
+        passes.push_back("remove-unused-brs");
         break;
       case 21:
-        options.passes.push_back("remove-unused-module-elements");
+        passes.push_back("remove-unused-module-elements");
         break;
       case 22:
-        options.passes.push_back("remove-unused-names");
+        passes.push_back("remove-unused-names");
         break;
       case 23:
-        options.passes.push_back("reorder-functions");
+        passes.push_back("reorder-functions");
         break;
       case 24:
-        options.passes.push_back("reorder-locals");
+        passes.push_back("reorder-locals");
         break;
       case 25:
-        options.passes.push_back("directize");
+        passes.push_back("directize");
         break;
       case 26:
-        options.passes.push_back("simplify-locals");
+        passes.push_back("simplify-locals");
         break;
       case 27:
-        options.passes.push_back("simplify-locals-notee");
+        passes.push_back("simplify-locals-notee");
         break;
       case 28:
-        options.passes.push_back("simplify-locals-nostructure");
+        passes.push_back("simplify-locals-nostructure");
         break;
       case 29:
-        options.passes.push_back("simplify-locals-notee-nostructure");
+        passes.push_back("simplify-locals-notee-nostructure");
         break;
       case 30:
-        options.passes.push_back("ssa");
+        passes.push_back("ssa");
         break;
       case 31:
-        options.passes.push_back("vacuum");
+        passes.push_back("vacuum");
         break;
       case 32:
-        options.passes.push_back("merge-locals");
+        passes.push_back("merge-locals");
         break;
       case 33:
-        options.passes.push_back("licm");
+        passes.push_back("licm");
         break;
       case 34:
-        options.passes.push_back("tuple-optimization");
+        passes.push_back("tuple-optimization");
         break;
       case 35:
-        options.passes.push_back("rse");
+        passes.push_back("rse");
         break;
       case 36:
-        options.passes.push_back("monomorphize");
+        passes.push_back("monomorphize");
         break;
       case 37:
-        options.passes.push_back("monomorphize-always");
+        passes.push_back("monomorphize-always");
         break;
       case 38:
       case 39:
@@ -315,57 +319,57 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
           // Most of these depend on closed world, so just set that. Set it both
           // on the global pass options, and in the internal state of this
           // TranslateToFuzzReader instance.
-          options.passOptions.worldMode = WorldMode::Closed;
+          passOptions.worldMode = WorldMode::Closed;
           worldMode = WorldMode::Closed;
 
           switch (upTo(16)) {
             case 0:
-              options.passes.push_back("abstract-type-refining");
+              passes.push_back("abstract-type-refining");
               break;
             case 1:
-              options.passes.push_back("cfp");
+              passes.push_back("cfp");
               break;
             case 2:
-              options.passes.push_back("gsi");
+              passes.push_back("gsi");
               break;
             case 3:
-              options.passes.push_back("gto");
+              passes.push_back("gto");
               break;
             case 4:
-              options.passes.push_back("heap2local");
+              passes.push_back("heap2local");
               break;
             case 5:
-              options.passes.push_back("heap-store-optimization");
+              passes.push_back("heap-store-optimization");
               break;
             case 6:
-              options.passes.push_back("minimize-rec-groups");
+              passes.push_back("minimize-rec-groups");
               break;
             case 7:
-              options.passes.push_back("remove-unused-types");
+              passes.push_back("remove-unused-types");
               break;
             case 8:
-              options.passes.push_back("signature-pruning");
+              passes.push_back("signature-pruning");
               break;
             case 9:
-              options.passes.push_back("signature-refining");
+              passes.push_back("signature-refining");
               break;
             case 10:
-              options.passes.push_back("type-finalizing");
+              passes.push_back("type-finalizing");
               break;
             case 11:
-              options.passes.push_back("type-refining");
+              passes.push_back("type-refining");
               break;
             case 12:
-              options.passes.push_back("type-merging");
+              passes.push_back("type-merging");
               break;
             case 13:
-              options.passes.push_back("type-ssa");
+              passes.push_back("type-ssa");
               break;
             case 14:
-              options.passes.push_back("type-unfinalizing");
+              passes.push_back("type-unfinalizing");
               break;
             case 15:
-              options.passes.push_back("unsubtyping");
+              passes.push_back("unsubtyping");
               break;
             default:
               WASM_UNREACHABLE("unexpected value");
@@ -380,12 +384,12 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
   if (oneIn(2)) {
     // We randomize these when we pick -O?, but sometimes do so even without, as
     // they affect some passes.
-    options.passOptions.optimizeLevel = upTo(4);
-    options.passOptions.shrinkLevel = upTo(3);
+    passOptions.optimizeLevel = upTo(4);
+    passOptions.shrinkLevel = upTo(3);
   }
 
-  if (options.passOptions.worldMode == WorldMode::Open && oneIn(2)) {
-    options.passOptions.worldMode = WorldMode::Closed;
+  if (passOptions.worldMode == WorldMode::Open && oneIn(2)) {
+    passOptions.worldMode = WorldMode::Closed;
   }
 
   // Prune things that error in JS if we call them (like SIMD), some of the
@@ -395,7 +399,7 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
   // (that is, if the first module has an i64 param, we must call it like that,
   // and not as two i32s which we'd get after legalization).
   if (!importedModule && oneIn(2)) {
-    options.passes.push_back("legalize-and-prune-js-interface");
+    passes.push_back("legalize-and-prune-js-interface");
   }
 
   // Usually DCE at the very end, to ensure that our binaries validate in other
@@ -404,12 +408,13 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
   //   https://github.com/WebAssembly/binaryen/pull/5665
   //   https://github.com/WebAssembly/binaryen/issues/5599
   if (wasm.features.hasGC() && !oneIn(10)) {
-    options.passes.push_back("dce");
+    passes.push_back("dce");
   }
 
   // TODO: We could in theory run some function-level passes on particular
   //       functions, but then we'd need to do this after generation, not
   //       before (and random data no longer remains then).
+  return passes;
 }
 
 void TranslateToFuzzReader::build() {

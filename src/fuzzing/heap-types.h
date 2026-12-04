@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-#ifndef wasm_tools_fuzzing_heap_types_h
-#define wasm_tools_fuzzing_heap_types_h
+#ifndef wasm_fuzzing_heap_types_h
+#define wasm_fuzzing_heap_types_h
 
-#include "tools/fuzzing/random.h"
+#include "fuzzing/random.h"
 #include "wasm-type.h"
 #include "wasm.h"
 #include <optional>
@@ -52,4 +52,4 @@ struct HeapTypeGenerator {
 
 } // namespace wasm
 
-#endif // wasm_tools_fuzzing_heap_types_h
+#endif // wasm_fuzzing_heap_types_h
