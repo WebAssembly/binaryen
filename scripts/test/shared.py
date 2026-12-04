@@ -535,17 +535,12 @@ def _can_run_spec_test(test):
 
     rel = test.relative_to(spec_dir)
     if rel.parts[0] != 'testsuite':
-        return rel.as_posix() not in SPEC_TESTS_TO_SKIP
+        return not any(test.match(f"test/spec/{test_to_skip}") for test_to_skip in SPEC_TESTS_TO_SKIP)
 
-    testsuite_rel = rel.relative_to('testsuite')
-    if (
-        len(testsuite_rel.parts) > 1
-        and testsuite_rel.parts[0] == 'proposals'
-        and testsuite_rel.parts[1] in SPEC_TESTSUITE_PROPOSALS_TO_SKIP
-    ):
+    if len(rel.parts) > 3 and rel.parts[1] == 'proposals' and rel.parts[2] in SPEC_TESTSUITE_PROPOSALS_TO_SKIP:
         return False
 
-    return testsuite_rel.as_posix() not in SPEC_TESTSUITE_TESTS_TO_SKIP
+    return not any(test.match(f"test/spec/testsuite/{test_to_skip}") for test_to_skip in SPEC_TESTSUITE_TESTS_TO_SKIP)
 
 
 options.spec_tests = [t for t in options.spec_tests if _can_run_spec_test(t)]
