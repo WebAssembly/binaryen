@@ -258,20 +258,11 @@
 
   ;; A branching operand in struct.new transfers control normally: this is 7.
   ;; CHECK:      (func $new-br (type $0) (result i32)
-  ;; CHECK-NEXT:  (block $l (result i32)
-  ;; CHECK-NEXT:   (block ;; (replaces unreachable StructGet we can't emit)
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (br $l
-  ;; CHECK-NEXT:      (i32.const 7)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (unreachable)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 7)
   ;; CHECK-NEXT: )
   (func $new-br (result i32)
     (block $l (result i32)
-      (struct.get $simple 0
+      (drop
         (struct.new $simple
           (br_if $l
             (i32.const 7)
@@ -279,10 +270,13 @@
           )
         )
       )
+      (i32.const 0)
     )
   )
 
-  ;; An imported descriptor cannot be skipped; this does not fold.
+  ;; An imported descriptor is not skipped; this does not fold.
+  ;; TODO: This could be optimized in principle (we don't know the descriptor,
+  ;; but we do know it is non-null so it does not trap, and we do know field 0).
   ;; CHECK:      (func $new-imported-desc (type $0) (result i32)
   ;; CHECK-NEXT:  (struct.get $struct 0
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -304,35 +298,27 @@
 
   ;; A null descriptor traps and does not fold.
   ;; CHECK:      (func $new-null-desc (type $0) (result i32)
-  ;; CHECK-NEXT:  (local $d (ref null (exact $desc)))
-  ;; CHECK-NEXT:  (local.set $d
-  ;; CHECK-NEXT:   (ref.null none)
-  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (struct.get $struct 0
   ;; CHECK-NEXT:   (struct.new_desc $struct
   ;; CHECK-NEXT:    (i32.const 1)
   ;; CHECK-NEXT:    (i32.const 2)
-  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:    (ref.null none)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $new-null-desc (result i32)
-    (local $d (ref null (exact $desc)))
-    (block (result i32)
-      (local.set $d
+    (struct.get $struct 0
+      (struct.new_desc $struct
+        (i32.const 1)
+        (i32.const 2)
         (ref.null none)
-      )
-      (struct.get $struct 0
-        (struct.new_desc $struct
-          (i32.const 1)
-          (i32.const 2)
-          (local.get $d)
-        )
       )
     )
   )
 
   ;; A mutable defined global is not skipped; this does not fold.
+  ;; (Skipping mutable globals would cache an unknown field in heapValues
+  ;; before seeing an enclosing global.set, regressing $mutable-after-set.)
   ;; CHECK:      (func $mutable (type $0) (result i32)
   ;; CHECK-NEXT:  (ref.is_null
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -348,6 +334,34 @@
         (global.get $mut)
         (i32.const 0)
         (global.get $desc)
+      )
+    )
+  )
+
+  ;; A mutable defined global set in an enclosing expression still folds to 43.
+  ;; CHECK:      (func $mutable-after-set (type $0) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (global.set $mut
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 43)
+  ;; CHECK-NEXT: )
+  (func $mutable-after-set (result i32)
+    (i32.add
+      (block (result i32)
+        (global.set $mut
+          (i32.const 42)
+        )
+        (i32.const 1)
+      )
+      (struct.get $simple 0
+        (struct.new $simple
+          (global.get $mut)
+        )
       )
     )
   )
