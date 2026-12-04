@@ -41,6 +41,7 @@
 #include "ir/child-typer.h"
 #include "ir/intrinsics.h"
 #include "ir/module-utils.h"
+#include "ir/properties.h"
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "support/graph_traversal.h"
@@ -146,7 +147,26 @@ struct InsertRefAsNonNull
     using Super = ChildTyper<Typer>;
     using Super::note;
 
-    Typer(Module& module, Function* func) : ChildTyper(module, func) {}
+    const PassOptions& passOptions;
+
+    Typer(const PassOptions& passOptions, Module& module, Function* func)
+      : ChildTyper(module, func), passOptions(passOptions) {}
+
+    Expression** getFallthroughPtr(Expression** currp) {
+      while (true) {
+        // Try's type is the LUB of its body and catch bodies, so fixing the
+        // body alone does not necessarily make the try non-null.
+        if ((*currp)->is<Try>()) {
+          return currp;
+        }
+        Expression** nextp = Properties::getImmediateFallthroughPtr(
+          currp, passOptions, wasm, Properties::FallthroughBehavior::NoTeeBrIf);
+        if (nextp == currp) {
+          return currp;
+        }
+        currp = nextp;
+      }
+    }
 
     // Insert ref.as_non_null as needed when an expression's parent demands it.
     // Most of the complexity here is for handling tuple-typed expressions.
@@ -206,7 +226,13 @@ struct InsertRefAsNonNull
 
       Builder builder(wasm);
       if (constraints.size() == 1) {
-        if (demandsNonNull[0]) {
+        // `insertRefAsNonNull` doesn't insert a ref.as_non_null if the
+        // fallthrough is non-nullable. However we need to check the type of
+        // currp as well since e.g. br_on_null is a fallthrough and we'd
+        // otherwise insert a ref.as_non_null which would cause a trap rather
+        // than branching as intended.
+        if (demandsNonNull[0] && (*currp)->type.isNullableRef()) {
+          currp = getFallthroughPtr(currp);
           insertRefAsNonNull(currp, builder);
         }
 
@@ -228,6 +254,8 @@ struct InsertRefAsNonNull
         return;
       }
 
+      currp = getFallthroughPtr(currp);
+
       if (auto* tupleMake = (*currp)->dynCast<TupleMake>(); tupleMake) {
         // Add ref.as_non_null as needed for tuple.make args
         for (size_t i = 0; i < tupleMake->operands.size(); ++i) {
@@ -243,8 +271,8 @@ struct InsertRefAsNonNull
       // local and rebuild the tuple with tuple.make + tuple.extract, with
       // ref.as_non_null inserted as needed.
       //
-      // If this is already a local.get of a tuple, avoid introducing a
-      // duplicate scratch local.
+      // If this is already a local.get/local.tee of a tuple, avoid introducing
+      // a duplicate scratch local.
       Index scratch;
       Type scratchType = (*currp)->type;
       LocalSet* setScratch = nullptr;
@@ -320,30 +348,16 @@ struct InsertRefAsNonNull
     }
   } typer;
 
-  InsertRefAsNonNull(Module& module, Function* func) : typer(module, func) {}
+  InsertRefAsNonNull(const PassOptions& passOptions,
+                     Module& module,
+                     Function* func)
+    : typer(passOptions, module, func) {}
 
   void doWalkFunction(Function* func) {
     Super::doWalkFunction(func);
 
     // Handle the implicit return.
-    // We check block->list.back() for unnamed blocks so that we can special
-    // case some tuple cases, e.g. when function returning a tuple.make
-    // expression needs to be fixed up, we can insert ref.as_non_null directly
-    // to its arguments without introducing scratch locals.
-    //
-    // For unreachable blocks, there is nothing to be fixed anyway, and it
-    // allows us to assume that the arity of the last expression matches the
-    // arity of the block.
-    if (auto* block = func->body->dynCast<Block>();
-        block && !block->name.is() && block->type != Type::unreachable) {
-      if (block->list.empty()) {
-        return;
-      }
-      typer.note(&block->list.back(), func->getResults());
-      block->finalize();
-    } else {
-      typer.note(&func->body, func->getResults());
-    }
+    typer.note(&func->body, func->getResults());
   }
 
   void visitExpression(Expression* curr) {
@@ -393,9 +407,8 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
   // 2. Refinalize to fixup block types
   // 3. Insert ref.as_non_null where a parent demands it, e.g. return values,
   //    calls to unrelaxed imports, unrelaxed struct.set.
-  //
-  // Refinalize is not needed after step 3 because a block never demands a
-  // non-null and thus step 3 makes no difference to block types.
+  // 4. Refinalize to update types of blocks and other fallthrough expressions
+  //    whose inner values were modified in step 3.
   void doWalkFunction(Function* func) {
     signatureWasRelaxed = funcsWithRelaxedSignature.contains(func);
 
@@ -413,8 +426,9 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
       return;
     }
     ReFinalize().walkFunctionInModule(func, getModule());
-    InsertRefAsNonNull(*getModule(), func)
+    InsertRefAsNonNull(getPassOptions(), *getModule(), func)
       .walkFunctionInModule(func, getModule());
+    ReFinalize().walkFunctionInModule(func, getModule());
   }
 
   void visitLocalGet(LocalGet* curr) {

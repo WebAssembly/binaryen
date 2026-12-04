@@ -106,9 +106,9 @@
   ;; CHECK-NEXT:  (local.set $l
   ;; CHECK-NEXT:   (struct.new_default $struct)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (ref.as_non_null
-  ;; CHECK-NEXT:   (block (result (ref null $struct))
-  ;; CHECK-NEXT:    (loop (result (ref null $struct))
+  ;; CHECK-NEXT:  (block (result (ref $struct))
+  ;; CHECK-NEXT:   (loop (result (ref $struct))
+  ;; CHECK-NEXT:    (ref.as_non_null
   ;; CHECK-NEXT:     (local.get $l)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -172,22 +172,22 @@
 
 ;; Optimizes tuples.
 (module
-  ;; CHECK:      (type $0 (func (result anyref anyref)))
-
   ;; CHECK:      (rec
-  ;; CHECK-NEXT:  (type $1 (func (result (ref any) (ref any))))
+  ;; CHECK-NEXT:  (type $0 (func (result (ref any) (ref any))))
 
-  ;; CHECK:       (type $2 (func (result anyref (ref any))))
+  ;; CHECK:       (type $1 (func (result anyref (ref any))))
 
-  ;; CHECK:       (type $3 (func (param anyref)))
+  ;; CHECK:       (type $2 (func (param anyref)))
 
-  ;; CHECK:       (type $4 (func (param i32 anyref) (result (ref any) (ref any))))
+  ;; CHECK:       (type $3 (func (param i32 anyref) (result (ref any) (ref any))))
 
-  ;; CHECK:       (type $5 (func (param anyref i32) (result anyref (ref any))))
+  ;; CHECK:       (type $4 (func (param anyref i32) (result anyref (ref any))))
 
-  ;; CHECK:       (type $6 (func (param anyref) (result (ref any) (ref any))))
+  ;; CHECK:       (type $5 (func (param anyref) (result (ref any) (ref any))))
 
-  ;; CHECK:       (type $7 (func (param anyref) (result anyref (ref any))))
+  ;; CHECK:       (type $6 (func (param anyref) (result anyref (ref any))))
+
+  ;; CHECK:      (type $7 (func (result anyref anyref)))
 
   ;; CHECK:      (type $8 (func (result anyref (ref i31))))
 
@@ -203,7 +203,7 @@
     (tuple.make 2 (ref.null any) (ref.i31 (i32.const 0)))
   )
 
-  ;; CHECK:      (func $returns-constrained-tuple-make (type $7) (param $ref anyref) (result anyref (ref any))
+  ;; CHECK:      (func $returns-constrained-tuple-make (type $6) (param $ref anyref) (result anyref (ref any))
   ;; CHECK-NEXT:  (nop)
   ;; CHECK-NEXT:  (tuple.make 2
   ;; CHECK-NEXT:   (local.get $ref)
@@ -218,7 +218,7 @@
     (tuple.make 2 (local.get $ref) (local.get $ref))
   )
 
-  ;; CHECK:      (func $multi-return (type $6) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK:      (func $multi-return (type $5) (param $ref anyref) (result (ref any) (ref any))
   ;; CHECK-NEXT:  (return
   ;; CHECK-NEXT:   (tuple.make 2
   ;; CHECK-NEXT:    (ref.as_non_null
@@ -238,10 +238,10 @@
     )
   )
 
-  ;; CHECK:      (func $relaxes-multivalue-block-and-tuple (type $6) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK:      (func $relaxes-multivalue-block-and-tuple (type $5) (param $ref anyref) (result (ref any) (ref any))
   ;; CHECK-NEXT:  (local $tup (tuple anyref anyref))
   ;; CHECK-NEXT:  (local.set $tup
-  ;; CHECK-NEXT:   (block (type $0) (result anyref anyref)
+  ;; CHECK-NEXT:   (block (type $7) (result anyref anyref)
   ;; CHECK-NEXT:    (tuple.make 2
   ;; CHECK-NEXT:     (local.get $ref)
   ;; CHECK-NEXT:     (local.get $ref)
@@ -279,10 +279,10 @@
     (local.get $tup)
   )
 
-  ;; CHECK:      (func $returns-tuple-expression (type $5) (param $ref anyref) (param $bool i32) (result anyref (ref any))
+  ;; CHECK:      (func $returns-tuple-expression (type $4) (param $ref anyref) (param $bool i32) (result anyref (ref any))
   ;; CHECK-NEXT:  (local $2 (tuple anyref anyref))
   ;; CHECK-NEXT:  (local.set $2
-  ;; CHECK-NEXT:   (if (type $0) (result anyref anyref)
+  ;; CHECK-NEXT:   (if (type $7) (result anyref anyref)
   ;; CHECK-NEXT:    (local.get $bool)
   ;; CHECK-NEXT:    (then
   ;; CHECK-NEXT:     (tuple.make 2
@@ -325,7 +325,7 @@
     )
   )
 
-  ;; CHECK:      (func $unreachable-tuple (type $6) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK:      (func $unreachable-tuple (type $5) (param $ref anyref) (result (ref any) (ref any))
   ;; CHECK-NEXT:  (tuple.make 2
   ;; CHECK-NEXT:   (local.get $ref)
   ;; CHECK-NEXT:   (unreachable)
@@ -337,7 +337,7 @@
     (tuple.make 2 (local.get $ref) (unreachable))
   )
 
-  ;; CHECK:      (func $uses-nullable-scratch-local (type $4) (param $bool i32) (param $ref anyref) (result (ref any) (ref any))
+  ;; CHECK:      (func $uses-nullable-scratch-local (type $3) (param $bool i32) (param $ref anyref) (result (ref any) (ref any))
   ;; CHECK-NEXT:  (local $2 (tuple anyref i31ref))
   ;; CHECK-NEXT:  (local.set $2
   ;; CHECK-NEXT:   (if (type $8) (result anyref (ref i31))
@@ -390,7 +390,7 @@
     )
   )
 
-  ;; CHECK:      (func $tuple-local-tee (type $7) (param $ref anyref) (result anyref (ref any))
+  ;; CHECK:      (func $tuple-local-tee (type $6) (param $ref anyref) (result anyref (ref any))
   ;; CHECK-NEXT:  (local $tup (tuple anyref anyref))
   ;; CHECK-NEXT:  (local.set $tup
   ;; CHECK-NEXT:   (tuple.make 2
@@ -418,7 +418,7 @@
     )
   )
 
-  ;; CHECK:      (func $tuple-global-set (type $3) (param $ref anyref)
+  ;; CHECK:      (func $tuple-global-set (type $2) (param $ref anyref)
   ;; CHECK-NEXT:  (local $tup (tuple anyref anyref))
   ;; CHECK-NEXT:  (global.set $tuple-global
   ;; CHECK-NEXT:   (tuple.make 2
@@ -458,6 +458,162 @@
     )
     (global.set $tuple-global
       (local.get $tup)
+    )
+  )
+
+  ;; CHECK:      (func $nested-blocks-fallthrough (type $6) (param $ref anyref) (result anyref (ref any))
+  ;; CHECK-NEXT:  (global.set $tuple-global
+  ;; CHECK-NEXT:   (block (type $1) (result anyref (ref any))
+  ;; CHECK-NEXT:    (block (type $1) (result anyref (ref any))
+  ;; CHECK-NEXT:     (tuple.make 2
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:      (ref.as_non_null
+  ;; CHECK-NEXT:       (local.get $ref)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block (type $1) (result anyref (ref any))
+  ;; CHECK-NEXT:   (block (type $1) (result anyref (ref any))
+  ;; CHECK-NEXT:    (tuple.make 2
+  ;; CHECK-NEXT:     (local.get $ref)
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $ref)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $nested-blocks-fallthrough (param $ref (ref any)) (result anyref (ref any))
+    ;; The scratch local special-casing logic looks through fallthroughs like
+    ;; unnamed blocks.  ;; ref.as_non_null is inserted directly to the
+    ;; tuple.make without introducing a scratch local.
+    (global.set $tuple-global
+      (block (result (ref any) (ref any))
+        (block (result (ref any) (ref any))
+          (tuple.make 2 (local.get $ref) (local.get $ref))
+        )
+      )
+    )
+    (block (result (ref any) (ref any))
+      (block (result (ref any) (ref any))
+        (tuple.make 2 (local.get $ref) (local.get $ref))
+      )
+    )
+  )
+)
+
+;; Fallthrough edge cases: local.tee, br_on_null, try, if with unreachable arm.
+(module
+  ;; CHECK:      (rec
+  ;; CHECK-NEXT:  (type $0 (func (param i32 anyref) (result (ref any))))
+
+  ;; CHECK:       (type $struct (struct))
+  (type $struct (struct))
+  ;; CHECK:       (type $2 (func (param anyref) (result (ref any))))
+
+  ;; CHECK:       (type $3 (func))
+
+  ;; CHECK:      (tag $e (type $3))
+  (tag $e)
+
+  ;; CHECK:      (func $tee-in-block (type $2) (param $x anyref) (result (ref any))
+  ;; CHECK-NEXT:  (local $l anyref)
+  ;; CHECK-NEXT:  (nop)
+  ;; CHECK-NEXT:  (ref.as_non_null
+  ;; CHECK-NEXT:   (local.tee $l
+  ;; CHECK-NEXT:    (struct.new_default $struct)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $tee-in-block (param $x (ref any)) (result (ref any))
+    (local $l (ref any))
+    ;; Must stop at local.tee rather than looking through to the non-null struct.new.
+    (block (result (ref any))
+      (nop)
+      (local.tee $l
+        (struct.new $struct)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $br-on-null (type $2) (param $x anyref) (result (ref any))
+  ;; CHECK-NEXT:  (block $is_null
+  ;; CHECK-NEXT:   (return
+  ;; CHECK-NEXT:    (br_on_null $is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.i31
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-null (param $x (ref any)) (result (ref any))
+    ;; br_on_null already produces a non-null result, so ref.as_non_null must not
+    ;; be inserted on its input.
+    (block $is_null
+      (return
+        (br_on_null $is_null
+          (local.get $x)
+        )
+      )
+    )
+    (ref.i31 (i32.const 0))
+  )
+
+  ;; CHECK:      (func $try-nonthrowing-body-nullable-catch (type $2) (param $x anyref) (result (ref any))
+  ;; CHECK-NEXT:  (ref.as_non_null
+  ;; CHECK-NEXT:   (try (result anyref)
+  ;; CHECK-NEXT:    (do
+  ;; CHECK-NEXT:     (ref.i31
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (catch $e
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $try-nonthrowing-body-nullable-catch (param $x (ref any)) (result (ref any))
+    ;; Do not look through try: the body doesn't throw and is non-null, but the
+    ;; catch makes the try nullable.
+    (try (result (ref any))
+      (do
+        (ref.i31 (i32.const 0))
+      )
+      (catch $e
+        (local.get $x)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $if-unreachable-arm (type $0) (param $cond i32) (param $x anyref) (result (ref any))
+  ;; CHECK-NEXT:  (if (result (ref any))
+  ;; CHECK-NEXT:   (local.get $cond)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $if-unreachable-arm (param $cond i32) (param $x (ref any)) (result (ref any))
+    ;; `if` with an unreachable arm can be fallen through, and we insert
+    ;; ref.as_non_null directly on the fallthrough rather than outside.
+    (if (result (ref any))
+      (local.get $cond)
+      (then
+        (unreachable)
+      )
+      (else
+        (local.get $x)
+      )
     )
   )
 )
