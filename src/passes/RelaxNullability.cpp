@@ -150,7 +150,7 @@ struct InsertRefAsNonNull
 
     // Insert ref.as_non_null as needed when an expression's parent demands it.
     // Most of the complexity here is for handling tuple-typed expressions.
-    // For single (non-tuple) types, we just insert ref.as_non_null when the 
+    // For single (non-tuple) types, we just insert ref.as_non_null when the
     // child is nullable and the parent is not e.g.
     //
     //   (global $g (ref any))
@@ -160,7 +160,8 @@ struct InsertRefAsNonNull
     // For tuple constraints, it's more complicated since we can't wrap tuple
     // expressions in ref.as_non_null. Instead we need to rebuild the tuple
     // with the correct nullability of its arguments.
-    // In general this requires us to create a scratch local and rebuild the tuple:
+    // In general this requires us to create a scratch local and rebuild the
+    // tuple:
     //
     //   ;; e.g. element 1 must be non-null here.
     //   (local $scratch)
@@ -171,15 +172,17 @@ struct InsertRefAsNonNull
     //
     // We also implement some special-casing. When the expression is already
     // a tuple.make, we don't use a scratch local and insert ref.as_non_null
-    // directly to its arguments. When the expression is a local.get or local.tee,
-    // we re-use it as our scratch local and still rebuild with tuple.make.
+    // directly to its arguments. When the expression is a local.get or
+    // local.tee, we re-use it as our scratch local and still rebuild with
+    // tuple.make.
     void note(Expression** currp, Constraints constraints) {
       assert(!constraints.empty());
       if ((*currp)->type == Type::unreachable) {
         return;
       }
 
-      // Semantically bools, using uint8_t because SmallVector doesn't allow bool.
+      // Semantically bools, using uint8_t because SmallVector doesn't allow
+      // bool.
       SmallVector<uint8_t, 5> demandsNonNull(constraints.size());
       for (size_t i = 0; i < demandsNonNull.size(); i++) {
         demandsNonNull[i] = std::visit(
@@ -214,7 +217,7 @@ struct InsertRefAsNonNull
       assert((*currp)->type.isTuple());
 
       bool requiresFixup = false;
-      Tuple currType = (*currp)->type.getTuple();
+      const Tuple& currType = (*currp)->type.getTuple();
       for (size_t i = 0; i < currType.size(); i++) {
         if (demandsNonNull[i] && currType[i].isNullableRef()) {
           requiresFixup = true;
@@ -243,18 +246,21 @@ struct InsertRefAsNonNull
       // If this is already a local.get of a tuple, avoid introducing a
       // duplicate scratch local.
       Index scratch;
-      Type scratchType;
+      Type scratchType = (*currp)->type;
       LocalSet* setScratch = nullptr;
       if (auto* localGet = (*currp)->dynCast<LocalGet>(); localGet) {
         scratch = localGet->index;
-        scratchType = localGet->type;
-      } else if (auto* localSet = (*currp)->dynCast<LocalSet>(); localSet && localSet->isTee()) {
+      } else if (auto* localSet = (*currp)->dynCast<LocalSet>();
+                 localSet && localSet->isTee()) {
         scratch = localSet->index;
-        scratchType = localSet->type;
         localSet->makeSet();
         setScratch = localSet;
       } else {
-        scratchType = currType;
+        // In the former 2 cases, scratchType must already be nullable because
+        // it's an existing local and all locals are relaxed without exception.
+        // Here we introduce a new local, and (*currp)->type is not necessarily
+        // nullable. Force scratchType to be nullable to match our treatment of
+        // other locals.
         std::ignore = makeNullable(scratchType);
         scratch = builder.addVar(func, scratchType);
 
