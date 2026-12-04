@@ -82,10 +82,6 @@ public:
 
   Expression* origin; // the expression this originates from
 
-  // the type - usually identical to the origin type, but e.g. wasm has no
-  // unreachable blocks, they must be none
-  Type type;
-
   // For control-flow begin instructions (ControlFlowBegin), the input
   // parameter types of the control-flow block signature.
   Type params = Type::none;
