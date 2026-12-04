@@ -800,6 +800,11 @@ void emitFileScopes(std::ostream& out,
                     std::map<ScopeKey, BinaryLocation>& scopeIndices) {
   // Sort by start ascending, then end descending so enclosing scopes precede
   // nested scopes and unsigned relative positions never underflow.
+  //
+  // Note that this is not accurate in all cases: if a parent and child share
+  // the same start&end, we use the nameIndex to determine their order, which
+  // does not always put the parent on the outside. TODO: add more precise
+  // tracking to handle this corner case.
   std::sort(nodes.begin(),
             nodes.end(),
             [](const ScopeTreeNode& a, const ScopeTreeNode& b) {
