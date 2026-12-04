@@ -19,10 +19,10 @@
 // This is helpful for fuzzing.
 //
 
+#include "fuzzing/random.h"
 #include "ir/branch-utils.h"
 #include "ir/struct-utils.h"
 #include "support/insert_ordered.h"
-#include "tools/fuzzing/random.h"
 #include <ir/eh-utils.h>
 #include <ir/find_all.h>
 #include <ir/literal-utils.h>

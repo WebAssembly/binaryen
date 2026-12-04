@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef wasm_tools_fuzzing_random_h
-#define wasm_tools_fuzzing_random_h
+#ifndef wasm_fuzzing_random_h
+#define wasm_fuzzing_random_h
 
 #include <cstdint>
 #include <map>
@@ -176,4 +176,4 @@ public:
 
 } // namespace wasm
 
-#endif // wasm_tools_fuzzing_random_h
+#endif // wasm_fuzzing_random_h

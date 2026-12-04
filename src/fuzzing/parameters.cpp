@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "tools/fuzzing.h"
+#include "fuzzing/fuzzing.h"
 #include "wasm.h"
 
 namespace wasm {
