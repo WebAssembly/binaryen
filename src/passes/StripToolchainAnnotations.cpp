@@ -26,6 +26,8 @@
 
 namespace wasm {
 
+namespace {
+
 struct StripToolchainAnnotations : public Pass {
   bool requiresNonNullableLocalFixups() override { return false; }
 
@@ -59,7 +61,7 @@ struct StripToolchainAnnotations : public Pass {
           remove(annotation);
 
           // If nothing remains, remove the entire annotation.
-          if (annotation == CodeAnnotation()) {
+          if (annotation.empty()) {
             iter = annotations.erase(iter);
           } else {
             ++iter;
@@ -80,6 +82,8 @@ struct StripToolchainAnnotations : public Pass {
     annotation.noReturn = false;
   }
 };
+
+} // anonymous namespace
 
 Pass* createStripToolchainAnnotationsPass() {
   return new StripToolchainAnnotations();
