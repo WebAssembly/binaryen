@@ -528,6 +528,8 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
 def _can_run_spec_test(test):
     test = Path(os.path.abspath(test))
     spec_dir = Path(os.path.abspath(get_test_dir('spec')))
+    # Users can pass arbitrary files via --spec-test. The skip lists only cover
+    # tests under test/spec, so tests outside it are never skipped.
     if not test.is_relative_to(spec_dir):
         return True
 
