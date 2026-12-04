@@ -95,11 +95,11 @@ TEST_F(PrintingTest, StackIRParams) {
   Type structRef(structType, Nullable);
 
   for (auto* inst : *stackIR) {
-    if (!inst) {
+    if (!inst || !inst->isControlFlowBegin()) {
       continue;
     }
-    switch (inst->op) {
-      case StackInst::BlockBegin: {
+    switch (inst->origin->_id) {
+      case Expression::BlockId: {
         inst->params = structRef;
         std::stringstream ss;
         ss << *inst;
@@ -107,28 +107,28 @@ TEST_F(PrintingTest, StackIRParams) {
                   "block $b (param (ref null $struct.0)) (result i32)");
         break;
       }
-      case StackInst::LoopBegin: {
+      case Expression::LoopId: {
         inst->params = Type::i64;
         std::stringstream ss;
         ss << *inst;
         EXPECT_EQ(ss.str(), "loop $l (param i64)");
         break;
       }
-      case StackInst::TryBegin: {
+      case Expression::TryId: {
         inst->params = Type::f32;
         std::stringstream ss;
         ss << *inst;
         EXPECT_EQ(ss.str(), "try $t (param f32)");
         break;
       }
-      case StackInst::TryTableBegin: {
+      case Expression::TryTableId: {
         inst->params = Type::i32;
         std::stringstream ss;
         ss << *inst;
         EXPECT_EQ(ss.str(), "try_table (param i32) (catch_all $b)");
         break;
       }
-      case StackInst::IfBegin: {
+      case Expression::IfId: {
         inst->params = Type({Type::i32, Type::f64});
         std::stringstream ss;
         ss << *inst;
