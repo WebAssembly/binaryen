@@ -83,7 +83,7 @@
 
   ;; CHECK:      (func $if-select (type $1) (param $x i32) (param $y i32)
   ;; CHECK-NEXT:  (block $out
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (select
   ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:     (i32.const 0)
@@ -97,7 +97,7 @@
   ;; NO_UN-NEXT:   (local.get $x)
   ;; NO_UN-NEXT:   (then
   ;; NO_UN-NEXT:    (block $out
-  ;; NO_UN-NEXT:     (br_if $out
+  ;; NO_UN-NEXT:     (drop
   ;; NO_UN-NEXT:      (local.get $y)
   ;; NO_UN-NEXT:     )
   ;; NO_UN-NEXT:    )

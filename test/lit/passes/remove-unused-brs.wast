@@ -398,6 +398,21 @@
       )
     )
   )
+  ;; CHECK:      (func $br_if-to-own-end (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (block $b
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $nothing)
+  ;; CHECK-NEXT: )
+  (func $br_if-to-own-end (param $x i32)
+    (block $b
+      (br_if $b (local.get $x))
+    )
+    (call $nothing)
+  )
+
   ;; CHECK:      (func $restructure-br_if-constant-branch-2 (type $3) (param $x i32)
   ;; CHECK-NEXT:  (local $1 i32)
   ;; CHECK-NEXT:  (local $2 i32)

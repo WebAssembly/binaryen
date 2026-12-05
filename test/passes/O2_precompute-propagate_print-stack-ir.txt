@@ -6,7 +6,6 @@
   (local.set $3
    (i64.const 2147483647)
   )
-  (nop)
   (i64.const 2147483647)
  )
 )
