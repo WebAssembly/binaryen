@@ -3850,5 +3850,356 @@
     ;; Nothing reads the ref.eq on the stack.
     (unreachable)
   )
+
+  ;; Folding is_null(x) ? 0|1 : ref.test(x) into ref.test(x).
+  ;; CHECK:      (func $if-is-null-ref-test (type $49) (param $x (ref null $A)) (param $y (ref null $A)) (param $b (ref null $B)) (param $f funcref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref null $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref null $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref null $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $B)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $B)
+  ;; CHECK-NEXT:    (local.tee $x
+  ;; CHECK-NEXT:     (ref.cast (ref null $A)
+  ;; CHECK-NEXT:      (call $get-eqref)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (local.tee $x
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $void)
+  ;; CHECK-NEXT:    (local.get $f)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $if-is-null-ref-test (param $x (ref null $A)) (param $y (ref null $A)) (param $b (ref null $B)) (param $f funcref)
+    ;; is_null(x) ? 0 : ref.test (ref $B) (x) => ref.test (ref $B) (x)
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; is_null(x) ? 0 : ref.test (ref null $B) (x) => ref.test (ref $B) (x)
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (ref.test (ref null $B) (local.get $x)))
+      )
+    )
+    ;; is_null(x) ? 1 : ref.test (ref null $B) (x) => ref.test (ref null $B) (x)
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 1))
+        (else (ref.test (ref null $B) (local.get $x)))
+      )
+    )
+    ;; is_null(x) ? 1 : ref.test (ref $B) (x) => ref.test (ref null $B) (x)
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 1))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; Flipped condition using i32.eqz: !is_null(x) ? ref.test(x) : 0|1
+    (drop
+      (if (result i32)
+        (i32.eqz (ref.is_null (local.get $x)))
+        (then (ref.test (ref $B) (local.get $x)))
+        (else (i32.const 0))
+      )
+    )
+    (drop
+      (if (result i32)
+        (i32.eqz (ref.is_null (local.get $x)))
+        (then (ref.test (ref $B) (local.get $x)))
+        (else (i32.const 1))
+      )
+    )
+    ;; Condition using ref.eq against null.
+    (drop
+      (if (result i32)
+        (ref.eq (local.get $x) (ref.null none))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; local.tee in condition and local.get in else arm.
+    (drop
+      (if (result i32)
+        (ref.is_null
+          (local.tee $x
+            (ref.cast (ref null $A) (call $get-eqref))
+          )
+        )
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; local.tee with a more refined value enables further simplification by
+    ;; visitRefTest (here $b is already (ref null $B), so the result is always
+    ;; 1 while preserving the tee).
+    (drop
+      (if (result i32)
+        (ref.is_null (local.tee $x (local.get $b)))
+        (then (i32.const 1))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; Works for funcref hierarchy as well.
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $f))
+        (then (i32.const 0))
+        (else (ref.test (ref $void) (local.get $f)))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $if-is-null-ref-test-no-opt (type $50) (param $x (ref null $A)) (param $y (ref null $A))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (call $get-eqref)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (call $get-eqref)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (ref.as_non_null
+  ;; CHECK-NEXT:       (local.get $x)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B-child)
+  ;; CHECK-NEXT:      (ref.cast (ref $B)
+  ;; CHECK-NEXT:       (local.get $x)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.eqz
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (ref.is_null
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (ref.test (ref $B)
+  ;; CHECK-NEXT:       (local.get $x)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (ref.test (ref $B)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $if-is-null-ref-test-no-opt (param $x (ref null $A)) (param $y (ref null $A))
+    ;; Non-boolean constant in then arm: cannot optimize.
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 2))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    ;; Different locals: cannot optimize.
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (local.get $y)))
+      )
+    )
+    ;; Side-effecting expressions: cannot fold away the second call.
+    (drop
+      (if (result i32)
+        (ref.is_null (call $get-eqref))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (call $get-eqref)))
+      )
+    )
+    ;; ref.as_non_null inside ref.test has trapping effects, so it is not
+    ;; folded here (removing it is left to passes like ConstraintAnalysis).
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (ref.as_non_null (local.get $x))))
+      )
+    )
+    ;; ref.cast inside ref.test can still trap when x is non-null: cannot
+    ;; optimize.
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else
+          (ref.test (ref $B-child)
+            (ref.cast (ref $B) (local.get $x))
+          )
+        )
+      )
+    )
+    ;; When optimizeTernary hoists i32.eqz out of the else arm, we must not
+    ;; overwrite the hoisted i32.eqz.
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (i32.eqz (ref.test (ref $B) (local.get $x))))
+      )
+    )
+    ;; Unreachable condition / else arm: must not crash or miscompile.
+    (drop
+      (if (result i32)
+        (ref.is_null (unreachable))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (local.get $x)))
+      )
+    )
+    (drop
+      (if (result i32)
+        (ref.is_null (local.get $x))
+        (then (i32.const 0))
+        (else (ref.test (ref $B) (unreachable)))
+      )
+    )
+  )
 )
 

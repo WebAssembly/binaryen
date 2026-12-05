@@ -1253,7 +1253,43 @@ struct OptimizeInstructions
           return replaceCurrent(ret);
         }
       }
-      optimizeTernary(curr);
+      if (optimizeTernary(curr)) {
+        return;
+      }
+
+      // GC if-else patterns
+      if (curr->type != Type::unreachable) {
+        using namespace Match;
+
+        // Testing for null, then testing a type, can be folded into a single
+        // test with the appropriate nullability:
+        //
+        //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
+        //     ref.test_(ref $T)(x)
+        //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
+        //     ref.test_(ref null $T)(x)
+        //
+        bool nullResult;
+        Expression *x, *y;
+        RefTest* test;
+        if (matches(curr,
+                    if_(refIsNull(any(&x)),
+                        bval(&nullResult),
+                        refTest(&test, any(&y))))) {
+          if (curr->condition->type != Type::unreachable &&
+              test->type != Type::unreachable && x->type.isRef() &&
+              y->type.isRef() &&
+              (getModule()->features.hasCustomDescriptors() ||
+               test->castType.isInexact() ||
+               test->castType.with(Nullable) == x->type.with(Nullable)) &&
+              areConsecutiveInputsEqualAndFoldable(x, y)) {
+            test->ref = x;
+            test->castType =
+              test->castType.with(nullResult ? Nullable : NonNullable);
+            return replaceCurrent(test);
+          }
+        }
+      }
     }
   }
 
@@ -6089,8 +6125,8 @@ private:
   }
 
   // Optimize an if-else or a select, something with a condition and two
-  // arms with outputs.
-  template<typename T> void optimizeTernary(T* curr) {
+  // arms with outputs. Returns true if curr was replaced.
+  template<typename T> bool optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
     Builder builder(*getModule());
@@ -6143,7 +6179,8 @@ private:
         curr->ifFalse = updateArm(curr->ifFalse);
         un->value = curr;
         curr->finalize();
-        return replaceCurrent(un);
+        replaceCurrent(un);
+        return true;
       }
     }
 
@@ -6260,9 +6297,11 @@ private:
       }
       if (!chain.empty()) {
         // The beginning of the chain is the new top parent.
-        return replaceCurrent(chain[0]);
+        replaceCurrent(chain[0]);
+        return true;
       }
     }
+    return false;
   }
 };
 
