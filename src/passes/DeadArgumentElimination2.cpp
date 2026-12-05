@@ -473,12 +473,16 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
   }
 
   void visitResume(Resume* curr) {
-    noteContinuation(curr->cont->type);
-    visitResumeHandlers(curr->handlerBlocks);
+    if (curr->cont->type.isContinuation()) {
+      noteContinuation(curr->cont->type);
+      visitResumeHandlers(curr->handlerBlocks);
+    }
   }
   void visitResumeThrow(ResumeThrow* curr) {
-    noteContinuation(curr->cont->type);
-    visitResumeHandlers(curr->handlerBlocks);
+    if (curr->cont->type.isContinuation()) {
+      noteContinuation(curr->cont->type);
+      visitResumeHandlers(curr->handlerBlocks);
+    }
   }
   void visitStackSwitch(StackSwitch* curr) {
     noteContinuation(curr->cont->type);
