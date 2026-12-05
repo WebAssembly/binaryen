@@ -17,10 +17,10 @@
 #include <cassert>
 #include <variant>
 
+#include "fuzzing/fuzzing.h"
+#include "fuzzing/heap-types.h"
 #include "ir/gc-type-utils.h"
 #include "ir/subtypes.h"
-#include "tools/fuzzing.h"
-#include "tools/fuzzing/heap-types.h"
 
 namespace wasm {
 

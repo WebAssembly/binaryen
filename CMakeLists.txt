@@ -401,6 +401,10 @@ if(EMSCRIPTEN)
     endif()
   endif()
 
+  # Don't exit the process on a fatal error, instead throw, so that JS can
+  # catch.
+  add_compile_flag("-DTHROW_ON_FATAL")
+
   add_link_flag("-sALLOW_MEMORY_GROWTH")
   add_link_flag("-sSTACK_SIZE=5MB")
   if(EMSCRIPTEN_ENABLE_WASM_EH)
@@ -577,10 +581,7 @@ add_subdirectory(src/parser)
 add_subdirectory(src/support)
 add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
-
-file(GLOB fuzzing_HEADERS CONFIGURE_DEPENDS src/tools/fuzzing/*.h)
-file(GLOB fuzzing_SOURCES CONFIGURE_DEPENDS src/tools/fuzzing/*.cpp)
-target_sources(binaryen PRIVATE ${fuzzing_SOURCES} ${fuzzing_HEADERS})
+add_subdirectory(src/fuzzing)
 
 if(BUILD_TOOLS)
   # Build binaryen tools
@@ -652,9 +653,6 @@ if(EMSCRIPTEN)
   # Avoid catching exit as that can confuse error reporting in Node,
   # see https://github.com/emscripten-core/emscripten/issues/17228
   target_link_libraries(binaryen_js PRIVATE "-sNODEJS_CATCH_EXIT=0")
-  # Don't exit the process on a fatal error, instead throw, so that JS can
-  # catch.
-  add_compile_flag("-DTHROW_ON_FATAL")
   install(TARGETS binaryen_js DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 

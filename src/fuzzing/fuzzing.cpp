@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-#include "tools/fuzzing.h"
+#include "fuzzing/fuzzing.h"
+#include "fuzzing/heap-types.h"
 #include "ir/eh-utils.h"
 #include "ir/gc-type-utils.h"
 #include "ir/glbs.h"
@@ -27,11 +28,10 @@
 #include "ir/subtypes.h"
 #include "ir/type-updating.h"
 #include "support/string.h"
-#include "tools/fuzzing/heap-types.h"
 #include "wasm-io.h"
 #include "wasm-type.h"
 
-#include "tools/fuzzing/fuzz-stats.h"
+#include "fuzzing/fuzz-stats.h"
 
 namespace wasm {
 
