@@ -1278,11 +1278,7 @@ struct OptimizeInstructions
                         refTest(&test, any(&y))))) {
           if (curr->condition->type != Type::unreachable &&
               test->type != Type::unreachable && x->type.isRef() &&
-              y->type.isRef() &&
-              (getModule()->features.hasCustomDescriptors() ||
-               test->castType.isInexact() ||
-               test->castType.with(Nullable) == x->type.with(Nullable)) &&
-              areConsecutiveInputsEqualAndFoldable(x, y)) {
+              y->type.isRef() && areConsecutiveInputsEqualAndFoldable(x, y)) {
             test->ref = x;
             test->castType =
               test->castType.with(nullResult ? Nullable : NonNullable);
