@@ -505,21 +505,15 @@ struct Updater : public TryDepthWalker<Updater> {
 };
 
 // Core inlining logic. Modifies the outside function (adding locals as
-// needed) by copying the inlined code into it. Updates bodySite if hoisting a
-// return_call wraps into->body so later actions targeting &into->body follow
-// the moved original body.
+// needed) by copying the inlined code into it.
 static void doCodeInlining(Module* module,
                            Function* into,
                            const InliningAction& action,
-                           PassOptions& options,
-                           Expression**& bodySite) {
+                           PassOptions& options) {
   Function* from = action.contents;
-  // If an earlier hoisted return_call wrapped into->body, the original
-  // top-level expression now lives at bodySite rather than &into->body.
-  // Deeper call sites point to child slots that do not move when wrapping.
-  Expression** callSite =
-    action.callSite == &into->body ? bodySite : action.callSite;
-  auto* call = (*callSite)->cast<Call>();
+  // Callers wrap into->body in a block so hoisting cannot move callSite.
+  assert(action.callSite != &into->body);
+  auto* call = (*action.callSite)->cast<Call>();
 
   // Works for return_call, too
   Type retType = module->getFunction(call->target)->getResults();
@@ -590,11 +584,19 @@ static void doCodeInlining(Module* module,
     auto bodyName =
       Names::getValidName(Name("__original_body"),
                           [&](Name test) { return !intoNames.contains(test); });
+    if (retType.isConcrete()) {
+      into->body = builder.makeBlock(
+        bodyName, {builder.makeReturn(into->body)}, Type::none);
+    } else {
+      into->body = builder.makeBlock(
+        bodyName, {into->body, builder.makeReturn()}, Type::none);
+    }
+
+    // Sequence the inlined function body after the original caller body.
+    into->body = builder.makeSequence(into->body, block, retType);
 
     // Replace the original callsite with an expression that assigns the
-    // operands into the params and branches out of the original body before
-    // wrapping into->body, so that if callSite == &into->body the replacement
-    // itself is wrapped rather than overwriting into->body below.
+    // operands into the params and branches out of the original body.
     auto numParams = from->getParams().size();
     if (numParams) {
       auto* branchBlock = builder.makeBlock();
@@ -604,29 +606,10 @@ static void doCodeInlining(Module* module,
       }
       branchBlock->list.push_back(builder.makeBreak(bodyName));
       branchBlock->finalize(Type::unreachable);
-      *callSite = branchBlock;
+      *action.callSite = branchBlock;
     } else {
-      *callSite = builder.makeBreak(bodyName);
+      *action.callSite = builder.makeBreak(bodyName);
     }
-
-    Expression** relocatedBody = nullptr;
-    if (retType.isConcrete()) {
-      auto* ret = builder.makeReturn(into->body);
-      into->body = builder.makeBlock(bodyName, {ret}, Type::none);
-      relocatedBody = &ret->value;
-    } else {
-      auto* bodyBlock = builder.makeBlock(
-        bodyName, {into->body, builder.makeReturn()}, Type::none);
-      into->body = bodyBlock;
-      relocatedBody = &bodyBlock->list[0];
-    }
-
-    if (bodySite == &into->body) {
-      bodySite = relocatedBody;
-    }
-
-    // Sequence the inlined function body after the original caller body.
-    into->body = builder.makeSequence(into->body, block, retType);
   } else {
     // Assign the operands into the params
     for (Index i = 0; i < from->getParams().size(); i++) {
@@ -650,12 +633,12 @@ static void doCodeInlining(Module* module,
     if (call->isReturn) {
       assert(!action.insideATry);
       if (retType.isConcrete()) {
-        *callSite = builder.makeReturn(block);
+        *action.callSite = builder.makeReturn(block);
       } else {
-        *callSite = builder.makeSequence(block, builder.makeReturn());
+        *action.callSite = builder.makeSequence(block, builder.makeReturn());
       }
     } else {
-      *callSite = block;
+      *action.callSite = block;
     }
   }
 
@@ -758,7 +741,7 @@ static void doCodeInlining(Module* module,
     if (old->type.isConcrete()) {
       old = builder.makeDrop(old);
     }
-    *callSite = builder.makeSequence(old, builder.makeUnreachable());
+    *action.callSite = builder.makeSequence(old, builder.makeUnreachable());
   }
 }
 
@@ -782,10 +765,34 @@ static void updateAfterInlining(Module* module, Function* into) {
 
 static void doInlining(Module* module,
                        Function* into,
-                       const InliningAction& action,
+                       const std::vector<InliningAction>& actions,
                        PassOptions& options) {
-  Expression** bodySite = &into->body;
-  doCodeInlining(module, into, action, options, bodySite);
+  // If an action targets into->body directly, wrap into->body in a temporary
+  // block so hoisting a return_call (which wraps into->body) cannot move or
+  // clobber that call site.
+  Block* wrapper = nullptr;
+  for (const auto& action : actions) {
+    if (action.callSite == &into->body) {
+      wrapper = Builder(*module).makeBlock(into->body);
+      into->body = wrapper;
+      break;
+    }
+  }
+
+  // Inline all the code first, then update func once at the end (which saves
+  // e.g. running ReFinalize after each action, of which there might be many).
+  for (auto action : actions) {
+    if (wrapper && action.callSite == &into->body) {
+      action.callSite = &wrapper->list[0];
+    }
+    doCodeInlining(module, into, action, options);
+  }
+
+  // Unwrap the temporary block if no hoisted return_call wrapped into->body.
+  if (wrapper && into->body == wrapper) {
+    into->body = wrapper->list[0];
+  }
+
   updateAfterInlining(module, into);
 }
 
@@ -815,15 +822,7 @@ struct DoInlining : public Pass {
     const auto& actions = iter->second;
     assert(!actions.empty());
 
-    // Inline all the code first, then update func once at the end (which saves
-    // e.g. running ReFinalize after each action, of which there might be many).
-    // Track where func->body moves when a hoisted return_call wraps it so any
-    // subsequent action targeting &func->body follows it into the wrapper.
-    Expression** bodySite = &func->body;
-    for (auto action : actions) {
-      doCodeInlining(module, func, action, getPassOptions(), bodySite);
-    }
-    updateAfterInlining(module, func);
+    doInlining(module, func, actions, getPassOptions());
   }
 
 private:
@@ -1700,7 +1699,7 @@ struct InlineMainPass : public Pass {
     }
     doInlining(module,
                main,
-               InliningAction(callSite, originalMain, true),
+               {InliningAction(callSite, originalMain, true)},
                getPassOptions());
   }
 };

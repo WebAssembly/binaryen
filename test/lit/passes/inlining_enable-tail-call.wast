@@ -1592,21 +1592,23 @@
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (block $__original_body
  ;; CHECK-NEXT:   (return
- ;; CHECK-NEXT:    (block $__inlined_func$callee$1 (result i32)
- ;; CHECK-NEXT:     (local.set $1
- ;; CHECK-NEXT:      (try (result i32)
- ;; CHECK-NEXT:       (do
- ;; CHECK-NEXT:        (local.set $0
- ;; CHECK-NEXT:         (i32.const 1)
+ ;; CHECK-NEXT:    (block (result i32)
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$1 (result i32)
+ ;; CHECK-NEXT:      (local.set $1
+ ;; CHECK-NEXT:       (try (result i32)
+ ;; CHECK-NEXT:        (do
+ ;; CHECK-NEXT:         (local.set $0
+ ;; CHECK-NEXT:          (i32.const 1)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:         (br $__original_body)
  ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (br $__original_body)
- ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (catch_all
- ;; CHECK-NEXT:        (i32.const 2)
+ ;; CHECK-NEXT:        (catch_all
+ ;; CHECK-NEXT:         (i32.const 2)
+ ;; CHECK-NEXT:        )
  ;; CHECK-NEXT:       )
  ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (local.get $1)
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (local.get $1)
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
@@ -1634,22 +1636,24 @@
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (block $__original_body
  ;; CHECK-NEXT:   (return
- ;; CHECK-NEXT:    (return
- ;; CHECK-NEXT:     (block $__inlined_func$callee$3 (result i32)
- ;; CHECK-NEXT:      (local.set $1
- ;; CHECK-NEXT:       (try (result i32)
- ;; CHECK-NEXT:        (do
- ;; CHECK-NEXT:         (local.set $0
- ;; CHECK-NEXT:          (i32.const 1)
+ ;; CHECK-NEXT:    (block
+ ;; CHECK-NEXT:     (return
+ ;; CHECK-NEXT:      (block $__inlined_func$callee$3 (result i32)
+ ;; CHECK-NEXT:       (local.set $1
+ ;; CHECK-NEXT:        (try (result i32)
+ ;; CHECK-NEXT:         (do
+ ;; CHECK-NEXT:          (local.set $0
+ ;; CHECK-NEXT:           (i32.const 1)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (br $__original_body)
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:         (br $__original_body)
- ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (catch_all
- ;; CHECK-NEXT:         (i32.const 2)
+ ;; CHECK-NEXT:         (catch_all
+ ;; CHECK-NEXT:          (i32.const 2)
+ ;; CHECK-NEXT:         )
  ;; CHECK-NEXT:        )
  ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (local.get $1)
  ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (local.get $1)
  ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
@@ -1683,36 +1687,38 @@
  ;; CHECK-NEXT:    (block (result i32)
  ;; CHECK-NEXT:     (block $__original_body
  ;; CHECK-NEXT:      (return
- ;; CHECK-NEXT:       (block $__inlined_func$callee-2$6 (result i32)
- ;; CHECK-NEXT:        (local.set $2
- ;; CHECK-NEXT:         (try (result i32)
- ;; CHECK-NEXT:          (do
- ;; CHECK-NEXT:           (local.set $0
- ;; CHECK-NEXT:            (i32.const 1)
+ ;; CHECK-NEXT:       (block (result i32)
+ ;; CHECK-NEXT:        (block $__inlined_func$callee-2$6 (result i32)
+ ;; CHECK-NEXT:         (local.set $2
+ ;; CHECK-NEXT:          (try (result i32)
+ ;; CHECK-NEXT:           (do
+ ;; CHECK-NEXT:            (local.set $0
+ ;; CHECK-NEXT:             (i32.const 1)
+ ;; CHECK-NEXT:            )
+ ;; CHECK-NEXT:            (br $__original_body)
  ;; CHECK-NEXT:           )
- ;; CHECK-NEXT:           (br $__original_body)
- ;; CHECK-NEXT:          )
- ;; CHECK-NEXT:          (catch_all
- ;; CHECK-NEXT:           (i32.const 2)
+ ;; CHECK-NEXT:           (catch_all
+ ;; CHECK-NEXT:            (i32.const 2)
+ ;; CHECK-NEXT:           )
  ;; CHECK-NEXT:          )
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (local.set $3
- ;; CHECK-NEXT:         (try (result i32)
- ;; CHECK-NEXT:          (do
- ;; CHECK-NEXT:           (local.set $1
- ;; CHECK-NEXT:            (i32.const 3)
+ ;; CHECK-NEXT:         (local.set $3
+ ;; CHECK-NEXT:          (try (result i32)
+ ;; CHECK-NEXT:           (do
+ ;; CHECK-NEXT:            (local.set $1
+ ;; CHECK-NEXT:             (i32.const 3)
+ ;; CHECK-NEXT:            )
+ ;; CHECK-NEXT:            (br $__original_body_0)
  ;; CHECK-NEXT:           )
- ;; CHECK-NEXT:           (br $__original_body_0)
- ;; CHECK-NEXT:          )
- ;; CHECK-NEXT:          (catch_all
- ;; CHECK-NEXT:           (i32.const 4)
+ ;; CHECK-NEXT:           (catch_all
+ ;; CHECK-NEXT:            (i32.const 4)
+ ;; CHECK-NEXT:           )
  ;; CHECK-NEXT:          )
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (i32.add
- ;; CHECK-NEXT:         (local.get $2)
- ;; CHECK-NEXT:         (local.get $3)
+ ;; CHECK-NEXT:         (i32.add
+ ;; CHECK-NEXT:          (local.get $2)
+ ;; CHECK-NEXT:          (local.get $3)
+ ;; CHECK-NEXT:         )
  ;; CHECK-NEXT:        )
  ;; CHECK-NEXT:       )
  ;; CHECK-NEXT:      )
@@ -1757,21 +1763,23 @@
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (block $__original_body
  ;; CHECK-NEXT:   (return
- ;; CHECK-NEXT:    (block $__inlined_func$callee$8 (result i32)
- ;; CHECK-NEXT:     (local.set $1
- ;; CHECK-NEXT:      (block $catch (result i32)
- ;; CHECK-NEXT:       (block $on_e
- ;; CHECK-NEXT:        (try_table (catch_all $on_e)
- ;; CHECK-NEXT:         (local.set $0
- ;; CHECK-NEXT:          (i32.const 1)
+ ;; CHECK-NEXT:    (block (result i32)
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$8 (result i32)
+ ;; CHECK-NEXT:      (local.set $1
+ ;; CHECK-NEXT:       (block $catch (result i32)
+ ;; CHECK-NEXT:        (block $on_e
+ ;; CHECK-NEXT:         (try_table (catch_all $on_e)
+ ;; CHECK-NEXT:          (local.set $0
+ ;; CHECK-NEXT:           (i32.const 1)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (br $__original_body)
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:         (br $__original_body)
  ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (i32.const 2)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (i32.const 2)
  ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (local.get $1)
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (local.get $1)
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
@@ -1808,22 +1816,24 @@
  ;; CHECK-NEXT:  (local $0 i32)
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (block $__original_body
- ;; CHECK-NEXT:   (block $__inlined_func$callee-void$1
- ;; CHECK-NEXT:    (local.set $1
- ;; CHECK-NEXT:     (try (result i32)
- ;; CHECK-NEXT:      (do
- ;; CHECK-NEXT:       (local.set $0
- ;; CHECK-NEXT:        (i32.const 1)
+ ;; CHECK-NEXT:   (block
+ ;; CHECK-NEXT:    (block $__inlined_func$callee-void$1
+ ;; CHECK-NEXT:     (local.set $1
+ ;; CHECK-NEXT:      (try (result i32)
+ ;; CHECK-NEXT:       (do
+ ;; CHECK-NEXT:        (local.set $0
+ ;; CHECK-NEXT:         (i32.const 1)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (br $__original_body)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (br $__original_body)
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (catch_all
- ;; CHECK-NEXT:       (i32.const 2)
+ ;; CHECK-NEXT:       (catch_all
+ ;; CHECK-NEXT:        (i32.const 2)
+ ;; CHECK-NEXT:       )
  ;; CHECK-NEXT:      )
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (drop
- ;; CHECK-NEXT:     (local.get $1)
+ ;; CHECK-NEXT:     (drop
+ ;; CHECK-NEXT:      (local.get $1)
+ ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:   (return)
