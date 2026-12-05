@@ -562,20 +562,39 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
       // use) reached from parent expressions so we can avoid traversing the
       // same parents more than once.
 
+      auto exprIsUnoptimizableIndirectCallOperand = [&](auto* call) {
+        // Call targets select the callee rather than passing an argument, so
+        // they cannot be removed and must be marked used.
+        if (expr == call->target) {
+          return true;
+        }
+        // Other indirect call operands are only optimized when
+        // optimizeReferencedFuncs is enabled.
+        if (!optimizeReferencedFuncs) {
+          return true;
+        }
+        return false;
+      };
+
       if (auto* call = parent->dynCast<Call>()) {
         forwardToDirectParam(source, call->operands, expr, call->target);
         return;
       }
-      if (auto* call = parent->dynCast<CallIndirect>();
-          call && expr != call->target && optimizeReferencedFuncs) {
+      if (auto* call = parent->dynCast<CallIndirect>()) {
+        if (exprIsUnoptimizableIndirectCallOperand(call)) {
+          break;
+        }
         forwardToIndirectParam(source, call->operands, expr, call->heapType);
         return;
       }
-      if (auto* call = parent->dynCast<CallRef>();
-          call && expr != call->target && optimizeReferencedFuncs) {
-        if (!call->target->type.isSignature()) {
-          // The call will never happen, so we don't need to consider it.
+      if (auto* call = parent->dynCast<CallRef>()) {
+        if (expr != call->target && !call->target->type.isSignature()) {
+          // The call will never happen, so we don't need to consider its
+          // operands. Optimizer::visitCallRef removes them unconditionally.
           return;
+        }
+        if (exprIsUnoptimizableIndirectCallOperand(call)) {
+          break;
         }
         auto heapType = call->target->type.getHeapType();
         forwardToIndirectParam(source, call->operands, expr, heapType);
@@ -1382,6 +1401,7 @@ struct Optimizer
 
   void visitCallRef(CallRef* curr) {
     if (!curr->target->type.isSignature()) {
+      removeOperands(curr, curr->operands, {});
       return;
     }
     handleIndirectCall(curr, curr->operands, curr->target->type.getHeapType());

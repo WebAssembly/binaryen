@@ -71,6 +71,7 @@
 (module
   ;; CHECK:      (type $f (func (param i32 i64)))
   (type $f (func (param i32 i64)))
+
   ;; CHECK:      (type $1 (func))
 
   ;; CHECK:      (func $test (type $1)
@@ -91,5 +92,205 @@
       (i64.const 1)
       (local.get $f)
     )
+  )
+)
+
+(module
+  (type $sig (func (param (ref any) i32) (result i32)))
+  (type $sig_i32 (func (param i32 i32) (result i32)))
+
+  ;; CHECK:      (type $0 (func))
+
+  ;; CHECK:      (type $1 (func (result i32)))
+
+  ;; CHECK:      (type $2 (func (result nullfuncref)))
+
+  ;; CHECK:      (type $3 (func (result (ref nofunc))))
+
+  ;; CHECK:      (import "env" "effect_i32" (func $effect_i32 (type $1) (result i32)))
+  (import "env" "effect_i32" (func $effect_i32 (result i32)))
+  ;; CHECK:      (import "env" "effect_nofunc" (func $effect_nofunc (type $2) (result nullfuncref)))
+  (import "env" "effect_nofunc" (func $effect_nofunc (result nullfuncref)))
+  ;; CHECK:      (import "env" "effect_nonnull_nofunc" (func $effect_nonnull_nofunc (type $3) (result (ref nofunc))))
+  (import "env" "effect_nonnull_nofunc" (func $effect_nonnull_nofunc (result (ref nofunc))))
+
+  ;; CHECK:      (export "main" (func $main))
+
+  ;; CHECK:      (func $helper (type $0)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect_i32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $helper (result i32)
+    (call $effect_i32)
+  )
+
+  ;; CHECK:      (func $call_ref_unreachable (type $0)
+  ;; CHECK-NEXT:  (local $unused (ref any))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect_i32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call_ref_unreachable (param $unused (ref any)) (result i32)
+    ;; Non-signature call_ref targets must still remove operands in open world
+    ;; so gets of removed non-nullable parameters are deleted rather than fixed
+    ;; up into trapping ref.as_non_null before later side-effecting operands.
+    (call_ref $sig
+      (local.get $unused)
+      (call $effect_i32)
+      (unreachable)
+    )
+  )
+
+  ;; CHECK:      (func $call_ref_nullfuncref (type $0)
+  ;; CHECK-NEXT:  (local $unused (ref any))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call $effect_i32)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (call $effect_nofunc)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call_ref_nullfuncref (param $unused (ref any)) (result i32)
+    (call_ref $sig
+      (local.get $unused)
+      (call $effect_i32)
+      (call $effect_nofunc)
+    )
+  )
+
+  ;; CHECK:      (func $call_ref_nonnull_nofunc (type $0)
+  ;; CHECK-NEXT:  (local $unused (ref any))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call $effect_i32)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (call $effect_nonnull_nofunc)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call_ref_nonnull_nofunc (param $unused (ref any)) (result i32)
+    (call_ref $sig
+      (local.get $unused)
+      (call $effect_i32)
+      (call $effect_nonnull_nofunc)
+    )
+  )
+
+  ;; CHECK:      (func $return_call_ref_nullfuncref (type $0)
+  ;; CHECK-NEXT:  (local $unused (ref any))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect_i32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (call $effect_nofunc)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $return_call_ref_nullfuncref (param $unused (ref any)) (result i32)
+    (return_call_ref $sig
+      (local.get $unused)
+      (call $effect_i32)
+      (call $effect_nofunc)
+    )
+  )
+
+  ;; CHECK:      (func $call_ref_block_helper (type $0)
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (nop)
+  ;; CHECK-NEXT:   (call $helper)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect_i32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call_ref_block_helper (result i32)
+    (call_ref $sig_i32
+      (block (result i32)
+        (nop)
+        (call $helper)
+      )
+      (call $effect_i32)
+      (unreachable)
+    )
+  )
+
+  ;; CHECK:      (func $main (type $0)
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.i31
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $call_ref_unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (ref.i31
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $call_ref_nullfuncref)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (ref.i31
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $call_ref_nonnull_nofunc)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.i31
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (call $return_call_ref_nullfuncref)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (call $call_ref_block_helper)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $main (export "main")
+    (drop (call $call_ref_unreachable (ref.i31 (i32.const 0))))
+    (drop (call $call_ref_nullfuncref (ref.i31 (i32.const 0))))
+    (drop (call $call_ref_nonnull_nofunc (ref.i31 (i32.const 0))))
+    (drop (call $return_call_ref_nullfuncref (ref.i31 (i32.const 0))))
+    (drop (call $call_ref_block_helper))
   )
 )
