@@ -668,6 +668,7 @@ private:
   void dce();
   void vacuum();
   void local2Stack();
+  void optimizeTupleTees(LazyLocalGraph& localGraph);
   void removeUnneededBlocks();
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
