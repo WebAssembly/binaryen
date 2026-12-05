@@ -43,6 +43,14 @@ class MemoryPackingTest(utils.BinaryenTestCase):
         self.assertIn('Run the limit-segments pass to merge segments.', p.stderr)
 
     def test_init_trap_does_not_write(self):
+        # A memory.init that traps must not write any byte, also after
+        # MemoryPacking splits it around a run of zeros. The memory is one
+        # 64 KiB page and the copy is 11 bytes, so dest 65525 ends exactly
+        # at the end of memory and dest 65526 is one byte out of bounds and
+        # traps. "copy" stores 42 at dest before the memory.init, and "peek"
+        # reads that byte afterwards. Both address types, a constant and a
+        # computed destination, and zeros at the start or at the end of the
+        # segment are covered.
         for address_type in ['i32', 'i64']:
             for dynamic_dest in [False, True]:
                 for zero_first in [False, True]:
@@ -73,6 +81,12 @@ class MemoryPackingTest(utils.BinaryenTestCase):
                                                    '--fuzz-exec', '-o', os.devnull],
                                 input=module, check=False, capture_output=True)
                             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                            # At the trapping dest the byte must still be the 42
+                            # stored before the copy. At the in-bounds dest the
+                            # copy overwrote it with the segment's first byte: 0
+                            # when the zeros come first, else 'A' (65).
+                            # --fuzz-exec runs the exports before and after
+                            # optimizing, so the line must appear twice.
                             expected = 42 if dest == 65526 else (0 if zero_first else 65)
                             self.assertEqual(p.stdout.count(
                                 f'note result: peek => {expected}'), 2)
