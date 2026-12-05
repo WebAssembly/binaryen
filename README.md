@@ -400,6 +400,15 @@ like
 [Asyncify](https://github.com/WebAssembly/binaryen/blob/main/src/passes/Asyncify.cpp),
 etc.
 
+### Asyncify
+
+Asyncify adds asynchronous suspend/resume behavior to WebAssembly programs.
+The pass implementation and its detailed usage comments are in
+[`src/passes/Asyncify.cpp`](src/passes/Asyncify.cpp). For an introduction to the
+design and a high-level integration example, see
+[Asyncify: An Introduction](https://kripken.github.io/blog/wasm/2019/07/16/asyncify.html)
+and the [Emscripten Asyncify documentation](https://emscripten.org/docs/porting/asyncify.html).
+
 ## Building
 
 Binaryen uses git submodules (at time of writing just for gtest), so before you build you will have to initialize the submodules:
