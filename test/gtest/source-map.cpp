@@ -248,33 +248,33 @@ TEST_F(SourceMapTest, SourcesContent) {
 }
 
 TEST_F(SourceMapTest, FileIndexOutOfBounds) {
-  // sources has 1 entry (index 0 valid). The mapping "ACAA" decodes as:
-  // location=0, file+=1, line+=0, col+=0. file=1 >= numFiles=1 is out of range.
+  // sources has 1 entry (index 0 valid). The mapping "CCAA" decodes as:
+  // location=1, file+=1, line+=0, col+=0. file=1 >= numFiles=1 is out of range.
   std::string sourceMap = R"(
     {
       "version": 3,
       "sources": ["foo.c"],
       "names": [],
-      "mappings": "ACAA"
+      "mappings": "CCAA"
     }
   )";
   parseMap(sourceMap);
-  EXPECT_THROW(reader->readDebugLocationAt(0), MapParseException);
+  EXPECT_THROW(reader->readDebugLocationAt(1), MapParseException);
 }
 
 TEST_F(SourceMapTest, SymbolIndexOutOfBounds) {
-  // names has 1 entry (index 0 valid). The mapping "AAAAC" decodes as:
-  // location=0, file+=0, line+=0, col+=0, symbol+=1. symbol=1 >= numSymbols=1.
+  // names has 1 entry (index 0 valid). The mapping "CAAAC" decodes as:
+  // location=1, file+=0, line+=0, col+=0, symbol+=1. symbol=1 >= numSymbols=1.
   std::string sourceMap = R"(
     {
       "version": 3,
       "sources": ["foo.c"],
       "names": ["sym"],
-      "mappings": "AAAAC"
+      "mappings": "CAAAC"
     }
   )";
   parseMap(sourceMap);
-  EXPECT_THROW(reader->readDebugLocationAt(0), MapParseException);
+  EXPECT_THROW(reader->readDebugLocationAt(1), MapParseException);
 }
 
 // Regression test: updateSymbol calls for prologLocation/epilogLocation were
