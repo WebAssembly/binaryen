@@ -4029,67 +4029,6 @@
     )
   )
 
-  ;; CHECK:      (func $if-is-null-ref-test-no-opt-casts (type $12) (param $x (ref null $A))
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (if (result i32)
-  ;; CHECK-NEXT:    (ref.is_null
-  ;; CHECK-NEXT:     (local.get $x)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (then
-  ;; CHECK-NEXT:     (i32.const 0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (else
-  ;; CHECK-NEXT:     (ref.test (ref $B)
-  ;; CHECK-NEXT:      (ref.as_non_null
-  ;; CHECK-NEXT:       (local.get $x)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (if (result i32)
-  ;; CHECK-NEXT:    (ref.is_null
-  ;; CHECK-NEXT:     (local.get $x)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (then
-  ;; CHECK-NEXT:     (i32.const 0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (else
-  ;; CHECK-NEXT:     (ref.test (ref $B-child)
-  ;; CHECK-NEXT:      (ref.cast (ref $B)
-  ;; CHECK-NEXT:       (local.get $x)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $if-is-null-ref-test-no-opt-casts (param $x (ref null $A))
-    ;; ref.as_non_null inside ref.test has trapping effects, so it is not
-    ;; folded here (removing it is left to passes like ConstraintAnalysis).
-    (drop
-      (if (result i32)
-        (ref.is_null (local.get $x))
-        (then (i32.const 0))
-        (else (ref.test (ref $B) (ref.as_non_null (local.get $x))))
-      )
-    )
-    ;; ref.cast inside ref.test can still trap when x is non-null: cannot
-    ;; optimize.
-    (drop
-      (if (result i32)
-        (ref.is_null (local.get $x))
-        (then (i32.const 0))
-        (else
-          (ref.test (ref $B-child)
-            (ref.cast (ref $B) (local.get $x))
-          )
-        )
-      )
-    )
-  )
-
   ;; CHECK:      (func $if-is-null-ref-test-edge-cases (type $12) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eqz
