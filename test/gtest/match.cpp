@@ -31,29 +31,33 @@ protected:
 };
 
 TEST_F(MatchTest, InternalAny) {
+  // Use a variable rather than a literal to avoid -Wliteral-conversion when
+  // intentionally testing implicit float-to-int conversion.
+  float f = 4.2f;
+
   EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(0));
   EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(1));
   EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(-1));
   EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(42LL));
-  EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(4.2f));
+  EXPECT_TRUE(Internal::Any<int32_t>(nullptr).matches(f));
 
   EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(0));
   EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(1));
   EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(-1));
   EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(42LL));
-  EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(4.2f));
+  EXPECT_TRUE(Internal::Any<int64_t>(nullptr).matches(f));
 
   EXPECT_TRUE(Internal::Any<float>(nullptr).matches(0));
   EXPECT_TRUE(Internal::Any<float>(nullptr).matches(1));
   EXPECT_TRUE(Internal::Any<float>(nullptr).matches(-1));
   EXPECT_TRUE(Internal::Any<float>(nullptr).matches(42LL));
-  EXPECT_TRUE(Internal::Any<float>(nullptr).matches(4.2f));
+  EXPECT_TRUE(Internal::Any<float>(nullptr).matches(f));
 
   EXPECT_TRUE(Internal::Any<double>(nullptr).matches(0));
   EXPECT_TRUE(Internal::Any<double>(nullptr).matches(1));
   EXPECT_TRUE(Internal::Any<double>(nullptr).matches(-1));
   EXPECT_TRUE(Internal::Any<double>(nullptr).matches(42LL));
-  EXPECT_TRUE(Internal::Any<double>(nullptr).matches(4.2f));
+  EXPECT_TRUE(Internal::Any<double>(nullptr).matches(f));
 
   // Working as intended: cannot convert `const char [6]' to double
   // EXPECT_TRUE(Internal::Any<double>(nullptr).matches("hello"));
@@ -68,7 +72,7 @@ TEST_F(MatchTest, InternalAny) {
     EXPECT_EQ(val, -1);
     EXPECT_TRUE(Internal::Any<int32_t>(&val).matches(42LL));
     EXPECT_EQ(val, 42);
-    EXPECT_TRUE(Internal::Any<int32_t>(&val).matches(4.2f));
+    EXPECT_TRUE(Internal::Any<int32_t>(&val).matches(f));
     EXPECT_EQ(val, 4);
   }
 
@@ -105,17 +109,19 @@ TEST_F(MatchTest, InternalAny) {
 }
 
 TEST_F(MatchTest, InternalExact) {
+  float f = 4.2f;
+
   EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, 0).matches(0));
   EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, 1).matches(1));
   EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, -1).matches(-1));
   EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, 42).matches(42LL));
-  EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, 4).matches(4.2f));
+  EXPECT_TRUE(Internal::Exact<int32_t>(nullptr, 4).matches(f));
 
   EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, 1).matches(0));
   EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, -1).matches(1));
   EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, 42).matches(-1));
   EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, 4).matches(42LL));
-  EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, 0).matches(4.2f));
+  EXPECT_FALSE(Internal::Exact<int32_t>(nullptr, 0).matches(f));
 
   {
     Expression* expr = nullptr;
