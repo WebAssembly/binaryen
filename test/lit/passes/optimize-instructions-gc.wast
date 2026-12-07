@@ -22,10 +22,10 @@
   ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
   (type $B (sub $A (struct (field i32) (field i32) (field f32))))
 
+  ;; CHECK:      (type $void (sub (func)))
+
   ;; CHECK:      (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
   (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
-
-  ;; CHECK:      (type $void (sub (func)))
 
   ;; CHECK:      (type $C (sub $A (struct (field i32) (field i32) (field f64))))
 
@@ -1350,7 +1350,7 @@
     )
   )
 
-  ;; CHECK:      (func $subtype-compatible (type $13) (param $A (ref null $A)) (param $B (ref null $B))
+  ;; CHECK:      (func $subtype-compatible (type $12) (param $A (ref null $A)) (param $B (ref null $B))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.get $A)
@@ -1430,7 +1430,7 @@
     )
   )
 
-  ;; CHECK:      (func $compatible-test-separate-fallthrough (type $14) (param $eqref eqref) (result i32)
+  ;; CHECK:      (func $compatible-test-separate-fallthrough (type $13) (param $eqref eqref) (result i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $eqref
   ;; CHECK-NEXT:    (block (result eqref)
@@ -1464,7 +1464,7 @@
     )
   )
 
-  ;; CHECK:      (func $improvable-test-separate-fallthrough (type $14) (param $eqref eqref) (result i32)
+  ;; CHECK:      (func $improvable-test-separate-fallthrough (type $13) (param $eqref eqref) (result i32)
   ;; CHECK-NEXT:  (ref.test (ref i31)
   ;; CHECK-NEXT:   (block (result eqref)
   ;; CHECK-NEXT:    (ref.as_non_null
@@ -1485,7 +1485,7 @@
     )
   )
 
-  ;; CHECK:      (func $incompatible-test-separate-fallthrough (type $14) (param $eqref eqref) (result i32)
+  ;; CHECK:      (func $incompatible-test-separate-fallthrough (type $13) (param $eqref eqref) (result i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $eqref
   ;; CHECK-NEXT:    (block (result eqref)
@@ -1644,7 +1644,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref.test-unreachable (type $12) (param $A (ref null $A))
+  ;; CHECK:      (func $ref.test-unreachable (type $14) (param $A (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $A)
   ;; CHECK-NEXT:    (unreachable)
@@ -1767,7 +1767,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref-cast-static-general (type $13) (param $a (ref null $A)) (param $b (ref null $B))
+  ;; CHECK:      (func $ref-cast-static-general (type $12) (param $a (ref null $A)) (param $b (ref null $B))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.get $a)
   ;; CHECK-NEXT:  )
@@ -3852,7 +3852,7 @@
   )
 
   ;; Folding is_null(x) ? 0|1 : ref.test(x) into ref.test(x).
-  ;; CHECK:      (func $if-is-null-ref-test (type $12) (param $x (ref null $A))
+  ;; CHECK:      (func $if-is-null-ref-test (type $14) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.get $x)
@@ -3909,7 +3909,7 @@
     )
   )
 
-  ;; CHECK:      (func $if-is-null-ref-test-tee (type $13) (param $x (ref null $A)) (param $b (ref null $B))
+  ;; CHECK:      (func $if-is-null-ref-test-tee (type $12) (param $x (ref null $A)) (param $b (ref null $B))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.tee $x
@@ -4029,7 +4029,7 @@
     )
   )
 
-  ;; CHECK:      (func $if-is-null-ref-test-edge-cases (type $12) (param $x (ref null $A))
+  ;; CHECK:      (func $if-is-null-ref-test-edge-cases (type $14) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eqz
   ;; CHECK-NEXT:    (if (result i32)
