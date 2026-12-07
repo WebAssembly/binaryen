@@ -500,6 +500,115 @@ void test_internal_select() {
   assert(out == condOne);
 }
 
+void test_if() {
+  std::cout << "Testing if_\n";
+
+  auto zero = [&]() { return builder.makeConst(Literal(int32_t(0))); };
+  auto one = [&]() { return builder.makeConst(Literal(int32_t(1))); };
+
+  Expression* ifNoElse = builder.makeIf(one(), zero());
+  Expression* ifWithElse = builder.makeIf(one(), zero(), one());
+  Expression* nop = builder.makeNop();
+
+  If* out = nullptr;
+  If** outPtr = &out;
+
+  assert(matches(ifNoElse, if_(i32(1), i32(0))));
+  assert(matches(ifNoElse, if_(&out, i32(1), i32(0))));
+  assert(out == ifNoElse);
+  out = nullptr;
+  assert(matches(ifNoElse, if_(outPtr, i32(1), i32(0))));
+  assert(out == ifNoElse);
+  assert(!matches(ifNoElse, if_(i32(0), i32(0))));
+  assert(!matches(ifNoElse, if_(i32(1), i32(1))));
+  assert(!matches(ifNoElse, if_(any(), any(), any())));
+  assert(!matches(ifNoElse, if_(&out, any(), any(), any())));
+
+  out = nullptr;
+  assert(!matches(ifWithElse, if_(any(), any())));
+  assert(!matches(ifWithElse, if_(&out, any(), any())));
+  assert(matches(ifWithElse, if_(i32(1), i32(0), i32(1))));
+  assert(matches(ifWithElse, if_(&out, i32(1), i32(0), i32(1))));
+  assert(out == ifWithElse);
+  assert(!matches(ifWithElse, if_(i32(0), i32(0), i32(1))));
+  assert(!matches(ifWithElse, if_(i32(1), i32(1), i32(1))));
+  assert(!matches(ifWithElse, if_(i32(1), i32(0), i32(0))));
+
+  assert(!matches(nop, if_(any(), any())));
+  assert(!matches(nop, if_(any(), any(), any())));
+}
+
+void test_ref_is_null() {
+  std::cout << "Testing refIsNull\n";
+
+  Expression* refNull = builder.makeRefNull(HeapType::none);
+  Expression* isNull = builder.makeRefIsNull(refNull);
+  Expression* nop = builder.makeNop();
+
+  RefIsNull* out = nullptr;
+  Expression* val = nullptr;
+
+  assert(matches(isNull, refIsNull(any(&val))));
+  assert(val == refNull);
+  val = nullptr;
+  assert(matches(isNull, refIsNull(&out, any(&val))));
+  assert(out == isNull);
+  assert(val == refNull);
+  assert(!matches(isNull, refIsNull(i32(0))));
+  assert(!matches(nop, refIsNull(any())));
+}
+
+void test_ref_test() {
+  std::cout << "Testing refTest\n";
+
+  Expression* ref = builder.makeLocalGet(0, Type(HeapType::any, Nullable));
+  Type nonNullEq = Type(HeapType::eq, NonNullable);
+  Type nullEq = Type(HeapType::eq, Nullable);
+  Expression* testNonNull = builder.makeRefTest(ref, nonNullEq);
+  Expression* testNull = builder.makeRefTest(ref, nullEq);
+  Expression* nop = builder.makeNop();
+
+  RefTest* out = nullptr;
+  Type typeOut = Type::none;
+  Expression* val = nullptr;
+
+  assert(matches(testNonNull, refTest(any(&val))));
+  assert(val == ref);
+
+  val = nullptr;
+  assert(matches(testNonNull, refTest(&out, any(&val))));
+  assert(out == testNonNull);
+  assert(val == ref);
+
+  val = nullptr;
+  assert(matches(testNonNull, refTest(&typeOut, any(&val))));
+  assert(typeOut == nonNullEq);
+  assert(val == ref);
+
+  val = nullptr;
+  assert(matches(testNonNull, refTest(nonNullEq, any(&val))));
+  assert(val == ref);
+  assert(!matches(testNull, refTest(nonNullEq, any())));
+  assert(matches(testNull, refTest(nullEq, any())));
+
+  out = nullptr;
+  typeOut = Type::none;
+  val = nullptr;
+  assert(matches(testNull, refTest(&out, &typeOut, any(&val))));
+  assert(out == testNull);
+  assert(typeOut == nullEq);
+  assert(val == ref);
+
+  out = nullptr;
+  val = nullptr;
+  assert(matches(testNonNull, refTest(&out, nonNullEq, any(&val))));
+  assert(out == testNonNull);
+  assert(val == ref);
+  assert(!matches(testNull, refTest(&out, nonNullEq, any())));
+
+  assert(!matches(nop, refTest(any())));
+}
+
 int main() {
   test_internal_any();
   test_internal_exact();
@@ -508,4 +617,7 @@ int main() {
   test_internal_unary();
   test_internal_binary();
   test_internal_select();
+  test_if();
+  test_ref_is_null();
+  test_ref_test();
 }

@@ -9,3 +9,6 @@ Testing Internal::BinaryMatcher
 Testing Internal::BinaryOpMatcher
 Testing Internal::AbstractBinaryOpMatcher
 Testing Internal::SelectMatcher
+Testing if_
+Testing refIsNull
+Testing refTest
