@@ -6291,7 +6291,7 @@ private:
           auto* first = isIf ? x : y;
           auto* second = isIf ? y : x;
           if (areConsecutiveInputsEqualAndFoldable(first, second)) {
-            test->ref = x;
+            test->ref = first;
             test->castType =
               test->castType.with(nullResult ? Nullable : NonNullable);
             replaceCurrent(test);
