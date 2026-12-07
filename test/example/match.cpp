@@ -561,11 +561,11 @@ void test_ref_is_null() {
 void test_ref_test() {
   std::cout << "Testing refTest\n";
 
-  Expression* refNull = builder.makeRefNull(HeapType::none);
+  Expression* ref = builder.makeLocalGet(0, Type(HeapType::any, Nullable));
   Type nonNullEq = Type(HeapType::eq, NonNullable);
   Type nullEq = Type(HeapType::eq, Nullable);
-  Expression* testNonNull = builder.makeRefTest(refNull, nonNullEq);
-  Expression* testNull = builder.makeRefTest(refNull, nullEq);
+  Expression* testNonNull = builder.makeRefTest(ref, nonNullEq);
+  Expression* testNull = builder.makeRefTest(ref, nullEq);
   Expression* nop = builder.makeNop();
 
   RefTest* out = nullptr;
@@ -573,21 +573,21 @@ void test_ref_test() {
   Expression* val = nullptr;
 
   assert(matches(testNonNull, refTest(any(&val))));
-  assert(val == refNull);
+  assert(val == ref);
 
   val = nullptr;
   assert(matches(testNonNull, refTest(&out, any(&val))));
   assert(out == testNonNull);
-  assert(val == refNull);
+  assert(val == ref);
 
   val = nullptr;
   assert(matches(testNonNull, refTest(&typeOut, any(&val))));
   assert(typeOut == nonNullEq);
-  assert(val == refNull);
+  assert(val == ref);
 
   val = nullptr;
   assert(matches(testNonNull, refTest(nonNullEq, any(&val))));
-  assert(val == refNull);
+  assert(val == ref);
   assert(!matches(testNull, refTest(nonNullEq, any())));
   assert(matches(testNull, refTest(nullEq, any())));
 
@@ -597,13 +597,13 @@ void test_ref_test() {
   assert(matches(testNull, refTest(&out, &typeOut, any(&val))));
   assert(out == testNull);
   assert(typeOut == nullEq);
-  assert(val == refNull);
+  assert(val == ref);
 
   out = nullptr;
   val = nullptr;
   assert(matches(testNonNull, refTest(&out, nonNullEq, any(&val))));
   assert(out == testNonNull);
-  assert(val == refNull);
+  assert(val == ref);
   assert(!matches(testNull, refTest(&out, nonNullEq, any())));
 
   assert(!matches(nop, refTest(any())));
