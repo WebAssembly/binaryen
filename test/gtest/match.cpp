@@ -269,8 +269,7 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_TRUE(anyfp.matches(f64Zero));
   EXPECT_TRUE(anyfp.matches(f64One));
 
-  auto onefp =
-    Internal::FloatLit(nullptr, Internal::Exact<double>(nullptr, 1));
+  auto onefp = Internal::FloatLit(nullptr, Internal::Exact<double>(nullptr, 1));
   EXPECT_FALSE(onefp.matches(i32Zero));
   EXPECT_FALSE(onefp.matches(i32One));
   EXPECT_FALSE(onefp.matches(f32Zero));
