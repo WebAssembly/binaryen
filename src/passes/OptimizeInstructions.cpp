@@ -1253,39 +1253,7 @@ struct OptimizeInstructions
           return replaceCurrent(ret);
         }
       }
-      if (optimizeTernary(curr)) {
-        return;
-      }
-
-      // GC if-else patterns
-      if (curr->type != Type::unreachable) {
-        using namespace Match;
-
-        // Testing for null, then testing a type, can be folded into a single
-        // test with the appropriate nullability:
-        //
-        //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref $T)(x)
-        //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref null $T)(x)
-        //
-        bool nullResult;
-        Expression *x, *y;
-        RefTest* test;
-        if (matches(curr,
-                    if_(refIsNull(any(&x)),
-                        bval(&nullResult),
-                        refTest(&test, any(&y))))) {
-          if (curr->condition->type != Type::unreachable &&
-              test->type != Type::unreachable && x->type.isRef() &&
-              y->type.isRef() && areConsecutiveInputsEqualAndFoldable(x, y)) {
-            test->ref = x;
-            test->castType =
-              test->castType.with(nullResult ? Nullable : NonNullable);
-            return replaceCurrent(test);
-          }
-        }
-      }
+      optimizeTernary(curr);
     }
   }
 
@@ -6122,7 +6090,7 @@ private:
 
   // Optimize an if-else or a select, something with a condition and two
   // arms with outputs. Returns true if curr was replaced.
-  template<typename T> bool optimizeTernary(T* curr) {
+  template<typename T> void optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
     Builder builder(*getModule());
@@ -6176,7 +6144,7 @@ private:
         un->value = curr;
         curr->finalize();
         replaceCurrent(un);
-        return true;
+        return;
       }
     }
 
@@ -6294,10 +6262,44 @@ private:
       if (!chain.empty()) {
         // The beginning of the chain is the new top parent.
         replaceCurrent(chain[0]);
-        return true;
+        return;
       }
     }
-    return false;
+
+    // GC if-else patterns
+    if (curr->type != Type::unreachable && curr->ifFalse) {
+      // Testing for null, then testing a type, can be folded into a single
+      // test with the appropriate nullability:
+      //
+      //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref $T)(x)
+      //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      bool nullResult;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr->condition, refIsNull(any(&x))) &&
+          matches(curr->ifTrue, bval(&nullResult)) &&
+          matches(curr->ifFalse, refTest(&test, any(&y)))) {
+        if (curr->condition->type != Type::unreachable &&
+            test->type != Type::unreachable && x->type.isRef() &&
+            y->type.isRef()) {
+          // Ifs have their condition first, and selects have them later, so we
+          // must consider x and y differently depending on curr.
+          auto isIf = curr->template is<If>();
+          auto* first = isIf ? x : y;
+          auto* second = isIf ? y : x;
+          if (areConsecutiveInputsEqualAndFoldable(first, second)) {
+            test->ref = x;
+            test->castType =
+              test->castType.with(nullResult ? Nullable : NonNullable);
+            replaceCurrent(test);
+            return;
+          }
+        }
+      }
+    }
   }
 };
 
