@@ -61,13 +61,14 @@ void StackIROptimizer::dce() {
     }
     if (inUnreachableCode) {
       // Does the unreachable code end here?
-      if (isControlFlowBarrier(inst)) {
+      if (inst->isControlFlowBarrier()) {
         inUnreachableCode = false;
       } else {
         // We can remove this.
         removeAt(i);
       }
-    } else if (inst->type == Type::unreachable) {
+    } else if (inst->op == StackInst::Basic &&
+               inst->origin->type == Type::unreachable) {
       inUnreachableCode = true;
     }
   }
@@ -176,9 +177,30 @@ void StackIROptimizer::local2Stack() {
   //    stack at that location.
   const Index null = -1;
   std::vector<Index> values;
-  // We also maintain a stack of values vectors for control flow,
-  // saving the stack as we enter and restoring it when we exit.
-  std::vector<std::vector<Index>> savedValues;
+  // We also maintain a stack of active control-flow scopes, saving the outer
+  // value stack as we enter and restoring it when we exit, while recording any
+  // LocalSet values threaded across Block entry boundaries as block input
+  // parameters.
+  struct BlockScope {
+    // An outer LocalSet value threaded into this block as an input parameter.
+    struct ParamSet {
+      // Index into `insts` of the eliminated LocalSet, used to sort parameters
+      // into the order their values were pushed onto the stack.
+      Index setIndex;
+      // Value type of the parameter.
+      Type type;
+    };
+
+    // Index into `insts` of the control-flow begin instruction, used to test
+    // whether this scope was entered after a candidate LocalSet and to update
+    // `insts[beginInstIndex]->params` on exit.
+    Index beginInstIndex;
+    // Outer value stack saved on scope entry and restored on scope exit.
+    std::vector<Index> savedValues;
+    // Eliminated outer LocalSets threaded across this block boundary.
+    SmallVector<ParamSet, 2> paramSets;
+  };
+  std::vector<BlockScope> scopeStack;
 #if STACK_OPT_DEBUG
   std::cout << "func: " << func->name << '\n' << insts << '\n';
 #endif
@@ -213,26 +235,59 @@ void StackIROptimizer::local2Stack() {
     }
     // After consuming, we can see what to do with this. First, handle
     // control flow.
-    if (isControlFlowBegin(inst)) {
-      // Save the stack for when we end this control flow.
-      savedValues.push_back(values); // TODO: optimize copies
-      values.clear();
-    } else if (isControlFlowEnd(inst)) {
-      assert(!savedValues.empty());
-      values = savedValues.back();
-      savedValues.pop_back();
-    } else if (isControlFlow(inst)) {
+    if (inst->isControlFlowBegin()) {
+      assert(inst->params == Type::none);
+      std::vector<Index> innerValues;
+      if (features.hasMultivalue() && inst->origin->is<Block>()) {
+        // Initialize `innerValues` with the contiguous suffix of candidate
+        // LocalSets at the top of the outer stack so inner LocalGets can thread
+        // them across Block entry as input parameters. Stop at the first
+        // `null` (which represents an actual unnamed value already on the Wasm
+        // value stack) because block parameters are popped from the top of the
+        // stack at Block entry and cannot reach underneath an unconsumed stack
+        // value.
+        size_t start = values.size();
+        while (start > 0 && values[start - 1] != null) {
+          start--;
+        }
+        innerValues.assign(values.begin() + start, values.end());
+      }
+      scopeStack.push_back({instIndex, std::move(values), {}});
+      values = std::move(innerValues);
+    } else if (inst->isControlFlowEnd()) {
+      assert(!scopeStack.empty());
+      auto scope = std::move(scopeStack.back());
+      scopeStack.pop_back();
+      if (!scope.paramSets.empty()) {
+        // Inner LocalGets can be optimized in reverse stack order when consumed
+        // by a symmetric operation, so sort by `setIndex` to match the order
+        // the parameter values were pushed before Block entry.
+        std::sort(scope.paramSets.begin(),
+                  scope.paramSets.end(),
+                  [](const auto& lhs, const auto& rhs) {
+                    return lhs.setIndex < rhs.setIndex;
+                  });
+        std::vector<Type> paramTypes;
+        paramTypes.reserve(scope.paramSets.size());
+        for (const auto& param : scope.paramSets) {
+          paramTypes.push_back(param.type);
+        }
+        insts[scope.beginInstIndex]->params = Type(paramTypes);
+      }
+      values = std::move(scope.savedValues);
+    } else if (inst->isControlFlow()) {
       // Otherwise, in the middle of control flow, just clear it
       values.clear();
     }
     // This is something we should handle, look into it.
-    if (inst->type.isConcrete()) {
+    if ((inst->op == StackInst::Basic || inst->isControlFlowEnd()) &&
+        inst->origin->type.isConcrete()) {
       bool optimized = false;
       // Do not optimize multivalue locals, since those will be better
       // optimized when they are visited in the binary writer and this
       // optimization would interfere with that one.
       if (auto* get = inst->origin->dynCast<LocalGet>();
-          get && inst->type.isSingle() && !deferredGets.contains(get)) {
+          get && get->type.isSingle() && !deferredGets.contains(get)) {
         // Use another local to clarify what instIndex means in this scope.
         auto getIndex = instIndex;
 
@@ -262,34 +317,48 @@ void StackIROptimizer::local2Stack() {
               continue;
             }
             auto* set = insts[setIndex]->origin->cast<LocalSet>();
-            if (set->index == get->index) {
-              // This might be a proper set-get pair, where the set is
-              // used by this get and nothing else, check that.
-              auto& sets = localGraph.getSets(get);
-              if (sets.size() == 1 && *sets.begin() == set) {
-                auto& setInfluences = localGraph.getSetInfluences(set);
-                // If this has the proper value of 1, also do the potentially-
-                // expensive check of whether we can remove this pair at all.
-                if (setInfluences.size() == 1 &&
-                    canRemoveSetGetPair(setIndex, getIndex)) {
-                  assert(*setInfluences.begin() == get);
-                  // Do it! The set and the get can go away, the proper
-                  // value is on the stack.
+            if (set->index == get->index &&
+                isSingleUseSetGetPair(setIndex, getIndex, localGraph)) {
+              // Do it! The set and the get can go away, the proper
+              // value is on the stack.
 #if STACK_OPT_DEBUG
-                  std::cout << "  stackify the get\n";
+              std::cout << "  stackify the get\n";
 #endif
-                  insts[setIndex] = nullptr;
-                  insts[getIndex] = nullptr;
-                  // Continuing on from here, replace this on the stack
-                  // with a null, representing a regular value. We
-                  // keep possible values above us active - they may
-                  // be optimized later, as they would be pushed after
-                  // us, and used before us, so there is no conflict.
-                  values[j] = null;
-                  optimized = true;
-                  break;
+              insts[setIndex] = nullptr;
+              insts[getIndex] = nullptr;
+              // Continuing on from here, replace this on the stack
+              // with a null, representing a regular value. We
+              // keep possible values above us active - they may
+              // be optimized later, as they would be pushed after
+              // us, and used before us, so there is no conflict.
+              values[j] = null;
+              // Record the new block parameter on each crossed block, scanning
+              // from innermost to outermost since `beginInstIndex` increases
+              // monotonically along `scopeStack`.
+              for (auto scopeIt = scopeStack.rbegin();
+                   scopeIt != scopeStack.rend() &&
+                   scopeIt->beginInstIndex > setIndex;
+                   ++scopeIt) {
+                assert(insts[scopeIt->beginInstIndex]->isControlFlowBegin() &&
+                       insts[scopeIt->beginInstIndex]->origin->is<Block>());
+                scopeIt->paramSets.push_back({setIndex, get->type});
+                auto savedIt = std::find(scopeIt->savedValues.begin(),
+                                         scopeIt->savedValues.end(),
+                                         setIndex);
+                if (savedIt != scopeIt->savedValues.end()) {
+                  // `setIndex` is not necessarily at the back of `savedValues`:
+                  // any candidate sets pushed after `setIndex` sit above this
+                  // value on the outer stack at `BlockBegin` and would be
+                  // consumed by the block if left on the stack, so erase
+                  // `setIndex` and everything above it. (`savedIt` may already
+                  // have been erased if an even deeper outer set was threaded
+                  // earlier in this block.)
+                  scopeIt->savedValues.erase(savedIt,
+                                             scopeIt->savedValues.end());
                 }
               }
+              optimized = true;
+              break;
             }
             // We failed here. Can we look some more?
             if (j == 0) {
@@ -303,12 +372,17 @@ void StackIROptimizer::local2Stack() {
         // This is an actual regular value on the value stack.
         values.push_back(null);
       }
-    } else if (inst->origin->is<LocalSet>() && inst->type == Type::none) {
+    } else if (inst->origin->is<LocalSet>() &&
+               inst->origin->type == Type::none) {
       // This set is potentially optimizable later, add to stack.
       values.push_back(instIndex);
     }
   }
 
+  optimizeTupleTees(localGraph);
+}
+
+void StackIROptimizer::optimizeTupleTees(LazyLocalGraph& localGraph) {
   // Optimize the simple case of a multivalue tee and extract. If an expression
   // returns a tuple, and that tuple is immediately consumed, we end up with
   // something like this:
@@ -374,7 +448,9 @@ void StackIROptimizer::local2Stack() {
         break;
       }
     }
-    if (ok) {
+    // We will remove the tee at `instIndex` and the `2 * size - 1` following
+    // extract/get instructions in `[instIndex + 1, instIndex + 2 * size)`.
+    if (ok && canRemoveSet(instIndex, instIndex + 1, instIndex + 2 * size)) {
       // Optimize.
       for (Index i = 0; i < size * 2; i++) {
         insts[instIndex + i] = nullptr;
@@ -410,71 +486,13 @@ void StackIROptimizer::removeUnneededBlocks() {
   }
 }
 
-// A control flow "barrier" - a point where stack machine
-// unreachability ends.
-bool StackIROptimizer::isControlFlowBarrier(StackInst* inst) {
-  switch (inst->op) {
-    case StackInst::BlockEnd:
-    case StackInst::IfElse:
-    case StackInst::IfEnd:
-    case StackInst::LoopEnd:
-    case StackInst::Catch:
-    case StackInst::CatchAll:
-    case StackInst::Delegate:
-    case StackInst::TryEnd:
-    case StackInst::TryTableEnd: {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-// A control flow beginning.
-bool StackIROptimizer::isControlFlowBegin(StackInst* inst) {
-  switch (inst->op) {
-    case StackInst::BlockBegin:
-    case StackInst::IfBegin:
-    case StackInst::LoopBegin:
-    case StackInst::TryBegin:
-    case StackInst::TryTableBegin: {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-// A control flow ending.
-bool StackIROptimizer::isControlFlowEnd(StackInst* inst) {
-  switch (inst->op) {
-    case StackInst::BlockEnd:
-    case StackInst::IfEnd:
-    case StackInst::LoopEnd:
-    case StackInst::TryEnd:
-    case StackInst::Delegate:
-    case StackInst::TryTableEnd: {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-bool StackIROptimizer::isControlFlow(StackInst* inst) {
-  return inst->op != StackInst::Basic;
-}
-
 // Remove the instruction at index i. If the instruction
 // is control flow, and so has been expanded to multiple
 // instructions, remove them as well.
 void StackIROptimizer::removeAt(Index i) {
   auto* inst = insts[i];
   insts[i] = nullptr;
-  if (inst->op == StackInst::Basic) {
+  if (!inst->isControlFlow()) {
     return; // that was it
   }
   auto* origin = inst->origin;
@@ -483,17 +501,17 @@ void StackIROptimizer::removeAt(Index i) {
     assert(i < insts.size());
     inst = insts[i];
     insts[i] = nullptr;
-    if (inst && inst->origin == origin && isControlFlowEnd(inst)) {
+    if (inst && inst->origin == origin && inst->isControlFlowEnd()) {
       return; // that's it, we removed it all
     }
   }
 }
 
 Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
-  if (isControlFlow(inst)) {
-    // If consumes 1; that's it.
-    if (inst->op == StackInst::IfBegin) {
-      return 1;
+  if (inst->isControlFlow()) {
+    // Control flow begin consumes input parameters (plus the condition for If).
+    if (inst->isControlFlowBegin()) {
+      return (inst->origin->is<If>() ? 1 : 0) + inst->params.size();
     }
     return 0;
   }
@@ -501,10 +519,34 @@ Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
   return ChildIterator(inst->origin).children.size();
 }
 
-// Given a pair of a local.set and local.get, see if we can remove them
-// without breaking validation. Specifically, we must keep sets of non-
-// nullable locals that dominate a get until the end of the block, such as
-// here:
+// Check that `set` at `setIndex` and `get` at `getIndex` form a single-use
+// def-use pair whose removal preserves non-nullable local validation.
+bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
+                                             Index getIndex,
+                                             LazyLocalGraph& localGraph) {
+  auto* set = insts[setIndex]->origin->cast<LocalSet>();
+  auto* get = insts[getIndex]->origin->cast<LocalGet>();
+  auto& sets = localGraph.getSets(get);
+  if (sets.size() != 1 || *sets.begin() != set) {
+    return false;
+  }
+  auto& setInfluences = localGraph.getSetInfluences(set);
+  if (setInfluences.size() != 1) {
+    return false;
+  }
+  assert(*setInfluences.begin() == get);
+  // Only the single `local.get` at `getIndex` is removed with `setIndex`, so
+  // pass the half-open range `[getIndex, getIndex + 1)`.
+  return canRemoveSet(setIndex, getIndex, getIndex + 1);
+}
+
+// Given a local.set (or local.tee) at |setIndex| and a half-open range
+// [removedStart, removedEnd) of instructions after it being removed along with
+// it (which must contain all local.gets of that local that are being removed
+// and no other local.gets; the range need not be adjacent to |setIndex| and
+// may be inside nested blocks), see if we can remove them without breaking
+// validation. Specifically, we must keep sets of non-defaultable locals that
+// dominate a remaining get until the end of the block, such as here:
 //
 //  local.set 0    ;; Can we remove
 //  local.get 0    ;; this pair?
@@ -521,22 +563,22 @@ Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
 //
 // The logic below is related to LocalStructuralDominance, but sharing code
 // with it is difficult as this uses StackIR and not BinaryenIR, and it checks
-// a particular set/get pair.
+// a particular set and the gets being removed with it.
 //
-// We are given the indexes of the set and get instructions in |insts|.
-bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
-  // The set must be before the get.
-  assert(setIndex < getIndex);
+// We are given the index of the set and the half-open range
+// [removedStart, removedEnd) of removed instructions in |insts|.
+bool StackIROptimizer::canRemoveSet(Index setIndex,
+                                    Index removedStart,
+                                    Index removedEnd) {
+  // The set must be before the removed instructions.
+  assert(setIndex < removedStart);
+  assert(removedStart <= removedEnd);
 
   auto* set = insts[setIndex]->origin->cast<LocalSet>();
   auto localType = func->getLocalType(set->index);
-  // Note we do not need to handle tuples here, as the parent ignores them
-  // anyhow (hence we can check non-nullability instead of non-
-  // defaultability).
-  assert(localType.isSingle());
-  if (func->isParam(set->index) || !localType.isNonNullableRef()) {
+  if (func->isParam(set->index) || localType.isDefaultable()) {
     // This local cannot pose a problem for validation (params are always
-    // initialized, and it is ok if nullable locals are uninitialized).
+    // initialized, and it is ok if defaultable locals are uninitialized).
     return true;
   }
 
@@ -545,11 +587,11 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
   // help things at our depth or deeper to validate.
   Index currDepth = 0;
 
-  // Look for a different get than the one in getIndex (since that one is
-  // being removed) which would stop validating without the set. While doing
-  // so, note other sets that ensure validation even if our set is removed. We
-  // track those in this stack of booleans, one for each scope, which is true
-  // if another sets covers us and ours is not needed.
+  // Look for a different get than those in [removedStart, removedEnd) (since
+  // those are being removed) which would stop validating without the set. While
+  // doing so, note other sets that ensure validation even if our set is
+  // removed. We track those in this stack of booleans, one for each scope,
+  // which is true if another set covers us and ours is not needed.
   //
   // We begin in the current scope and with no other set covering us.
   std::vector<bool> coverStack = {false};
@@ -564,11 +606,11 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
     if (!inst) {
       continue;
     }
-    if (isControlFlowBegin(inst)) {
+    if (inst->isControlFlowBegin()) {
       // A new scope begins.
       currDepth++;
       coverStack.push_back(false);
-    } else if (isControlFlowEnd(inst)) {
+    } else if (inst->isControlFlowEnd()) {
       if (currDepth == 0) {
         // Less deep than the start, so we found no problem.
         return true;
@@ -580,7 +622,7 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
         covers--;
       }
       coverStack.pop_back();
-    } else if (isControlFlowBarrier(inst)) {
+    } else if (inst->isControlFlowBarrier()) {
       // A barrier, like the else in an if-else, not only ends a scope but
       // opens a new one.
       if (currDepth == 0) {
@@ -607,9 +649,11 @@ bool StackIROptimizer::canRemoveSetGetPair(Index setIndex, Index getIndex) {
         }
       }
     } else if (auto* otherGet = inst->origin->dynCast<LocalGet>()) {
-      if (otherGet->index == set->index && i != getIndex && !covers) {
+      if (otherGet->index == set->index &&
+          (i < removedStart || i >= removedEnd) && !covers) {
         // We found a get that might be a problem: it uses the same index, but
-        // is not the get we were told about, and no other set covers us.
+        // is not one of the gets we were told are being removed, and no other
+        // set covers us.
         return false;
       }
     }

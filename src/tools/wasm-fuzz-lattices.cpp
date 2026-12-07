@@ -36,10 +36,10 @@
 #include "analysis/reaching-definitions-transfer-function.h"
 #include "analysis/transfer-function.h"
 
+#include "fuzzing/fuzzing.h"
+#include "fuzzing/random.h"
 #include "support/bits.h"
 #include "support/command-line.h"
-#include "tools/fuzzing.h"
-#include "tools/fuzzing/random.h"
 
 namespace wasm {
 using RandEngine = std::mt19937_64;

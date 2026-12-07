@@ -22,6 +22,7 @@ unfuzzable = [
     'strings.wast',
     'simplify-locals-strings.wast',
     'string-lowering-instructions.wast',
+    'type-generalizing-strings.wast',
     # TODO: fuzzer and interpreter support for extern conversions
     'extern-conversions.wast',
     # ignore DWARF because it is incompatible with multivalue atm
@@ -99,15 +100,18 @@ unfuzzable = [
     'vacuum-removable-if-unused.wast',
     'vacuum-removable-if-unused-func.wast',
     'inlining-optimizing-removable-if-unused.wast',
+    'strip-toolchain-annotations.wast',
     'strip-toolchain-annotations-func.wast',
     'idempotent.wast',
     'optimize-instructions_idempotent.wast',
     'duplicate-function-elimination_annotations.wast',
     'once-reduction_idempotent.wast',
     'local-cse_idempotent.wast',
+    'local-cse-global-effects-idempotent.wast',
     'optimize-instructions-global-effects-idempotent.wast',
     'noreturn.wast',
     'optimize-noreturn.wast',
+    'dae2-results-noreturn.wast',
     # Not fully implemented.
     'waitqueue.wast',
     'gufa-waitqueue.wast',

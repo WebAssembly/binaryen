@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16.3)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum OS X deployment version")
 
-project(binaryen LANGUAGES C CXX VERSION 133)
+project(binaryen LANGUAGES C CXX VERSION 134)
 include(GNUInstallDirs)
 
 # The C++ standard whose features are required to build Binaryen.
@@ -30,6 +30,9 @@ else()
   set(DEFAULT_LTO OFF)
 endif()
 option(BYN_ENABLE_LTO "Build with LTO" ${DEFAULT_LTO})
+
+option(BYN_PGO_GENERATE "Build with IR PGO instrumentation" OFF)
+set(BYN_PGO_PROFILE_USE_FILE "" CACHE FILEPATH "Profile data file for IR PGO (-fprofile-instr-use)")
 
 # Turn this off to avoid the dependency on gtest.
 option(BUILD_TESTS "Build GTest-based tests" ON)
@@ -272,6 +275,54 @@ if(BYN_ENABLE_LTO)
   endif()
 endif()
 
+if(BYN_PGO_GENERATE AND BYN_PGO_PROFILE_USE_FILE)
+  message(FATAL_ERROR "BYN_PGO_GENERATE and BYN_PGO_PROFILE_USE_FILE cannot both be set")
+endif()
+
+if(BYN_PGO_GENERATE)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "PGO instrumentation is only supported by clang")
+  endif()
+  add_compile_flag("-fprofile-generate")
+  if(MSVC)
+    # On Windows with clang-cl, CMake invokes lld-link directly rather than
+    # linking through the compiler driver. clang-cl embeds a /DEFAULTLIB
+    # directive for clang_rt.profile-*.lib in each object file, so add clang's
+    # compiler-rt directory to the linker library search path.
+    # Note: COMMAND_ERROR_IS_FATAL requires CMake 3.19+.
+    execute_process(
+      COMMAND "${CMAKE_CXX_COMPILER}" -print-runtime-dir
+      OUTPUT_VARIABLE clang_runtime_dir
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      COMMAND_ERROR_IS_FATAL ANY)
+    file(TO_CMAKE_PATH "${clang_runtime_dir}" clang_runtime_dir)
+    if(NOT IS_DIRECTORY "${clang_runtime_dir}")
+      message(FATAL_ERROR "Unable to find clang compiler-rt directory: ${clang_runtime_dir}")
+    endif()
+    add_link_flag("/libpath:\"${clang_runtime_dir}\"")
+  else()
+    add_link_flag("-fprofile-generate")
+  endif()
+endif()
+
+if(BYN_PGO_PROFILE_USE_FILE)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "PGO profile use is only supported by clang")
+  endif()
+  if(NOT EXISTS "${BYN_PGO_PROFILE_USE_FILE}")
+    message(FATAL_ERROR "PGO profile file not found: ${BYN_PGO_PROFILE_USE_FILE}")
+  endif()
+  file(TO_CMAKE_PATH "${BYN_PGO_PROFILE_USE_FILE}" byn_pgo_profile_path)
+  add_compile_flag("-fprofile-instr-use=\"${byn_pgo_profile_path}\"")
+  # Multiple tools (e.g. wasm-as, wasm-reduce) define main(), which collides
+  # with wasm-opt's main() entry in the IR profile and triggers a harmless CFG
+  # hash-mismatch warning under -Wbackend-plugin (promoted by -Werror).
+  add_compile_flag("-Wno-backend-plugin")
+  if(NOT MSVC)
+    add_link_flag("-fprofile-instr-use=\"${byn_pgo_profile_path}\"")
+  endif()
+endif()
+
 if(MSVC)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # multi-core build.
@@ -349,6 +400,10 @@ if(EMSCRIPTEN)
       message(FATAL_ERROR "Expected -O3 to be in release link flags")
     endif()
   endif()
+
+  # Don't exit the process on a fatal error, instead throw, so that JS can
+  # catch.
+  add_compile_flag("-DTHROW_ON_FATAL")
 
   add_link_flag("-sALLOW_MEMORY_GROWTH")
   add_link_flag("-sSTACK_SIZE=5MB")
@@ -526,6 +581,7 @@ add_subdirectory(src/parser)
 add_subdirectory(src/support)
 add_subdirectory(src/wasm)
 add_subdirectory(src/analysis)
+add_subdirectory(src/fuzzing)
 
 if(BUILD_TOOLS)
   # Build binaryen tools
@@ -597,9 +653,6 @@ if(EMSCRIPTEN)
   # Avoid catching exit as that can confuse error reporting in Node,
   # see https://github.com/emscripten-core/emscripten/issues/17228
   target_link_libraries(binaryen_js PRIVATE "-sNODEJS_CATCH_EXIT=0")
-  # Don't exit the process on a fatal error, instead throw, so that JS can
-  # catch.
-  add_compile_flag("-DTHROW_ON_FATAL")
   install(TARGETS binaryen_js DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 

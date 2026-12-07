@@ -22,7 +22,7 @@
 #include <memory>
 
 #include "execution-results.h"
-#include "fuzzing.h"
+#include "fuzzing/fuzzing.h"
 #include "optimization-options.h"
 #include "pass.h"
 #include "shell-interface.h"
@@ -341,7 +341,6 @@ For more on how to optimize effectively, see
     // asked to remove it.
     reader.setDWARF(options.passOptions.debugInfo &&
                     !willRemoveDebugInfo(options.passes));
-    reader.setProfile(options.profile);
     try {
       reader.read(inputFile, wasm, inputSourceMapFilename);
     } catch (ParseException& p) {

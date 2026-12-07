@@ -526,14 +526,21 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
 
 
 def _can_run_spec_test(test):
-    test = Path(test)
-    if 'testsuite' not in test.parts:
+    test = Path(os.path.abspath(test))
+    spec_dir = Path(os.path.abspath(get_test_dir('spec')))
+    # Users can pass arbitrary files via --spec-test. The skip lists only cover
+    # tests under test/spec, so tests outside it are never skipped.
+    if not test.is_relative_to(spec_dir):
+        return True
+
+    rel = test.relative_to(spec_dir)
+    if rel.parts[0] != 'testsuite':
         return not any(test.match(f"test/spec/{test_to_skip}") for test_to_skip in SPEC_TESTS_TO_SKIP)
 
-    if any(proposal in test.parts for proposal in SPEC_TESTSUITE_PROPOSALS_TO_SKIP):
+    if len(rel.parts) > 3 and rel.parts[1] == 'proposals' and rel.parts[2] in SPEC_TESTSUITE_PROPOSALS_TO_SKIP:
         return False
 
-    return not any(Path(test).match(f"test/spec/testsuite/{test_to_skip}") for test_to_skip in SPEC_TESTSUITE_TESTS_TO_SKIP)
+    return not any(test.match(f"test/spec/testsuite/{test_to_skip}") for test_to_skip in SPEC_TESTSUITE_TESTS_TO_SKIP)
 
 
 options.spec_tests = [t for t in options.spec_tests if _can_run_spec_test(t)]

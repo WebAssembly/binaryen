@@ -20,10 +20,10 @@
 #include <string>
 #include <variant>
 
+#include "fuzzing/heap-types.h"
+#include "fuzzing/random.h"
 #include "support/bits.h"
 #include "support/command-line.h"
-#include "tools/fuzzing/heap-types.h"
-#include "tools/fuzzing/random.h"
 #include "wasm-type-printing.h"
 #include "wasm-type-shape.h"
 

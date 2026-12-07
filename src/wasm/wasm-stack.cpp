@@ -24,9 +24,10 @@ static Name IMPOSSIBLE_CONTINUE("impossible-continue");
 
 void BinaryInstWriter::emitResultType(Type type) {
   if (type == Type::unreachable) {
-    parent.writeType(Type::none);
-  } else if (type.isTuple()) {
-    o << S32LEB(parent.getSignatureIndex(Signature(Type::none, type)));
+    type = Type::none;
+  }
+  if (currParams != Type::none || type.isTuple()) {
+    o << S32LEB(parent.getSignatureIndex(Signature(currParams, type)));
   } else {
     parent.writeType(type);
   }
@@ -3651,39 +3652,15 @@ void StackIRGenerator::emit(Expression* curr) {
     emitUnreachable();
     return;
   }
-  StackInst* stackInst = nullptr;
-  if (curr->is<Block>()) {
-    stackInst = makeStackInst(StackInst::BlockBegin, curr);
-  } else if (curr->is<If>()) {
-    stackInst = makeStackInst(StackInst::IfBegin, curr);
-  } else if (curr->is<Loop>()) {
-    stackInst = makeStackInst(StackInst::LoopBegin, curr);
-  } else if (curr->is<Try>()) {
-    stackInst = makeStackInst(StackInst::TryBegin, curr);
-  } else if (curr->is<TryTable>()) {
-    stackInst = makeStackInst(StackInst::TryTableBegin, curr);
-  } else {
-    stackInst = makeStackInst(curr);
-  }
-  stackIR.push_back(stackInst);
+  auto op = Properties::isControlFlowStructure(curr)
+              ? StackInst::ControlFlowBegin
+              : StackInst::Basic;
+  stackIR.push_back(makeStackInst(op, curr));
 }
 
 void StackIRGenerator::emitScopeEnd(Expression* curr) {
-  StackInst* stackInst = nullptr;
-  if (curr->is<Block>()) {
-    stackInst = makeStackInst(StackInst::BlockEnd, curr);
-  } else if (curr->is<If>()) {
-    stackInst = makeStackInst(StackInst::IfEnd, curr);
-  } else if (curr->is<Loop>()) {
-    stackInst = makeStackInst(StackInst::LoopEnd, curr);
-  } else if (curr->is<Try>()) {
-    stackInst = makeStackInst(StackInst::TryEnd, curr);
-  } else if (curr->is<TryTable>()) {
-    stackInst = makeStackInst(StackInst::TryTableEnd, curr);
-  } else {
-    WASM_UNREACHABLE("unexpected expr type");
-  }
-  stackIR.push_back(stackInst);
+  assert(Properties::isControlFlowStructure(curr));
+  stackIR.push_back(makeStackInst(StackInst::ControlFlowEnd, curr));
 }
 
 StackInst* StackIRGenerator::makeStackInst(StackInst::Op op,
@@ -3691,23 +3668,6 @@ StackInst* StackIRGenerator::makeStackInst(StackInst::Op op,
   auto* ret = module.allocator.alloc<StackInst>();
   ret->op = op;
   ret->origin = origin;
-  auto stackType = origin->type;
-  if (Properties::isControlFlowStructure(origin)) {
-    if (stackType == Type::unreachable) {
-      // There are no unreachable blocks, loops, ifs, trys, or try_tables. we
-      // emit extra unreachables to fix that up, so that they are valid as
-      // having none type.
-      stackType = Type::none;
-    } else if (op != StackInst::BlockEnd && op != StackInst::IfEnd &&
-               op != StackInst::LoopEnd && op != StackInst::TryEnd &&
-               op != StackInst::Delegate && op != StackInst::TryTableEnd) {
-      // If a concrete type is returned, we mark the end of the construct has
-      // having that type (as it is pushed to the value stack at that point),
-      // other parts are marked as none).
-      stackType = Type::none;
-    }
-  }
-  ret->type = stackType;
   return ret;
 }
 
@@ -3728,8 +3688,8 @@ ModuleStackIR::ModuleStackIR(Module& wasm, const PassOptions& options)
     }) {}
 
 void StackIRToBinaryWriter::write() {
-  if (func->prologLocation) {
-    parent.writeDebugLocation(*func->prologLocation);
+  if (!func->prologLocation.empty()) {
+    parent.writeDebugLocation(func->prologLocation);
   }
   writer.mapLocalsAndEmitHeader();
   // Stack to track indices of catches within a try
@@ -3739,27 +3699,22 @@ void StackIRToBinaryWriter::write() {
       continue; // a nullptr is just something we can skip
     }
     switch (inst->op) {
-      case StackInst::TryBegin:
-        catchIndexStack.push_back(0);
+      case StackInst::ControlFlowBegin:
+        if (inst->origin->is<Try>()) {
+          catchIndexStack.push_back(0);
+        }
         [[fallthrough]];
-      case StackInst::Basic:
-      case StackInst::BlockBegin:
-      case StackInst::IfBegin:
-      case StackInst::LoopBegin:
-      case StackInst::TryTableBegin: {
+      case StackInst::Basic: {
         if (sourceMap) {
           parent.writeSourceMapLocation(inst->origin, func);
         }
-        writer.visit(inst->origin);
+        writer.visit(inst);
         break;
       }
-      case StackInst::TryEnd:
-        catchIndexStack.pop_back();
-        [[fallthrough]];
-      case StackInst::BlockEnd:
-      case StackInst::IfEnd:
-      case StackInst::LoopEnd:
-      case StackInst::TryTableEnd: {
+      case StackInst::ControlFlowEnd: {
+        if (inst->origin->is<Try>()) {
+          catchIndexStack.pop_back();
+        }
         writer.emitScopeEnd(inst->origin);
         break;
       }
@@ -3787,8 +3742,8 @@ void StackIRToBinaryWriter::write() {
   }
   // Indicate the debug location corresponding to the end opcode that
   // terminates the function code.
-  if (func->epilogLocation) {
-    parent.writeDebugLocation(*func->epilogLocation);
+  if (!func->epilogLocation.empty()) {
+    parent.writeDebugLocation(func->epilogLocation);
   } else {
     // The end opcode has no debug location.
     parent.writeNoDebugLocation();

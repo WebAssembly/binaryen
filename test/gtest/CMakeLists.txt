@@ -29,6 +29,8 @@ set(unittest_SOURCES
   lattices.cpp
   leaves.cpp
   local-graph.cpp
+  module-utils.cpp
+  name-section.cpp
   possible-contents.cpp
   principal-type.cpp
   printing.cpp

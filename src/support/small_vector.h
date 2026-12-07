@@ -24,6 +24,7 @@
 
 #include <array>
 #include <cassert>
+#include <type_traits>
 #include <vector>
 
 #include "support/parent_index_iterator.h"
@@ -31,6 +32,9 @@
 namespace wasm {
 
 template<typename T, size_t N> class SmallVector {
+  static_assert(!std::is_same_v<T, bool>,
+                "SmallVector can't be used with bool, use uint8_t instead");
+
   // fixed-space storage
   size_t usedFixed = 0;
   std::array<T, N> fixed{};
@@ -91,7 +95,7 @@ public:
 
   template<typename... ArgTypes> void emplace_back(ArgTypes&&... Args) {
     if (usedFixed < N) {
-      new (&fixed[usedFixed++]) T(std::forward<ArgTypes>(Args)...);
+      fixed[usedFixed++] = T(std::forward<ArgTypes>(Args)...);
     } else {
       flexible.emplace_back(std::forward<ArgTypes>(Args)...);
     }

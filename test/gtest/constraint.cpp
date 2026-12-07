@@ -563,6 +563,51 @@ TEST(ConstraintTest, TestBasicBlockConstraintMap_Set) {
   EXPECT_TRUE(map.get(0).provesNothing());
 }
 
+TEST(ConstraintTest, TestBasicBlockConstraintMap_SetContradictionImmediate) {
+  BasicBlockConstraintMap map;
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+
+  // BasicBlockConstraintMap::set(Index, const AndedConstraintSet&) applies
+  // each constraint in a loop via approximateAnd. Setting $1 <u $0 &&
+  // $1 >s 5 substitutes $0 -> 0 on the first constraint, producing an
+  // immediate contradiction ($1 <u 0) before the second constraint is
+  // applied.
+  map.set(1, {{LtU, {Index(0)}}, {GtS, {Literal(int32_t(5))}}});
+  EXPECT_TRUE(map.unreachable);
+}
+
+TEST(ConstraintTest, TestBasicBlockConstraintMap_SetContradictionMultiple) {
+  BasicBlockConstraintMap map;
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+
+  // Similarly, setting $1 == $0 && $1 != 0 && $1 <s 10 substitutes $0 -> 0
+  // on the first constraint, discovers a contradiction on the second, and
+  // applies the third via approximateAnd while already unreachable.
+  map.set(1,
+          {{Eq, {Index(0)}},
+           {Ne, {Literal(int32_t(0))}},
+           {LtS, {Literal(int32_t(10))}}});
+  EXPECT_TRUE(map.unreachable);
+}
+
+TEST(ConstraintTest, TestBasicBlockConstraintMap_ApproximateAndUnreachable) {
+  // Adding a constraint to an initially unreachable map is a no-op.
+  BasicBlockConstraintMap map;
+  EXPECT_TRUE(map.unreachable);
+  map.approximateAnd(0, {Eq, {Literal(int32_t(1))}});
+  EXPECT_TRUE(map.unreachable);
+
+  // Adding a constraint after reaching a contradiction is also a no-op.
+  map.setReachable();
+  map.set(0, {Eq, {Literal(int32_t(0))}});
+  map.approximateAnd(0, {Ne, {Literal(int32_t(0))}});
+  EXPECT_TRUE(map.unreachable);
+  map.approximateAnd(0, {LtS, {Literal(int32_t(10))}});
+  EXPECT_TRUE(map.unreachable);
+}
+
 TEST(ConstraintTest, TestIncrement) {
   BasicBlockConstraintMap map;
   map.setReachable();
@@ -2131,4 +2176,249 @@ TEST(ConstraintTest, ParseOtherUnknowns) {
   ASSERT_EQ(parsedAsCondition.size(), 1);
   EXPECT_EQ(parsedAsCondition[0],
             (LocalConstraint{0, Constraint{Ne, {Literal(int32_t(0))}}}));
+}
+
+TEST(ConstraintTest, ParseProvenBounds) {
+  Module wasm;
+  Builder builder(wasm);
+
+  auto maxI32 = Literal::makeSignedMax(Type::i32);
+  auto minI32 = Literal::makeSignedMin(Type::i32);
+  auto maxU32 = Literal::makeUnsignedMax(Type::i32);
+  auto zero32 = Literal::makeZero(Type::i32);
+  auto maxI64 = Literal::makeSignedMax(Type::i64);
+  auto minI64 = Literal::makeSignedMin(Type::i64);
+  auto maxU64 = Literal::makeUnsignedMax(Type::i64);
+  auto zero64 = Literal::makeZero(Type::i64);
+
+  // 1. Local on the left compared to an arbitrary expression (i32 and i64).
+  struct Case {
+    BinaryOp wasmOp;
+    Type type;
+    Op expectedOp;
+    Literal expectedLit;
+  };
+  for (auto c : {
+         Case{LtSInt32, Type::i32, LtS, maxI32},
+         Case{GtSInt32, Type::i32, GtS, minI32},
+         Case{LtUInt32, Type::i32, LtU, maxU32},
+         Case{GtUInt32, Type::i32, GtU, zero32},
+         Case{LtSInt64, Type::i64, LtS, maxI64},
+         Case{GtSInt64, Type::i64, GtS, minI64},
+         Case{LtUInt64, Type::i64, LtU, maxU64},
+         Case{GtUInt64, Type::i64, GtU, zero64},
+       }) {
+    auto* call = builder.makeCall("foo", {}, c.type);
+    auto* expr =
+      builder.makeBinary(c.wasmOp, builder.makeLocalGet(0, c.type), call);
+
+    // LocalConstraint::parse must stay exact and reject this.
+    EXPECT_EQ(LocalConstraint::parse(expr), std::nullopt);
+
+    // ParsedAndedConstraints::parse emits the one-way proven bound with
+    // hasUnknown = true.
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{0, Constraint{c.expectedOp, {c.expectedLit}}}));
+
+    // Negating must clear because hasUnknown is set.
+    parsed.negate();
+    EXPECT_TRUE(parsed.empty());
+  }
+
+  // 2. Local on the right compared to an arbitrary expression (flipped).
+  for (auto c : {
+         Case{GtSInt32, Type::i32, LtS, maxI32},
+         Case{LtSInt32, Type::i32, GtS, minI32},
+         Case{GtUInt32, Type::i32, LtU, maxU32},
+         Case{LtUInt32, Type::i32, GtU, zero32},
+         Case{GtSInt64, Type::i64, LtS, maxI64},
+         Case{LtSInt64, Type::i64, GtS, minI64},
+         Case{GtUInt64, Type::i64, LtU, maxU64},
+         Case{LtUInt64, Type::i64, GtU, zero64},
+       }) {
+    auto* call = builder.makeCall("foo", {}, c.type);
+    auto* expr =
+      builder.makeBinary(c.wasmOp, call, builder.makeLocalGet(1, c.type));
+
+    EXPECT_EQ(LocalConstraint::parse(expr), std::nullopt);
+
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{1, Constraint{c.expectedOp, {c.expectedLit}}}));
+  }
+
+  // 3. Non-strict comparisons and equality emit nothing.
+  for (auto op : {EqInt32, NeInt32, LeSInt32, GeSInt32, LeUInt32, GeUInt32}) {
+    auto* call = builder.makeCall("foo", {}, Type::i32);
+    auto* leftLocal =
+      builder.makeBinary(op, builder.makeLocalGet(0, Type::i32), call);
+    auto parsedL = ParsedAndedConstraints::parse(leftLocal);
+    EXPECT_TRUE(parsedL.empty());
+    EXPECT_TRUE(parsedL.hasUnknown);
+
+    auto* rightLocal =
+      builder.makeBinary(op, call, builder.makeLocalGet(0, Type::i32));
+    auto parsedR = ParsedAndedConstraints::parse(rightLocal);
+    EXPECT_TRUE(parsedR.empty());
+    EXPECT_TRUE(parsedR.hasUnknown);
+  }
+
+  // 4. Float comparisons emit nothing.
+  for (auto [op, type] : {
+         std::pair{LtFloat32, Type::f32},
+         std::pair{GtFloat32, Type::f32},
+         std::pair{LtFloat64, Type::f64},
+         std::pair{GtFloat64, Type::f64},
+       }) {
+    auto* call = builder.makeCall("foo", {}, type);
+    auto* expr = builder.makeBinary(op, builder.makeLocalGet(0, type), call);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
+
+  // 5. LocalTee on left or right.
+  {
+    auto* tee =
+      builder.makeLocalTee(0, builder.makeCall("a", {}, Type::i32), Type::i32);
+    auto* expr =
+      builder.makeBinary(LtSInt32, tee, builder.makeCall("b", {}, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+  }
+  {
+    auto* tee =
+      builder.makeLocalTee(0, builder.makeCall("b", {}, Type::i32), Type::i32);
+    auto* expr =
+      builder.makeBinary(GtSInt32, builder.makeCall("a", {}, Type::i32), tee);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+  }
+
+  // 6. Nested LocalTee on an *unrelated* local inside the arbitrary expr must
+  // not cause false local interference (regression check against double-parsing
+  // localOperations).
+  {
+    auto* rhs =
+      builder.makeCall("foo",
+                       {builder.makeLocalTee(
+                         1, builder.makeCall("bar", {}, Type::i32), Type::i32)},
+                       Type::i32);
+    auto* expr =
+      builder.makeBinary(LtSInt32, builder.makeLocalGet(0, Type::i32), rhs);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+  }
+  {
+    auto* lhs =
+      builder.makeCall("foo",
+                       {builder.makeLocalTee(
+                         1, builder.makeCall("bar", {}, Type::i32), Type::i32)},
+                       Type::i32);
+    auto* expr =
+      builder.makeBinary(GtSInt32, lhs, builder.makeLocalGet(0, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+  }
+
+  // 7. Interference: modifying the compared local *after* reading it rejects
+  // the constraint.
+  {
+    auto* rhs =
+      builder.makeCall("foo",
+                       {builder.makeLocalTee(
+                         0, builder.makeCall("bar", {}, Type::i32), Type::i32)},
+                       Type::i32);
+    auto* expr =
+      builder.makeBinary(LtSInt32, builder.makeLocalGet(0, Type::i32), rhs);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+  }
+  {
+    auto* lhs =
+      builder.makeLocalTee(0, builder.makeCall("a", {}, Type::i32), Type::i32);
+    auto* rhs =
+      builder.makeCall("foo",
+                       {builder.makeLocalTee(
+                         0, builder.makeCall("b", {}, Type::i32), Type::i32)},
+                       Type::i32);
+    auto* expr = builder.makeBinary(LtSInt32, lhs, rhs);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+  }
+
+  // No interference when the tee happens *before* reading the local on the RHS.
+  {
+    auto* lhs =
+      builder.makeCall("foo",
+                       {builder.makeLocalTee(
+                         0, builder.makeCall("bar", {}, Type::i32), Type::i32)},
+                       Type::i32);
+    auto* expr =
+      builder.makeBinary(GtSInt32, lhs, builder.makeLocalGet(0, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+  }
+
+  // 8. Combined with AND.
+  {
+    auto* left = builder.makeBinary(GeSInt32,
+                                    builder.makeLocalGet(0, Type::i32),
+                                    builder.makeConst(Literal(int32_t(0))));
+    auto* right = builder.makeBinary(LtSInt32,
+                                     builder.makeLocalGet(0, Type::i32),
+                                     builder.makeCall("foo", {}, Type::i32));
+    auto* expr = builder.makeBinary(AndInt32, left, right);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 2);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{0, Constraint{GeS, {Literal(int32_t(0))}}}));
+    EXPECT_EQ(parsed[1], (LocalConstraint{0, Constraint{LtS, {maxI32}}}));
+    parsed.negate();
+    EXPECT_TRUE(parsed.empty());
+  }
+
+  // 9. EqZ of a strict inequality against an arbitrary expression must NOT
+  // negate the one-way proven bound.
+  {
+    auto* inner = builder.makeBinary(LtSInt32,
+                                     builder.makeLocalGet(0, Type::i32),
+                                     builder.makeCall("foo", {}, Type::i32));
+    auto* expr = builder.makeUnary(EqZInt32, inner);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
+
+  // 10. Unreachable operand emits nothing.
+  {
+    auto* expr = builder.makeBinary(
+      LtSInt32, builder.makeLocalGet(0, Type::i32), builder.makeUnreachable());
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
+  {
+    auto* expr = builder.makeBinary(
+      LtSInt32, builder.makeUnreachable(), builder.makeLocalGet(0, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
 }

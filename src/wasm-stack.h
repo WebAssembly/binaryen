@@ -23,6 +23,7 @@
 #include "ir/properties.h"
 #include "pass.h"
 #include "support/insert_ordered.h"
+#include "support/utilities.h"
 #include "wasm-binary.h"
 #include "wasm-traversal.h"
 #include "wasm.h"
@@ -62,29 +63,37 @@ public:
   StackInst(MixedArena&) {}
 
   enum Op {
-    Basic,         // an instruction directly corresponding to a
-                   // non-control-flow Binaryen IR node
-    BlockBegin,    // the beginning of a block
-    BlockEnd,      // the ending of a block
-    IfBegin,       // the beginning of a if
-    IfElse,        // the else of a if
-    IfEnd,         // the ending of a if
-    LoopBegin,     // the beginning of a loop
-    LoopEnd,       // the ending of a loop
-    TryBegin,      // the beginning of a try
-    Catch,         // the catch within a try
-    CatchAll,      // the catch_all within a try
-    Delegate,      // the delegate within a try
-    TryEnd,        // the ending of a try
-    TryTableBegin, // the beginning of a try_table
-    TryTableEnd    // the ending of a try_table
+    // An instruction directly corresponding to a non-control-flow Binaryen IR
+    // node.
+    Basic,
+    // The beginning of a control-flow construct.
+    ControlFlowBegin,
+    // The ending of a control-flow construct.
+    ControlFlowEnd,
+    // The else marker within an If.
+    IfElse,
+    // A typed catch clause within a legacy Try.
+    Catch,
+    // A catch_all clause within a legacy Try.
+    CatchAll,
+    // A delegate marker ending a legacy Try.
+    Delegate
   } op;
 
   Expression* origin; // the expression this originates from
 
-  // the type - usually identical to the origin type, but e.g. wasm has no
-  // unreachable blocks, they must be none
-  Type type;
+  // For control-flow begin instructions (ControlFlowBegin), the input
+  // parameter types of the control-flow block signature.
+  Type params = Type::none;
+
+  bool isControlFlow() const { return op != Basic; }
+  bool isControlFlowBegin() const { return op == ControlFlowBegin; }
+  bool isControlFlowEnd() const {
+    return op == ControlFlowEnd || op == Delegate;
+  }
+  bool isControlFlowBarrier() const {
+    return op != Basic && op != ControlFlowBegin;
+  }
 };
 
 using StackIR = std::vector<StackInst*>;
@@ -99,15 +108,19 @@ public:
       numLocalsByType(parent.getModule()->features),
       scratchLocals(parent.getModule()->features) {}
 
-  void visit(Expression* curr) {
+  void visit(Expression* curr, Type params = Type::none) {
     if (func) {
       parent.trackExpressionStart(curr, func);
     }
+    currParams = params;
     OverriddenVisitor<BinaryInstWriter>::visit(curr);
+    currParams = Type::none;
     if (func) {
       parent.trackExpressionEnd(curr, func);
     }
   }
+
+  void visit(StackInst* inst) { visit(inst->origin, inst->params); }
 
 #define DELEGATE(CLASS_TO_VISIT)                                               \
   void visit##CLASS_TO_VISIT(CLASS_TO_VISIT* curr);
@@ -156,6 +169,7 @@ private:
   BufferWithRandomAccess& o;
   Function* func = nullptr;
   bool DWARF;
+  Type currParams = Type::none;
 
   std::vector<Name> breakStack;
 
@@ -544,8 +558,8 @@ public:
 
   void emit(Expression* curr) { writer.visit(curr); }
   void emitHeader() {
-    if (func->prologLocation) {
-      parent.writeDebugLocation(*func->prologLocation);
+    if (!func->prologLocation.empty()) {
+      parent.writeDebugLocation(func->prologLocation);
     }
     writer.mapLocalsAndEmitHeader();
   }
@@ -557,8 +571,8 @@ public:
   void emitFunctionEnd() {
     // Indicate the debug location corresponding to the end opcode
     // that terminates the function code.
-    if (func->epilogLocation) {
-      parent.writeDebugLocation(*func->epilogLocation);
+    if (!func->epilogLocation.empty()) {
+      parent.writeDebugLocation(func->epilogLocation);
     } else {
       // The end opcode has no debug location.
       parent.writeNoDebugLocation();
@@ -598,11 +612,11 @@ public:
   // Get StackIR for a function, if it exists. (This allows some functions to
   // have it and others not, if we add such capability in the future.)
   StackIR* getStackIROrNull(Function* func) {
-    auto iter = analysis.map.find(func);
-    if (iter == analysis.map.end()) {
-      return nullptr;
-    }
-    return &iter->second;
+    return find_or_null(analysis.map, func);
+  }
+
+  const StackIR* getStackIROrNull(Function* func) const {
+    return find_or_null(analysis.map, func);
   }
 };
 
@@ -634,6 +648,8 @@ private:
 };
 
 // Stack IR optimizer
+struct LazyLocalGraph;
+
 class StackIROptimizer {
   Function* func;
   StackIR& insts;
@@ -652,14 +668,14 @@ private:
   void dce();
   void vacuum();
   void local2Stack();
+  void optimizeTupleTees(LazyLocalGraph& localGraph);
   void removeUnneededBlocks();
-  bool isControlFlowBarrier(StackInst* inst);
-  bool isControlFlowBegin(StackInst* inst);
-  bool isControlFlowEnd(StackInst* inst);
-  bool isControlFlow(StackInst* inst);
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
-  bool canRemoveSetGetPair(Index setIndex, Index getIndex);
+  bool isSingleUseSetGetPair(Index setIndex,
+                             Index getIndex,
+                             LazyLocalGraph& localGraph);
+  bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
   bool isConsumedBySymmetricOp(Index getIndex);
   std::unordered_set<LocalGet*> findStringViewDeferredGets();
 };
@@ -668,10 +684,8 @@ private:
 std::ostream&
 printStackIR(std::ostream& o, Module* module, const PassOptions& options);
 
-} // namespace wasm
-
-namespace std {
 std::ostream& operator<<(std::ostream& o, wasm::StackInst& inst);
-} // namespace std
+
+} // namespace wasm
 
 #endif // wasm_wasm_stack_h

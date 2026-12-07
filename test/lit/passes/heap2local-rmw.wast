@@ -3,26 +3,33 @@
 ;; RUN: foreach %s %t wasm-opt -all --heap2local -S -o - | filecheck %s
 
 (module
-  (type $i32 (struct (field (mut i32))))
-  (type $i64 (struct (field (mut i64))))
   ;; CHECK:      (type $struct (struct (field (mut (ref null $struct)))))
-  (type $struct (struct (field (mut (ref null $struct)))))
+
   ;; CHECK:      (type $1 (func (result i32)))
 
   ;; CHECK:      (type $2 (func (result i64)))
 
-  ;; CHECK:      (type $3 (func (param (ref null $struct)) (result (ref null $struct))))
-
-  ;; CHECK:      (type $4 (func (param (ref $struct))))
-
-  ;; CHECK:      (type $5 (func (param (ref null $struct) (ref null $struct)) (result (ref null $struct))))
-
-  ;; CHECK:      (type $6 (func (param i32) (result i32)))
-
   ;; CHECK:      (type $arr (array (mut i32)))
+
+  ;; CHECK:      (type $4 (func (param (ref null $struct)) (result (ref null $struct))))
+
+  ;; CHECK:      (type $i32 (struct (field (mut i32))))
+  (type $i32 (struct (field (mut i32))))
+  (type $i64 (struct (field (mut i64))))
+  (type $struct (struct (field (mut (ref null $struct)))))
   (type $arr (array (mut i32)))
 
-  ;; CHECK:      (func $escape-rmw (type $3) (param $0 (ref null $struct)) (result (ref null $struct))
+  ;; CHECK:      (type $6 (func (param (ref $struct))))
+
+  ;; CHECK:      (type $7 (func (param (ref null $struct) (ref null $struct)) (result (ref null $struct))))
+
+  ;; CHECK:      (type $8 (func (param i32) (result i32)))
+
+  ;; CHECK:      (type $9 (func))
+
+  ;; CHECK:      (type $10 (func (param (ref null $i32) (ref null $arr))))
+
+  ;; CHECK:      (func $escape-rmw (type $4) (param $0 (ref null $struct)) (result (ref null $struct))
   ;; CHECK-NEXT:  (struct.atomic.rmw.xchg $struct 0
   ;; CHECK-NEXT:   (local.get $0)
   ;; CHECK-NEXT:   (struct.new_default $struct)
@@ -36,7 +43,7 @@
     )
   )
 
-  ;; CHECK:      (func $escape-cmpxchg (type $3) (param $0 (ref null $struct)) (result (ref null $struct))
+  ;; CHECK:      (func $escape-cmpxchg (type $4) (param $0 (ref null $struct)) (result (ref null $struct))
   ;; CHECK-NEXT:  (struct.atomic.rmw.cmpxchg $struct 0
   ;; CHECK-NEXT:   (local.get $0)
   ;; CHECK-NEXT:   (local.get $0)
@@ -52,7 +59,7 @@
     )
   )
 
-  ;; CHECK:      (func $no-escape-cmpxchg-expected (type $3) (param $0 (ref null $struct)) (result (ref null $struct))
+  ;; CHECK:      (func $no-escape-cmpxchg-expected (type $4) (param $0 (ref null $struct)) (result (ref null $struct))
   ;; CHECK-NEXT:  (local $1 (ref null $struct))
   ;; CHECK-NEXT:  (local $2 (ref null $struct))
   ;; CHECK-NEXT:  (local.set $2
@@ -75,7 +82,8 @@
   ;; CHECK-NEXT: )
   (func $no-escape-cmpxchg-expected (param (ref null $struct)) (result (ref null $struct))
     ;; Allocations that flow into the cmpxchg `expected` operand do not escape
-    ;; and can be optimized, but do not require any fixups of the cmpxchg.
+    ;; and can never match the heap field, so the allocation is optimized and
+    ;; the cmpxchg is replaced with a struct.atomic.get.
     (struct.atomic.rmw.cmpxchg $struct 0
       (local.get 0)
       (struct.new_default $struct)
@@ -83,7 +91,7 @@
     )
   )
 
-  ;; CHECK:      (func $no-escape-cmpxchg-expected-null-ref (type $4) (param $x (ref $struct))
+  ;; CHECK:      (func $no-escape-cmpxchg-expected-null-ref (type $6) (param $x (ref $struct))
   ;; CHECK-NEXT:  (local $1 (ref null $struct))
   ;; CHECK-NEXT:  (local $2 nullref)
   ;; CHECK-NEXT:  (drop
@@ -608,7 +616,7 @@
     )
   )
 
-  ;; CHECK:      (func $rmw-xchg-ref (type $3) (param $0 (ref null $struct)) (result (ref null $struct))
+  ;; CHECK:      (func $rmw-xchg-ref (type $4) (param $0 (ref null $struct)) (result (ref null $struct))
   ;; CHECK-NEXT:  (local $1 (ref null $struct))
   ;; CHECK-NEXT:  (local $2 (ref null $struct))
   ;; CHECK-NEXT:  (local $3 (ref null $struct))
@@ -638,7 +646,7 @@
     )
   )
 
-  ;; CHECK:      (func $rmw-cmpxchg-ref (type $5) (param $0 (ref null $struct)) (param $1 (ref null $struct)) (result (ref null $struct))
+  ;; CHECK:      (func $rmw-cmpxchg-ref (type $7) (param $0 (ref null $struct)) (param $1 (ref null $struct)) (result (ref null $struct))
   ;; CHECK-NEXT:  (local $2 (ref null $struct))
   ;; CHECK-NEXT:  (local $3 (ref null $struct))
   ;; CHECK-NEXT:  (local $4 eqref)
@@ -775,9 +783,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $rmw-unreachable-value (result i32)
-    ;; When the value is unreachable, the whole expression is unreachable.
-    ;; We should not attempt to optimize this (it would hit an assertion
-    ;; on type == field.type since unreachable != i32).
+    ;; When the value operand is unreachable, the struct.atomic.rmw.add is
+    ;; unreachable and is skipped while still optimizing the struct.new_default.
     (struct.atomic.rmw.add $i32 0
       (struct.new_default $i32)
       (unreachable)
@@ -805,8 +812,9 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $cmpxchg-unreachable-expected (result i32)
-    ;; When the expected operand is unreachable, the whole expression is
-    ;; unreachable. We should not attempt to optimize this.
+    ;; When the expected operand is unreachable, the struct.atomic.rmw.cmpxchg
+    ;; is unreachable and is skipped while still optimizing the
+    ;; struct.new_default.
     (struct.atomic.rmw.cmpxchg $i32 0
       (struct.new_default $i32)
       (unreachable)
@@ -853,8 +861,8 @@
   ;; CHECK-NEXT:  (local.get $4)
   ;; CHECK-NEXT: )
   (func $array-rmw-add (result i32)
-    ;; Array atomic RMW on a non-escaping fixed-size array should be
-    ;; optimized: the array is converted to a struct, then to locals.
+    ;; Array atomic RMW with a constant index on a non-escaping fixed-size array
+    ;; should be lowered to locals.
     (array.atomic.rmw.add $arr
       (array.new_fixed $arr 2
         (i32.const 0)
@@ -926,7 +934,7 @@
     )
   )
 
-  ;; CHECK:      (func $array-rmw-nonconstant-index (type $6) (param $idx i32) (result i32)
+  ;; CHECK:      (func $array-rmw-nonconstant-index (type $8) (param $idx i32) (result i32)
   ;; CHECK-NEXT:  (array.atomic.rmw.add $arr
   ;; CHECK-NEXT:   (array.new_fixed $arr 2
   ;; CHECK-NEXT:    (i32.const 0)
@@ -937,8 +945,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $array-rmw-nonconstant-index (param $idx i32) (result i32)
-    ;; A non-constant index prevents the optimization, since Array2Struct
-    ;; needs to know which struct field to access at compile time.
+    ;; A non-constant index prevents the optimization, since we need to know
+    ;; which element local to access at compile time.
     (array.atomic.rmw.add $arr
       (array.new_fixed $arr 2
         (i32.const 0)
@@ -997,6 +1005,168 @@
       (i32.const 20)
     )
   )
+
+  ;; CHECK:      (func $array-rmw-nonzero-oob (type $9)
+  ;; CHECK-NEXT:  (local $0 i32)
+  ;; CHECK-NEXT:  (local $1 i32)
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (local $3 i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (local.set $0
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $1
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (local.set $2
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $3
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 10)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 20)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-rmw-nonzero-oob
+    ;; Out-of-bounds atomic RMW and cmpxchg on a non-empty array allocation.
+    (drop
+      (array.atomic.rmw.add $arr
+        (array.new_default $arr
+          (i32.const 2)
+        )
+        (i32.const 2)
+        (i32.const 1)
+      )
+    )
+    (drop
+      (array.atomic.rmw.cmpxchg $arr
+        (array.new_default $arr
+          (i32.const 2)
+        )
+        (i32.const 2)
+        (i32.const 10)
+        (i32.const 20)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $rmw-other-and-unreachable (type $10) (param $i (ref null $i32)) (param $a (ref null $arr))
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.add $i32 0
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.add $arr
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.cmpxchg $arr
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block ;; (replaces unreachable ArrayRMW we can't emit)
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $rmw-other-and-unreachable (param $i (ref null $i32)) (param $a (ref null $arr))
+    ;; Exercise unoptimized and unreachable atomic ops alongside an optimized
+    ;; allocation.
+    (drop
+      (struct.new_default $i32)
+    )
+    (drop
+      (struct.atomic.rmw.add $i32 0
+        (local.get $i)
+        (i32.const 1)
+      )
+    )
+    (drop
+      (array.atomic.rmw.add $arr
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+      )
+    )
+    (drop
+      (array.atomic.rmw.cmpxchg $arr
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+        (i32.const 2)
+      )
+    )
+    (if
+      (i32.const 0)
+      (then
+        (drop
+          (array.atomic.rmw.add $arr
+            (unreachable)
+            (i32.const 0)
+            (i32.const 1)
+          )
+        )
+      )
+    )
+  )
 )
 
 (module
@@ -1010,16 +1180,15 @@
   ;; CHECK:      (type $2 (func))
 
   ;; CHECK:      (func $cmpxchg-expected-first (type $2)
-  ;; CHECK-NEXT:  (local $0 i32)
-  ;; CHECK-NEXT:  (local $1 (ref null (exact $struct)))
+  ;; CHECK-NEXT:  (local $0 (ref null $array))
+  ;; CHECK-NEXT:  (local $1 i32)
   ;; CHECK-NEXT:  (local $2 i32)
   ;; CHECK-NEXT:  (local $3 i32)
-  ;; CHECK-NEXT:  (local $4 (ref null $array))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result (ref null $array))
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $4
+  ;; CHECK-NEXT:      (local.set $0
   ;; CHECK-NEXT:       (ref.null none)
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null none)
@@ -1027,7 +1196,7 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $0
+  ;; CHECK-NEXT:      (local.set $1
   ;; CHECK-NEXT:       (i32.const 0)
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null none)
@@ -1044,28 +1213,18 @@
   ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (block (result (ref null $array))
-  ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (local.get $4)
-  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $cmpxchg-expected-first
+    ;; All three operands are non-escaping allocations (mixing struct and array
+    ;; types). Because `expected` does not escape, the cmpxchg can never store
+    ;; `replacement`, so all three allocations are optimized.
     (drop
       (struct.atomic.rmw.cmpxchg $struct 0
         (struct.new_default $struct)
-        ;; This will be optimized out before the previous `ref` operand because
-        ;; array allocations are processed before struct allocations. If we did
-        ;; not handle flows from `expected` specially, we would incorrectly
-        ;; refinalize the cmpxchg to have the array replacement type, then get
-        ;; confused and crash when later processing the `ref` operand.
         (array.new_default $array (i32.const 1))
-        ;; Normally replacements escape and cannot be optimized, but the cmpxchg
-        ;; is replaced when `expected` is processed, so we end up seeing that
-        ;; this doesn't escape.
         (array.new_default $array (i32.const 2))
       )
     )
@@ -1084,14 +1243,13 @@
 
   ;; CHECK:      (func $cmpxchg-expected-first (type $2) (result (ref $array))
   ;; CHECK-NEXT:  (local $array (ref $array))
-  ;; CHECK-NEXT:  (local $1 i32)
-  ;; CHECK-NEXT:  (local $2 (ref null (exact $struct)))
-  ;; CHECK-NEXT:  (local $3 (ref null $array))
+  ;; CHECK-NEXT:  (local $1 (ref null $array))
+  ;; CHECK-NEXT:  (local $2 i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result (ref null $array))
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $3
+  ;; CHECK-NEXT:      (local.set $1
   ;; CHECK-NEXT:       (ref.null none)
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null none)
@@ -1099,7 +1257,7 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $1
+  ;; CHECK-NEXT:      (local.set $2
   ;; CHECK-NEXT:       (i32.const 0)
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null none)
@@ -1112,19 +1270,14 @@
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (block (result (ref null $array))
-  ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (local.get $3)
-  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (local.get $array)
   ;; CHECK-NEXT: )
   (func $cmpxchg-expected-first (result (ref $array))
-    ;; Same as before, but now the replacement still escapes. Nothing should go
-    ;; wrong.
+    ;; Same as before, but now `replacement` escapes via a local, so only `ref`
+    ;; and `expected` are optimized.
     (local $array (ref $array))
     (drop
       (struct.atomic.rmw.cmpxchg $struct 0
@@ -1141,82 +1294,15 @@
 
 (module
   (rec
-    ;; CHECK:      (type $0 (func))
-
-    ;; CHECK:      (rec
-    ;; CHECK-NEXT:  (type $inner (array i8))
     (type $inner (array i8))
-    ;; CHECK:       (type $struct (struct (field (mut eqref))))
     (type $struct (struct (field (mut eqref))))
-    ;; CHECK:       (type $array (array (mut eqref)))
     (type $array (array (field (mut eqref))))
   )
+  ;; CHECK:      (type $0 (func))
+
   ;; CHECK:      (func $test-cmpxchg-scratch-oob (type $0)
   ;; CHECK-NEXT:  (local $a arrayref)
-  ;; CHECK-NEXT:  (local $1 (ref null (exact $struct)))
-  ;; CHECK-NEXT:  (local $2 eqref)
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (block (result nullref)
-  ;; CHECK-NEXT:    (ref.null none)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (block (result eqref)
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (local.set $2
-  ;; CHECK-NEXT:       (ref.null none)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (block (result nullref)
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (block (result eqref)
-  ;; CHECK-NEXT:     (drop
-  ;; CHECK-NEXT:      (ref.null none)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (local.get $2)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (unreachable)
-  ;; CHECK-NEXT: )
-  (func $test-cmpxchg-scratch-oob
-    (local $a arrayref)
-    ;; This allocation and set get optimized, creating the LocalGraph flower.
-    (local.set $a
-      (array.new_fixed $inner 0)
-    )
-    (drop
-      ;; Then `expected` gets optimized, creating a new scratch local. Since the
-      ;; flower is already created, the index of the scratch local would be out
-      ;; of bounds if we tried to look it up in the original LocalGraph. This
-      ;; still works fine because we reset the LocalGraph after each
-      ;; optimization.
-      (struct.atomic.rmw.cmpxchg $struct 0
-        (struct.new_default $struct)
-        (array.new_fixed $inner 0)
-        (array.new_fixed $inner 0)
-      )
-    )
-    (unreachable)
-  )
-
-  ;; CHECK:      (func $test-cmpxchg-scratch-oob-array (type $0)
-  ;; CHECK-NEXT:  (local $a arrayref)
   ;; CHECK-NEXT:  (local $1 eqref)
-  ;; CHECK-NEXT:  (local $2 eqref)
-  ;; CHECK-NEXT:  (local $3 eqref)
-  ;; CHECK-NEXT:  (local $4 eqref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result nullref)
   ;; CHECK-NEXT:    (ref.null none)
@@ -1242,33 +1328,63 @@
   ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (local.get $1)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (if
-  ;; CHECK-NEXT:     (block (result i32)
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (local.get $1)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (unreachable)
+  ;; CHECK-NEXT: )
+  (func $test-cmpxchg-scratch-oob
+    ;; Adding locals while lowering allocations and struct.atomic.rmw.cmpxchg
+    ;; must not interfere with local reachability analysis of earlier locals.
+    (local $a arrayref)
+    (local.set $a
+      (array.new_fixed $inner 0)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (struct.new_default $struct)
+        (array.new_fixed $inner 0)
+        (array.new_fixed $inner 0)
+      )
+    )
+    (unreachable)
+  )
+
+  ;; CHECK:      (func $test-cmpxchg-scratch-oob-array (type $0)
+  ;; CHECK-NEXT:  (local $a arrayref)
+  ;; CHECK-NEXT:  (local $1 eqref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result eqref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (local.set $1
   ;; CHECK-NEXT:       (ref.null none)
   ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (i32.const 0)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (ref.null none)
-  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $2)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result nullref)
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $test-cmpxchg-scratch-oob-array
-    ;; Same as above, but accessing an array type. `ref` is always processed
-    ;; first, so we do not have the same problem to avoid.
+    ;; Same as above, but with array.atomic.rmw.cmpxchg.
     (local $a arrayref)
     (local.set $a
       (array.new_fixed $inner 0)
@@ -1306,9 +1422,6 @@
   ;; CHECK:      (func $cmpxchg-non-nullable-field (type $4)
   ;; CHECK-NEXT:  (local $0 (ref $inner))
   ;; CHECK-NEXT:  (local $1 (ref $inner))
-  ;; CHECK-NEXT:  (local $2 (ref $inner))
-  ;; CHECK-NEXT:  (local $3 eqref)
-  ;; CHECK-NEXT:  (local $4 (ref $inner))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result (ref $inner))
   ;; CHECK-NEXT:    (drop
@@ -1332,36 +1445,19 @@
   ;; CHECK-NEXT:      (ref.null none)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (local.get $0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (if
-  ;; CHECK-NEXT:     (block (result i32)
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (local.get $0)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (ref.null none)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (i32.const 0)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (ref.null none)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $2)
+  ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $cmpxchg-non-nullable-field
     (drop
       (struct.atomic.rmw.cmpxchg $outer 0
-        ;; When `ref` gets optimized, we need to make sure the scratch local for
-        ;; `expected` is nullable, even though the operand and field are both
-        ;; non-nullable. This avoids type errors when we later optimize the
-        ;; `expected` field and make it a nullref.
+        ;; Even when the field, `expected`, and `replacement` are non-nullable,
+        ;; optimizing `expected` and `replacement` to nulls is valid because the
+        ;; never-matching cmpxchg drops them and reads the `(ref $inner)` field
+        ;; local.
+        ;; TODO: Track struct field edges so the nested $inner allocation is
+        ;; optimized too.
         (struct.new $outer
           (struct.new_default $inner)
         )
@@ -1374,9 +1470,6 @@
   ;; CHECK:      (func $cmpxchg-non-nullable-field-shared (type $4)
   ;; CHECK-NEXT:  (local $0 (ref $shared-inner))
   ;; CHECK-NEXT:  (local $1 (ref $shared-inner))
-  ;; CHECK-NEXT:  (local $2 (ref $shared-inner))
-  ;; CHECK-NEXT:  (local $3 (ref null (shared eq)))
-  ;; CHECK-NEXT:  (local $4 (ref $shared-inner))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result (ref $shared-inner))
   ;; CHECK-NEXT:    (drop
@@ -1400,34 +1493,15 @@
   ;; CHECK-NEXT:      (ref.null (shared none))
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (local.get $0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (if
-  ;; CHECK-NEXT:     (block (result i32)
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (local.get $0)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (ref.null (shared none))
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (i32.const 0)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (ref.null (shared none))
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $2)
+  ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $cmpxchg-non-nullable-field-shared
     (drop
       (struct.atomic.rmw.cmpxchg $shared-outer 0
-        ;; Same, but now with shared types. The scratch local must be a shared
-        ;; eqref.
+        ;; Same, but with shared types, dropping shared nulls and reading the
+        ;; `(ref $shared-inner)` field local.
         (struct.new $shared-outer
           (struct.new_default $shared-inner)
         )
@@ -1579,10 +1653,8 @@
       (struct.atomic.rmw.cmpxchg $struct 0
         (local.get $struct)
         ;; This `expected` allocation does not escape, so it will be optimized.
-        ;; When we convert the array to a struct, we have to make sure it
-        ;; becomes a shared struct so that when we later optimize out the
-        ;; allocation, we know to replace it with a shared null. If we don't, we
-        ;; will end up with a non-shared null here, which would be invalid.
+        ;; Because the array is shared, we must replace it with a shared null; a
+        ;; non-shared null here would fail validation.
         (array.new_fixed $array 0)
         (unreachable)
       )
@@ -1593,6 +1665,7 @@
 (module
   ;; CHECK:      (type $array (array (mut eqref)))
   (type $array (array (mut eqref)))
+  (type $struct (struct (field (mut eqref))))
 
   ;; CHECK:      (type $1 (func (param (ref $array))))
 
@@ -1630,9 +1703,9 @@
   ;; CHECK-NEXT: )
   (func $array-cmpxchg-expected (param $array (ref $array))
     (drop
-      ;; We should not convert this to a struct cmpxchg because we do not
-      ;; optimize the `ref`. We should still be able to optimize the `expected`
-      ;; field, though.
+      ;; Even when `ref` is not optimized, we can still optimize the
+      ;; non-escaping `expected` allocation and replace the cmpxchg with an
+      ;; array.atomic.get.
       (array.atomic.rmw.cmpxchg $array
         (local.get $array)
         (i32.const 0)
@@ -1704,20 +1777,124 @@
 )
 
 (module
+  ;; CHECK:      (type $struct (struct (field (mut eqref))))
+
   ;; CHECK:      (type $array (array (mut eqref)))
   (type $array (array (mut eqref)))
-  ;; CHECK:      (type $1 (func (param (ref $array))))
+  (type $struct (struct (field (mut eqref))))
+  ;; CHECK:      (type $2 (func (param (ref $array))))
 
-  ;; CHECK:      (type $2 (func (result i32)))
+  ;; CHECK:      (type $3 (func (result i32)))
 
-  ;; CHECK:      (type $3 (func (result eqref)))
+  ;; CHECK:      (type $4 (func (result eqref)))
 
-  ;; CHECK:      (import "" "" (func $effect-i32 (type $2) (result i32)))
+  ;; CHECK:      (type $5 (func (param (ref $struct) (ref $struct)) (result eqref)))
+
+  ;; CHECK:      (type $6 (func (param (ref $struct))))
+
+  ;; CHECK:      (type $7 (func (param eqref) (result eqref)))
+
+  ;; CHECK:      (import "" "" (func $effect-i32 (type $3) (result i32)))
   (import "" "" (func $effect-i32 (result i32)))
-  ;; CHECK:      (import "" "" (func $effect-eq (type $3) (result eqref)))
+  ;; CHECK:      (import "" "" (func $effect-eq (type $4) (result eqref)))
   (import "" "" (func $effect-eq (result eqref)))
 
-  ;; CHECK:      (func $array-cmpxchg-expected-index-effect (type $1) (param $array (ref $array))
+  ;; CHECK:      (func $cmpxchg-expected-ref-effects (type $5) (param $s (ref $struct)) (param $other (ref $struct)) (result eqref)
+  ;; CHECK-NEXT:  (local $2 eqref)
+  ;; CHECK-NEXT:  (local $3 (ref null $struct))
+  ;; CHECK-NEXT:  (local.set $3
+  ;; CHECK-NEXT:   (local.get $s)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (local.set $s
+  ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (block (result nullref)
+  ;; CHECK-NEXT:     (local.set $2
+  ;; CHECK-NEXT:      (ref.null none)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect-eq)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:   (local.get $3)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-expected-ref-effects (param $s (ref $struct)) (param $other (ref $struct)) (result eqref)
+    ;; Localizes `ref` before `expected` mutates `$s`, and preserves
+    ;; `replacement`'s call effect before emitting struct.atomic.get.
+    (struct.atomic.rmw.cmpxchg $struct 0
+      (local.get $s)
+      (block (result (ref $struct))
+        (local.set $s
+          (local.get $other)
+        )
+        (struct.new_default $struct)
+      )
+      (call $effect-eq)
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-expected-trapping-preserve-effects (type $6) (param $s (ref $struct))
+  ;; CHECK-NEXT:  (local $1 eqref)
+  ;; CHECK-NEXT:  (local $2 (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result eqref)
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (block (result (ref $struct))
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (call $effect-i32)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.get $s)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (block (result nullref)
+  ;; CHECK-NEXT:        (local.set $1
+  ;; CHECK-NEXT:         (ref.null none)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call $effect-eq)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-expected-trapping-preserve-effects (param $s (ref $struct))
+    ;; Even when expected traps in a failing cast, preceding side effects in
+    ;; `ref` are preserved before the trap and trailing operands are dropped.
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (block (result (ref $struct))
+          (drop
+            (call $effect-i32)
+          )
+          (local.get $s)
+        )
+        (ref.cast (ref $array)
+          (struct.new_default $struct)
+        )
+        (call $effect-eq)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-expected-index-effect (type $2) (param $array (ref $array))
   ;; CHECK-NEXT:  (local $1 eqref)
   ;; CHECK-NEXT:  (local $2 (ref null $array))
   ;; CHECK-NEXT:  (local $3 i32)
@@ -1760,7 +1937,7 @@
     )
   )
 
-  ;; CHECK:      (func $array-cmpxchg-expected-index-oob (type $1) (param $array (ref $array))
+  ;; CHECK:      (func $array-cmpxchg-expected-index-oob (type $2) (param $array (ref $array))
   ;; CHECK-NEXT:  (local $1 eqref)
   ;; CHECK-NEXT:  (local $2 (ref null $array))
   ;; CHECK-NEXT:  (local $3 i32)
@@ -1793,7 +1970,7 @@
   (func $array-cmpxchg-expected-index-oob (param $array (ref $array))
     (drop
       ;; Now the index is constant but surely out-of-bounds. We still optimize
-      ;; the same, way leaving the array.atomic.get to trap.
+      ;; the same way, leaving the array.atomic.get to trap.
       (array.atomic.rmw.cmpxchg $array
         (local.get $array)
         (i32.const -1)
@@ -1802,20 +1979,70 @@
       )
     )
   )
+
+  ;; CHECK:      (func $array-cmpxchg-ref-unoptimized-expected (type $7) (param $expected eqref) (result eqref)
+  ;; CHECK-NEXT:  (local $1 eqref)
+  ;; CHECK-NEXT:  (local $2 eqref)
+  ;; CHECK-NEXT:  (local $3 eqref)
+  ;; CHECK-NEXT:  (local $4 eqref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result nullref)
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $3
+  ;; CHECK-NEXT:   (local.get $expected)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $4
+  ;; CHECK-NEXT:   (call $effect-eq)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $2
+  ;; CHECK-NEXT:   (local.get $1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (ref.eq
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:    (local.get $3)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (local.get $4)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $2)
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-ref-unoptimized-expected (param $expected eqref) (result eqref)
+    ;; Reference-element array with unescaped array ref and unoptimized
+    ;; expected emits the eqref scratch local and ref.eq comparison.
+    (array.atomic.rmw.cmpxchg $array
+      (array.new_default $array
+        (i32.const 1)
+      )
+      (i32.const 0)
+      (local.get $expected)
+      (call $effect-eq)
+    )
+  )
 )
 
 (module
   ;; CHECK:      (type $struct (shared (struct (field (mut (ref null $struct))))))
   (type $struct (shared (struct (field (mut (ref null $struct))))))
-  ;; CHECK:      (type $1 (func (result i32)))
+  ;; CHECK:      (type $1 (func (param (ref $struct)) (result (ref null $struct))))
 
-  ;; CHECK:      (func $must-optimize-ref-eq (type $1) (result i32)
+  ;; CHECK:      (type $2 (func (param (ref $struct))))
+
+  ;; CHECK:      (type $3 (func (result i32)))
+
+  ;; CHECK:      (func $must-optimize-ref-eq (type $3) (result i32)
   ;; CHECK-NEXT:  (local $local (ref null $struct))
   ;; CHECK-NEXT:  (local $1 (ref null $struct))
   ;; CHECK-NEXT:  (local $2 (ref null $struct))
-  ;; CHECK-NEXT:  (local $3 (ref null (shared eq)))
-  ;; CHECK-NEXT:  (local $4 (ref null $struct))
-  ;; CHECK-NEXT:  (local $5 (ref null $struct))
+  ;; CHECK-NEXT:  (local $3 (ref null $struct))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result (ref null $struct))
   ;; CHECK-NEXT:    (drop
@@ -1828,35 +2055,21 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block (result (ref null (shared none)))
-  ;; CHECK-NEXT:      (local.set $5
+  ;; CHECK-NEXT:      (local.set $2
   ;; CHECK-NEXT:       (ref.null (shared none))
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:      (ref.null (shared none))
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $4
-  ;; CHECK-NEXT:     (struct.new_default $struct)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.set $2
-  ;; CHECK-NEXT:     (local.get $1)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (if
-  ;; CHECK-NEXT:     (block (result i32)
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (local.get $1)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (local.set $3
   ;; CHECK-NEXT:       (ref.null (shared none))
   ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (i32.const 0)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (local.set $1
-  ;; CHECK-NEXT:       (local.get $4)
-  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null (shared none))
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (local.get $2)
+  ;; CHECK-NEXT:    (local.get $1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (ref.is_null
@@ -1869,51 +2082,292 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $must-optimize-ref-eq (result i32)
+    ;; `ref`, `expected`, and `replacement` are all distinct non-escaping
+    ;; allocations. Because `expected` cannot match the null-initialized field
+    ;; of `ref`, `replacement` does not escape either: all three allocations are
+    ;; optimized, the cmpxchg drops its operands without writing `replacement`
+    ;; to the field local, and the trailing struct.get still reads null.
     (local $local (ref null $struct))
     (drop
-      ;; 2. Next this will be optimized. The local from (1) representing field 0
-      ;; will be compared with a local holding the expected value below. This
-      ;; ref.eq comparison should fail if we optimize correctly, leaving the
-      ;; local from (1) with its default null value.
       (struct.atomic.rmw.cmpxchg acqrel acqrel $struct 0
         (local.tee $local
-          ;; 1. This will be optimized. The local representing field 0 will be
-          ;; set to null.
           (struct.new_default $struct)
         )
-        ;; 3. This is the next allocation to be optimized. When it is replaced
-        ;; with a ref.null, it would cause the ref.eq comparison created in (2)
-        ;; to start succeeding incorrectly, except that we optimize the ref.eq
-        ;; when we see that this allocation flows only into one side of it.
-        (struct.new_default $struct) ;; Expected
-        ;; 4. This allocation is not optimized, so we would end up incorrectly
-        ;; writing this non-null value into the local from (1) if we had not
-        ;; optimized the ref.eq.
-        (struct.new_default $struct) ;; Replacement
+        (struct.new_default $struct)
+        (struct.new_default $struct)
       )
     )
     (ref.is_null
-      ;; This is replaced with a get of the local from (1), which would
-      ;; incorrectly contain the non-null replacement value if we had not
-      ;; optimized the ref.eq.
       (struct.get $struct 0 (local.get $local))
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-expected-and-replacement-unescaped (type $1) (param $s (ref $struct)) (result (ref null $struct))
+  ;; CHECK-NEXT:  (local $1 (ref null $struct))
+  ;; CHECK-NEXT:  (local $2 (ref null $struct))
+  ;; CHECK-NEXT:  (local $3 (ref null $struct))
+  ;; CHECK-NEXT:  (local.set $3
+  ;; CHECK-NEXT:   (local.get $s)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:   (local.get $3)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-expected-and-replacement-unescaped (param $s (ref $struct)) (result (ref null $struct))
+    ;; Conditional cmpxchg escape: unescaped expected allows replacement to
+    ;; stay unescaped too when neither escapes elsewhere.
+    (struct.atomic.rmw.cmpxchg $struct 0
+      (local.get $s)
+      (struct.new_default $struct)
+      (struct.new_default $struct)
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-expected-escaped-escapes-replacement (type $1) (param $s (ref $struct)) (result (ref null $struct))
+  ;; CHECK-NEXT:  (local $exp (ref null $struct))
+  ;; CHECK-NEXT:  (local.set $exp
+  ;; CHECK-NEXT:   (struct.new_default $struct)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $struct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (local.get $exp)
+  ;; CHECK-NEXT:    (struct.new_default $struct)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $exp)
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-expected-escaped-escapes-replacement (param $s (ref $struct)) (result (ref null $struct))
+    (local $exp (ref null $struct))
+    ;; Escaping expected forces replacement to escape too.
+    (local.set $exp
+      (struct.new_default $struct)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $exp)
+        (struct.new_default $struct)
+      )
+    )
+    (local.get $exp)
+  )
+
+  ;; CHECK:      (func $cmpxchg-self-expected-replacement (type $2) (param $s (ref $struct))
+  ;; CHECK-NEXT:  (local $x (ref null $struct))
+  ;; CHECK-NEXT:  (local $2 (ref null $struct))
+  ;; CHECK-NEXT:  (local $3 (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null $struct))
+  ;; CHECK-NEXT:    (local.set $3
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:     (local.get $3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-self-expected-replacement (param $s (ref $struct))
+    (local $x (ref null $struct))
+    ;; Self-dependency in escape graph keeps $x unescaped.
+    (local.set $x
+      (struct.new_default $struct)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $x)
+        (local.get $x)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-multi-hop-chain (type $1) (param $s (ref $struct)) (result (ref null $struct))
+  ;; CHECK-NEXT:  (local $a (ref null $struct))
+  ;; CHECK-NEXT:  (local $b (ref null $struct))
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (struct.new_default $struct)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $b
+  ;; CHECK-NEXT:   (struct.new_default $struct)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $struct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (local.get $b)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $struct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (local.get $b)
+  ;; CHECK-NEXT:    (struct.new_default $struct)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $a)
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-multi-hop-chain (param $s (ref $struct)) (result (ref null $struct))
+    (local $a (ref null $struct))
+    (local $b (ref null $struct))
+    ;; Transitive escape chain: A -> B -> C where A escapes via return.
+    (local.set $a
+      (struct.new_default $struct)
+    )
+    (local.set $b
+      (struct.new_default $struct)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $a)
+        (local.get $b)
+      )
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $b)
+        (struct.new_default $struct)
+      )
+    )
+    (local.get $a)
+  )
+
+  ;; CHECK:      (func $cmpxchg-mutual-cycle (type $2) (param $s (ref $struct))
+  ;; CHECK-NEXT:  (local $a (ref null $struct))
+  ;; CHECK-NEXT:  (local $b (ref null $struct))
+  ;; CHECK-NEXT:  (local $3 (ref null $struct))
+  ;; CHECK-NEXT:  (local $4 (ref null $struct))
+  ;; CHECK-NEXT:  (local $5 (ref null $struct))
+  ;; CHECK-NEXT:  (local $6 (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $3
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $4
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null $struct))
+  ;; CHECK-NEXT:    (local.set $5
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:     (local.get $5)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null $struct))
+  ;; CHECK-NEXT:    (local.set $6
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $struct 0
+  ;; CHECK-NEXT:     (local.get $6)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-mutual-cycle (param $s (ref $struct))
+    (local $a (ref null $struct))
+    (local $b (ref null $struct))
+    ;; Mutual escape cycle A <-> B where neither escapes elsewhere optimizes
+    ;; both allocations cleanly.
+    (local.set $a
+      (struct.new_default $struct)
+    )
+    (local.set $b
+      (struct.new_default $struct)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $a)
+        (local.get $b)
+      )
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $struct 0
+        (local.get $s)
+        (local.get $b)
+        (local.get $a)
+      )
     )
   )
 )
 
 (module
-  (type $s0 (shared (struct (field (mut (ref null (shared eq)))))))
-  ;; CHECK:      (type $0 (func))
-
   ;; CHECK:      (type $s1 (shared (struct)))
 
   ;; CHECK:      (type $a0 (shared (array (mut (ref null (shared eq))))))
+
+  ;; CHECK:      (type $s0 (shared (struct (field (mut (ref null (shared eq)))))))
+  (type $s0 (shared (struct (field (mut (ref null (shared eq)))))))
   (type $a0 (shared (array (mut (ref null (shared eq))))))
   (type $s1 (shared (struct)))
 
   ;; CHECK:      (type $3 (func (param (ref $a0))))
 
-  ;; CHECK:      (func $cmpxchg-became-unreachable-ref (type $0)
+  ;; CHECK:      (type $4 (func (param (ref $s0))))
+
+  ;; CHECK:      (type $5 (func))
+
+  ;; CHECK:      (type $6 (func (param (ref null $s1)) (result (ref null (shared eq)))))
+
+  ;; CHECK:      (func $cmpxchg-became-unreachable-ref (type $5)
   ;; CHECK-NEXT:  (local $x (ref null $s1))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block ;; (replaces unreachable StructCmpxchg we can't emit)
@@ -1939,9 +2393,9 @@
   ;; CHECK-NEXT: )
   (func $cmpxchg-became-unreachable-ref
     ;; The allocation flows into both a failing cast in `ref` and into
-    ;; `expected`. During the post-order walk, `ref` is replaced with an
-    ;; unreachable block before the cmpxchg is visited (and before ReFinalize
-    ;; runs), so `visitStructCmpxchg` must check for an unreachable `ref`.
+    ;; `expected`. During the post-order rewrite, `ref` is replaced with a
+    ;; trapping block before the cmpxchg is visited, so the cmpxchg is left for
+    ;; refinalization once its `ref` becomes unreachable.
     (local $x (ref null $s1))
     (drop
       (struct.atomic.rmw.cmpxchg $s0 0
@@ -1956,7 +2410,7 @@
     )
   )
 
-  ;; CHECK:      (func $array-cmpxchg-became-unreachable-ref (type $0)
+  ;; CHECK:      (func $array-cmpxchg-became-unreachable-ref (type $5)
   ;; CHECK-NEXT:  (local $x (ref null $s1))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block ;; (replaces unreachable ArrayCmpxchg we can't emit)
@@ -2021,6 +2475,540 @@
         (struct.new_default $s1)
         (unreachable)
       )
+    )
+  )
+
+  ;; CHECK:      (func $array-rmw-xchg-ref (type $6) (param $r (ref null $s1)) (result (ref null (shared eq)))
+  ;; CHECK-NEXT:  (local $1 (ref null (shared eq)))
+  ;; CHECK-NEXT:  (local $2 (ref null (shared eq)))
+  ;; CHECK-NEXT:  (local $3 (ref null (shared eq)))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $3
+  ;; CHECK-NEXT:   (local.get $r)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $2
+  ;; CHECK-NEXT:   (local.get $1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $1
+  ;; CHECK-NEXT:   (local.get $3)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $2)
+  ;; CHECK-NEXT: )
+  (func $array-rmw-xchg-ref (param $r (ref null $s1)) (result (ref null (shared eq)))
+    ;; Non-escaping ref array with ref atomic RMW xchg.
+    (array.atomic.rmw.xchg $a0
+      (array.new_default $a0
+        (i32.const 1)
+      )
+      (i32.const 0)
+      (local.get $r)
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-unknown-replacement (type $4) (param $s (ref $s0))
+  ;; CHECK-NEXT:  (local $1 (ref null $s0))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared eq)))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $s0 0
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-unknown-replacement (param $s (ref $s0))
+    ;; Candidate expected operand with unknown null replacement on
+    ;; struct.atomic.rmw.cmpxchg.
+    (drop
+      (struct.atomic.rmw.cmpxchg $s0 0
+        (local.get $s)
+        (struct.new_default $s1)
+        (ref.null (shared none))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-unknown-expected (type $4) (param $s (ref $s0))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $s0 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:    (struct.new_default $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-unknown-expected (param $s (ref $s0))
+    ;; Unknown null expected operand forces candidate replacement to escape
+    ;; while an unrelated non-escaping allocation is still optimized.
+    (drop
+      (struct.new_default $s1)
+    )
+    (drop
+      (struct.atomic.rmw.cmpxchg $s0 0
+        (local.get $s)
+        (ref.null (shared eq))
+        (struct.new_default $s1)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-unknown-replacement (type $3) (param $a (ref $a0))
+  ;; CHECK-NEXT:  (local $1 (ref null $a0))
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref null (shared eq)))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (array.atomic.get $a0
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-unknown-replacement (param $a (ref $a0))
+    ;; Candidate expected operand with unknown null replacement on
+    ;; array.atomic.rmw.cmpxchg.
+    (drop
+      (array.atomic.rmw.cmpxchg $a0
+        (local.get $a)
+        (i32.const 0)
+        (struct.new_default $s1)
+        (ref.null (shared none))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-unknown-expected (type $3) (param $a (ref $a0))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.cmpxchg $a0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:    (struct.new_default $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-unknown-expected (param $a (ref $a0))
+    ;; Unknown null expected operand on array.atomic.rmw.cmpxchg forces
+    ;; replacement to escape.
+    (drop
+      (array.atomic.rmw.cmpxchg $a0
+        (local.get $a)
+        (i32.const 0)
+        (ref.null (shared eq))
+        (struct.new_default $s1)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-mixed-expected (type $4) (param $s (ref $s0))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $s0 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (select (result (ref null (exact $s1)))
+  ;; CHECK-NEXT:     (struct.new_default $s1)
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.new_default $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-mixed-expected (param $s (ref $s0))
+    ;; Merging a candidate allocation with null in expected forces replacement
+    ;; to escape.
+    (drop
+      (struct.atomic.rmw.cmpxchg $s0 0
+        (local.get $s)
+        (select (result (ref null (shared eq)))
+          (struct.new_default $s1)
+          (ref.null (shared eq))
+          (i32.const 0)
+        )
+        (struct.new_default $s1)
+      )
+    )
+  )
+)
+
+(module
+  (rec
+    ;; CHECK:      (rec
+    ;; CHECK-NEXT:  (type $outer (shared (struct (field (mut (ref $inner))))))
+    (type $outer (shared (struct (field (mut (ref $inner))))))
+    ;; CHECK:       (type $inner (shared (struct)))
+    (type $inner (shared (struct)))
+    ;; CHECK:       (type $other (shared (struct)))
+    (type $other (shared (struct)))
+  )
+
+  ;; CHECK:      (type $arr (shared (array (mut (ref $inner)))))
+  (type $arr (shared (array (mut (ref $inner)))))
+
+
+  ;; CHECK:      (type $4 (func (param (ref $outer))))
+
+  ;; CHECK:      (type $5 (func))
+
+  ;; CHECK:      (type $6 (func (param (ref $arr))))
+
+  ;; CHECK:      (type $7 (func (param (ref $arr) i32)))
+
+  ;; CHECK:      (type $8 (func (result (ref $inner))))
+
+  ;; CHECK:      (func $cmpxchg-trapping-expected-nonnull-replacement (type $4) (param $s (ref $outer))
+  ;; CHECK-NEXT:  (local $1 (ref null $outer))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref $inner))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:        (ref.null (shared none))
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (struct.atomic.get $outer 0
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-trapping-expected-nonnull-replacement (param $s (ref $outer))
+    ;; When expected traps in a failing cast, struct.atomic.rmw.cmpxchg never
+    ;; executes, so even a non-nullable replacement cannot be written to the
+    ;; heap and can be optimized away.
+    (drop
+      (struct.atomic.rmw.cmpxchg $outer 0
+        (local.get $s)
+        (ref.cast (ref null $inner)
+          (struct.new_default $other)
+        )
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-alloc-trapping-expected-nonnull-replacement (type $5)
+  ;; CHECK-NEXT:  (local $0 (ref $inner))
+  ;; CHECK-NEXT:  (local $1 (ref $inner))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref $inner))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (local.set $1
+  ;; CHECK-NEXT:       (struct.new_default $inner)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (local.set $0
+  ;; CHECK-NEXT:       (local.get $1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:        (ref.null (shared none))
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-alloc-trapping-expected-nonnull-replacement
+    ;; Same when the struct reference itself is a non-escaping allocation.
+    (drop
+      (struct.atomic.rmw.cmpxchg $outer 0
+        (struct.new $outer
+          (struct.new_default $inner)
+        )
+        (ref.cast (ref null $inner)
+          (struct.new_default $other)
+        )
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-trapping-expected-nonnull-replacement (type $6) (param $a (ref $arr))
+  ;; CHECK-NEXT:  (local $1 (ref null $arr))
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result (ref $inner))
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.set $2
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:        (ref.null (shared none))
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:      (ref.null (shared none))
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (array.atomic.get $arr
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-trapping-expected-nonnull-replacement (param $a (ref $arr))
+    ;; Same for array.atomic.rmw.cmpxchg.
+    (drop
+      (array.atomic.rmw.cmpxchg $arr
+        (local.get $a)
+        (i32.const 0)
+        (ref.cast (ref null $inner)
+          (struct.new_default $other)
+        )
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-unreachable-ref-replacement (type $4) (param $s (ref $outer))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $outer 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (struct.new_default $inner)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-unreachable-ref-replacement (param $s (ref $outer))
+    ;; We skip unreachable struct.atomic.rmw.cmpxchg ops, and
+    ;; validation still checks replacement against a reachable ref's
+    ;; non-nullable field type, so replacement must not be optimized to null.
+    (drop
+      (struct.atomic.rmw.cmpxchg $outer 0
+        (local.get $s)
+        (unreachable)
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-unreachable-ref-replacement (type $7) (param $a (ref $arr)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.cmpxchg $arr
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (struct.new_default $inner)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-unreachable-ref-replacement (param $a (ref $arr)) (param $i i32)
+    ;; We skip unreachable array.atomic.rmw.cmpxchg ops, and
+    ;; validation still checks replacement against a reachable ref's
+    ;; non-nullable element type, so replacement must not be optimized to null.
+    (drop
+      (array.atomic.rmw.cmpxchg $arr
+        (local.get $a)
+        (local.get $i)
+        (unreachable)
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $cmpxchg-bottom-ref-i32-expected (type $5)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block ;; (replaces unreachable StructCmpxchg we can't emit)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (struct.new_default $inner)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $cmpxchg-bottom-ref-i32-expected
+    ;; A bottom nullref in ref makes struct.atomic.rmw.cmpxchg unreachable and
+    ;; lets validation accept a non-reference expected operand; replacement
+    ;; stays unoptimized.
+    (drop
+      (struct.atomic.rmw.cmpxchg $outer 0
+        (ref.null (shared none))
+        (i32.const 0)
+        (struct.new_default $inner)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-bottom-ref-i32-expected (type $8) (result (ref $inner))
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable ArrayCmpxchg we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (ref.null (shared none))
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (struct.new_default $inner)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-bottom-ref-i32-expected (result (ref $inner))
+    ;; Same for array.atomic.rmw.cmpxchg, where the unreachable cmpxchg takes
+    ;; its result type from replacement.
+    (array.atomic.rmw.cmpxchg $arr
+      (ref.null (shared none))
+      (i32.const 0)
+      (i32.const 0)
+      (struct.new_default $inner)
+    )
+  )
+)
+
+(module
+  (type $s (shared (struct (field (mut i32)))))
+  ;; CHECK:      (type $other (sub (shared (struct))))
+  (type $other (sub (shared (struct))))
+  ;; CHECK:      (type $sub (sub $other (shared (struct (field i32)))))
+  (type $sub (sub $other (shared (struct (field i32)))))
+
+  ;; CHECK:      (type $2 (func (param i32) (result i32)))
+
+  ;; CHECK:      (global $g (mut (ref null $other)) (ref.null (shared none)))
+  (global $g (mut (ref null $other)) (ref.null (shared none)))
+
+  ;; CHECK:      (func $struct-rmw-bot-ref-cast (type $2) (param $0 i32) (result i32)
+  ;; CHECK-NEXT:  (local $esc (ref null $other))
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (local.set $esc
+  ;; CHECK-NEXT:   (struct.new_default $other)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (global.set $g
+  ;; CHECK-NEXT:   (local.get $esc)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable StructRMW we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (block (result (ref null (shared none)))
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (if (result (ref null $sub))
+  ;; CHECK-NEXT:       (local.get $0)
+  ;; CHECK-NEXT:       (then
+  ;; CHECK-NEXT:        (ref.cast (ref $sub)
+  ;; CHECK-NEXT:         (local.get $esc)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (else
+  ;; CHECK-NEXT:        (local.set $2
+  ;; CHECK-NEXT:         (i32.const 0)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (ref.null (shared none))
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null (shared none))
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-rmw-bot-ref-cast (param $0 i32) (result i32)
+    (local $esc (ref null $other))
+    ;; Unreachable struct.atomic.rmw.add skips rewriting, so ref.cast must not
+    ;; expose $sub from the statically failing cast on the escaped local.
+    (local.set $esc
+      (struct.new_default $other)
+    )
+    (global.set $g
+      (local.get $esc)
+    )
+    (struct.atomic.rmw.add $s 0
+      (ref.cast (ref $s)
+        (if (result (ref null (shared any)))
+          (local.get $0)
+          (then
+            (ref.cast (ref $sub)
+              (local.get $esc)
+            )
+          )
+          (else
+            (struct.new_default $s)
+          )
+        )
+      )
+      (unreachable)
     )
   )
 )
