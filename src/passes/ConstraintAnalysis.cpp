@@ -67,6 +67,7 @@
 //
 
 #include <algorithm>
+#include <variant>
 
 #include "cfg/cfg-traversal.h"
 #include "cfg/wto.h"
@@ -95,6 +96,11 @@ using namespace wasm::constraint;
 
 namespace {
 
+// An action is either a general expression, or an index of a local we know is
+// non-null at this point (e.g. after an instruction that traps on null).
+using NonNullLocalIndex = Index;
+using Action = std::variant<Expression**, NonNullLocalIndex>;
+
 // Information in a basic block.
 struct Info {
   // For WTOWorklist
@@ -102,7 +108,7 @@ struct Info {
   Index index;
 
   // All relevant operations that we optimize with.
-  std::vector<Expression**> actions;
+  std::vector<Action> actions;
 
   // The branching instruction at the end of the block (or nullptr if there is
   // something like a return or an unreachable, which are terminators that don't
@@ -205,25 +211,8 @@ struct ConstraintAnalysis
   // `ref.test`), or turn it into unreachable when known null.
 
   // Various instructions trap on a null input, and therefore prove that the
-  // input is not null, after them. We represent all such actions using a
-  // RefAsNonNull in our actions (i.e. a StructGet shows up as a RefAsNonNull,
-  // which reflects the only important behavior of the StructGet, for us). As
-  // actions store an Expression**, we allocate a "box" for each, with a pointer
-  // to the RefAs, so that we can refer to that referring pointer as an
-  // Expression**.
-  struct RefAsBox {
-    RefAs refAs;
-    Expression* referrer;
-
-    RefAsBox(Expression* value) {
-      refAs.op = RefAsNonNull;
-      refAs.value = value;
-      referrer = &refAs;
-    }
-  };
-  std::vector<std::unique_ptr<RefAsBox>> refAsBoxes;
-
-  // Receives the instruction and its ref that could cause a trap.
+  // input is not null after them. Record the local's index as a
+  // NonNullLocalIndex action when valid.
   void trapOnNull(Expression* curr, Expression* ref) {
     if (!ref) {
       // No value (e.g. StructNew's desc when it doesn't have one).
@@ -239,6 +228,10 @@ struct ConstraintAnalysis
     // TODO: local.tee, fallthrough, etc.
     auto* get = ref->dynCast<LocalGet>();
     if (!get) {
+      return;
+    }
+
+    if (!relevantLocals[get->index]) {
       return;
     }
 
@@ -271,15 +264,8 @@ struct ConstraintAnalysis
       }
     }
 
-    // Valid to optimize. Add a normal action for a RefAs, and otherwise
-    // generate a boxed RefAs to represent this not-RefAs-but-behaving-like-a-
-    // RefAs in our actions.
-    if (curr->is<RefAs>()) {
-      addAction();
-    } else {
-      refAsBoxes.emplace_back(std::make_unique<RefAsBox>(ref));
-      currBasicBlock->contents.actions.push_back(&refAsBoxes.back()->referrer);
-    }
+    // Valid to optimize.
+    currBasicBlock->contents.actions.push_back(NonNullLocalIndex(get->index));
   }
 
   void visitRefAs(RefAs* curr) {
@@ -385,11 +371,11 @@ struct ConstraintAnalysis
       std::cout << block << " start constraints: " << constraints << '\n';
 #endif
 
-      for (auto** currp : block->contents.actions) {
+      for (auto& action : block->contents.actions) {
         if (constraints.unreachable) {
           break;
         }
-        applyToConstraints(*currp, constraints);
+        applyToConstraints(action, constraints);
       }
 
       if (constraints.unreachable) {
@@ -475,19 +461,23 @@ struct ConstraintAnalysis
       // at each intermediate point inside the block. (Flowing between blocks is
       // of course not needed at this stage.)
       auto& constraints = block->contents.startConstraints;
-      for (auto** currp : block->contents.actions) {
-#if CONSTRAINT_DEBUG
-        std::cout << block << " trying to optimize " << **currp << '\n';
-#endif
+      for (auto& action : block->contents.actions) {
         if (!constraints.unreachable) {
-          applyToConstraints(*currp, constraints);
-          if (auto* rep = optimizeLocalGet(currp, constraints)) {
-            getOptimizations.emplace_back(currp, rep);
-          } else {
-            optimizeConstraint(currp, constraints);
+          applyToConstraints(action, constraints);
+          if (auto* currpp = std::get_if<Expression**>(&action)) {
+            auto** currp = *currpp;
+#if CONSTRAINT_DEBUG
+            std::cout << block << " trying to optimize " << **currp << '\n';
+#endif
+            if (auto* rep = optimizeLocalGet(currp, constraints)) {
+              getOptimizations.emplace_back(currp, rep);
+            } else {
+              optimizeConstraint(currp, constraints);
+            }
           }
-        } else {
+        } else if (auto* currpp = std::get_if<Expression**>(&action)) {
           // This is unreachable code: just mark it so.
+          auto** currp = *currpp;
           *currp = getDroppedChildrenAndAppend(
             *currp,
             *getModule(),
@@ -663,10 +653,22 @@ struct ConstraintAnalysis
   // How many times we processed each Binary action.
   std::unordered_map<Binary*, Index> binaryActionCounts;
 
-  // Given an expression, apply it to the constraints. For example, a local.set
-  // sets the value for that local.
-  void applyToConstraints(Expression* curr,
+  // Given an action, apply it to the constraints. For example, a local.set sets
+  // the value for that local, and a NonNullLocalIndex proves that local is
+  // non-null.
+  void applyToConstraints(const Action& action,
                           BasicBlockConstraintMap& constraints) {
+    if (auto* index = std::get_if<NonNullLocalIndex>(&action)) {
+      assert(relevantLocals[*index]);
+      auto localType = getFunction()->getLocalType(*index);
+      assert(localType.isNullableRef());
+      auto zero = Literal::makeZero(localType);
+      auto constraint = Constraint{Abstract::Ne, {zero}};
+      constraints.approximateAnd(*index, constraint);
+      return;
+    }
+
+    auto* curr = *std::get<Expression**>(action);
     if (auto* set = curr->dynCast<LocalSet>()) {
       if (!relevantLocals[set->index]) {
         // No point to apply a constraint to an irrelevant local.
@@ -752,22 +754,6 @@ struct ConstraintAnalysis
         auto zero = Literal::makeZero(localType);
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
-      }
-
-      return;
-    }
-
-    // Some constraints can be inferred without a local.set (which was handled
-    // above). ref.as_non_null of a local.get proves the local is not null, as
-    // if it were we would trap and not continue.
-    if (auto* refAs = curr->dynCast<RefAs>()) {
-      // We only put an optimizable RefAs in our actions.
-      assert(refAs->op == RefAsNonNull && refAs->value->type.isNullableRef());
-      auto* get = refAs->value->cast<LocalGet>();
-      if (relevantLocals[get->index]) {
-        auto zero = Literal::makeZero(get->type);
-        auto constraint = Constraint{Abstract::Ne, {zero}};
-        constraints.approximateAnd(get->index, constraint);
       }
     }
   }

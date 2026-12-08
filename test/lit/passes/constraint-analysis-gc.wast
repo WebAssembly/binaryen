@@ -406,8 +406,7 @@
   ;; CHECK-NEXT:   (then
   ;; CHECK-NEXT:    (block
   ;; CHECK-NEXT:     (local.set $b
-  ;; CHECK-NEXT:      (block
-  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      (ref.as_non_null
   ;; CHECK-NEXT:       (unreachable)
   ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:     )
@@ -695,8 +694,7 @@
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:   (then
   ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (block
-  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     (ref.as_non_null
   ;; CHECK-NEXT:      (unreachable)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
