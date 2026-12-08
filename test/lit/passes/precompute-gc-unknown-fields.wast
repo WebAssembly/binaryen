@@ -234,7 +234,7 @@
     )
   )
 
-  ;; An unreachable operand in struct.new does not fold.
+  ;; An unreachable operand in struct.new is not precomputed.
   ;; CHECK:      (func $new-unreachable (type $0) (result i32)
   ;; CHECK-NEXT:  (block ;; (replaces unreachable StructGet we can't emit)
   ;; CHECK-NEXT:   (drop
@@ -274,7 +274,7 @@
     )
   )
 
-  ;; An imported descriptor is not skipped; this does not fold.
+  ;; An imported descriptor is not left as unknown; this is not precomputed.
   ;; TODO: This could be optimized in principle (we don't know the descriptor,
   ;; but we do know it is non-null so it does not trap, and we do know field 0).
   ;; CHECK:      (func $new-imported-desc (type $0) (result i32)
@@ -296,7 +296,7 @@
     )
   )
 
-  ;; A null descriptor traps and does not fold.
+  ;; A null descriptor traps and is not precomputed.
   ;; CHECK:      (func $new-null-desc (type $0) (result i32)
   ;; CHECK-NEXT:  (struct.get $struct 0
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -316,9 +316,10 @@
     )
   )
 
-  ;; A mutable defined global is not skipped; this does not fold.
-  ;; (Skipping mutable globals would cache an unknown field in heapValues
-  ;; before seeing an enclosing global.set, regressing $mutable-after-set.)
+  ;; A mutable defined global is not left as unknown; this is not precomputed.
+  ;; (Treating mutable globals as unknown would cache an unknown field in
+  ;; heapValues before seeing an enclosing global.set, regressing
+  ;; $mutable-after-set.)
   ;; CHECK:      (func $mutable (type $0) (result i32)
   ;; CHECK-NEXT:  (ref.is_null
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -338,7 +339,8 @@
     )
   )
 
-  ;; A mutable defined global set in an enclosing expression still folds to 43.
+  ;; A mutable defined global set in an enclosing expression still precomputes
+  ;; to 43.
   ;; CHECK:      (func $mutable-after-set (type $0) (result i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
@@ -366,7 +368,7 @@
     )
   )
 
-  ;; A mutable imported global is not skipped; this does not fold.
+  ;; A mutable imported global is not left as unknown; this is not precomputed.
   ;; CHECK:      (func $imported-mutable (type $0) (result i32)
   ;; CHECK-NEXT:  (ref.is_null
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -386,8 +388,8 @@
     )
   )
 
-  ;; A field computed by a call cannot be skipped, as the call may have side
-  ;; effects.
+  ;; A field computed by a call cannot be left as unknown, as the call may have
+  ;; side effects.
   ;; CHECK:      (func $call (type $0) (result i32)
   ;; CHECK-NEXT:  (ref.is_null
   ;; CHECK-NEXT:   (struct.new_desc $struct
@@ -407,7 +409,7 @@
     )
   )
 
-  ;; struct.get on a non-constant ref does not fold.
+  ;; struct.get on a non-constant ref is not precomputed.
   ;; CHECK:      (func $get-breaking-ref (type $0) (result i32)
   ;; CHECK-NEXT:  (struct.get $simple 0
   ;; CHECK-NEXT:   (call $get-simple)
@@ -419,7 +421,7 @@
     )
   )
 
-  ;; struct.get on a null ref traps and does not fold.
+  ;; struct.get on a null ref traps and is not precomputed.
   ;; CHECK:      (func $get-null-ref (type $0) (result i32)
   ;; CHECK-NEXT:  (local $s (ref null $simple))
   ;; CHECK-NEXT:  (local.set $s
