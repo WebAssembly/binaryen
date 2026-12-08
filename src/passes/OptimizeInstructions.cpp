@@ -6118,7 +6118,7 @@ private:
   }
 
   // Optimize an if-else or a select, something with a condition and two
-  // arms with outputs. Returns true if curr was replaced.
+  // arms with outputs.
   template<typename T> void optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
