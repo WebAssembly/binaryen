@@ -896,8 +896,31 @@ struct OptimizeInstructions
     if (auto* ret = replaceZeroBitsWithZero(curr)) {
       return replaceCurrent(ret);
     }
-    // finally, try more expensive operations on the curr in
-    // the case that they have no side effects
+
+    // GC patterns
+    {
+      // Testing for null, then testing a type, can be folded into a single
+      // test with the appropriate nullability (see similar code in
+      // visitTernary):
+      //
+      //   is_null(x) | ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      using namespace Abstract;
+      using namespace Match;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr, binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) &&
+          areConsecutiveInputsEqualAndFoldable(x, y)) {
+        test->ref = x;
+        test->castType = test->castType.with(Nullable);
+        replaceCurrent(test);
+        return;
+      }
+    }
+
+    // Finally, try more expensive operations on the curr in the case that they
+    // have no side effects.
     if (!effects(curr->left).hasSideEffects()) {
       if (ExpressionAnalyzer::equal(curr->left, curr->right)) {
         if (auto* ret = optimizeBinaryWithEqualEffectlessChildren(curr)) {
@@ -6266,7 +6289,7 @@ private:
       }
     }
 
-    // GC if-else patterns
+    // GC patterns
     if (curr->type != Type::unreachable && curr->ifFalse) {
       // Testing for null, then testing a type, can be folded into a single
       // test with the appropriate nullability:
