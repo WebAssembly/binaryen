@@ -864,7 +864,7 @@ struct OptimizeInstructions
     // a conditional If can prevent these GC opts from running later).
     {
       // Testing for null, then testing a type, can be folded into a single
-      // test (see similar code in visitTernary):
+      // test (see similar code in optimizeTernary):
       //
       //   is_null(x) | ref.test_(ref [null] $T)(x) =>
       //     ref.test_(ref null $T)(x)
