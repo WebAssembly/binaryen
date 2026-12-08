@@ -4270,7 +4270,7 @@
         (ref.is_null (local.get $x))
       )
     )
-    ;; is_null(x) | ref.test (ref $B) (x) => ref.test (ref null $B) (x)
+    ;; ref.test (ref $B) (x) | is_null(x) => ref.test (ref null $B) (x)
     (drop
       (i32.or
         (ref.test (ref $B) (local.get $x))
