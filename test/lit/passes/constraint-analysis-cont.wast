@@ -7,15 +7,20 @@
  (type $func (func))
  ;; CHECK:      (type $cont (cont $func))
  (type $cont (cont $func))
+ ;; CHECK:      (type $func-switch (func (param (ref $cont))))
+
  ;; CHECK:      (type $func-i32 (func (param i32)))
  (type $func-i32 (func (param i32)))
  ;; CHECK:      (type $cont-i32 (cont $func-i32))
  (type $cont-i32 (cont $func-i32))
+ (type $func-switch (func (param (ref $cont))))
+ ;; CHECK:      (type $cont-switch (cont $func-switch))
+ (type $cont-switch (cont $func-switch))
 
  ;; CHECK:      (tag $tag (type $func))
  (tag $tag (type $func))
 
- ;; CHECK:      (func $func (type $5) (param $cont (ref $cont))
+ ;; CHECK:      (func $func (type $func-switch) (param $cont (ref $cont))
  ;; CHECK-NEXT:  (local $x i32)
  ;; CHECK-NEXT:  (block $out
  ;; CHECK-NEXT:   (drop
@@ -143,7 +148,7 @@
   )
  )
 
- ;; CHECK:      (func $resume-modify-in-operand (type $6) (param $cont (ref null $cont-i32)) (param $other (ref null $cont-i32)) (result i32)
+ ;; CHECK:      (func $resume-modify-in-operand (type $7) (param $cont (ref null $cont-i32)) (param $other (ref null $cont-i32)) (result i32)
  ;; CHECK-NEXT:  (resume $cont-i32
  ;; CHECK-NEXT:   (block (result i32)
  ;; CHECK-NEXT:    (local.set $cont
@@ -218,6 +223,105 @@
   )
   (ref.is_null
    (local.get $cont)
+  )
+ )
+
+ ;; CHECK:      (func $cont-new-trap-on-null (type $8) (param $f (ref null $func)) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (cont.new $cont
+ ;; CHECK-NEXT:    (local.get $f)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $cont-new-trap-on-null (param $f (ref null $func)) (result i32)
+  (drop
+   (cont.new $cont
+    (local.get $f)
+   )
+  )
+  (ref.is_null
+   (local.get $f)
+  )
+ )
+
+ ;; CHECK:      (func $cont-bind-trap-on-null (type $9) (param $c (ref null $cont-i32)) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (cont.bind $cont-i32 $cont
+ ;; CHECK-NEXT:    (i32.const 1)
+ ;; CHECK-NEXT:    (local.get $c)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $cont-bind-trap-on-null (param $c (ref null $cont-i32)) (result i32)
+  (drop
+   (cont.bind $cont-i32 $cont
+    (i32.const 1)
+    (local.get $c)
+   )
+  )
+  (ref.is_null
+   (local.get $c)
+  )
+ )
+
+ ;; CHECK:      (func $resume-throw-trap-on-null (type $2) (param $c (ref null $cont)) (result i32)
+ ;; CHECK-NEXT:  (resume_throw $cont $tag
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $resume-throw-trap-on-null (param $c (ref null $cont)) (result i32)
+  (resume_throw $cont $tag
+   (local.get $c)
+  )
+  (ref.is_null
+   (local.get $c)
+  )
+ )
+
+ ;; CHECK:      (func $resume-throw-ref-trap-on-null (type $10) (param $c (ref null $cont)) (param $e exnref)
+ ;; CHECK-NEXT:  (resume_throw_ref $cont
+ ;; CHECK-NEXT:   (local.get $e)
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $resume-throw-ref-trap-on-null (param $c (ref null $cont)) (param $e exnref)
+  (resume_throw_ref $cont
+   (local.get $e)
+   (local.get $c)
+  )
+  (drop
+   (ref.is_null
+    (local.get $c)
+   )
+  )
+  (drop
+   (ref.is_null
+    (local.get $e)
+   )
+  )
+ )
+
+ ;; CHECK:      (func $stack-switch-trap-on-null (type $11) (param $c (ref null $cont-switch)) (result i32)
+ ;; CHECK-NEXT:  (switch $cont-switch $tag
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $stack-switch-trap-on-null (param $c (ref null $cont-switch)) (result i32)
+  (switch $cont-switch $tag
+   (local.get $c)
+  )
+  (ref.is_null
+   (local.get $c)
   )
  )
 )

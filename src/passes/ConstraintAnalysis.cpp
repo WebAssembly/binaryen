@@ -280,13 +280,25 @@ struct ConstraintAnalysis
   void visitStructSet(StructSet* curr) { trapOnNull(curr, curr->ref); }
   void visitStructRMW(StructRMW* curr) { trapOnNull(curr, curr->ref); }
   void visitStructCmpxchg(StructCmpxchg* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructWait(StructWait* curr) {
+    trapOnNull(curr, curr->ref);
+    trapOnNull(curr, curr->waitqueue);
+  }
+  void visitWaitqueueNotify(WaitqueueNotify* curr) {
+    trapOnNull(curr, curr->waitqueue);
+  }
   void visitArrayGet(ArrayGet* curr) { trapOnNull(curr, curr->ref); }
   void visitArraySet(ArraySet* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayLoad(ArrayLoad* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayStore(ArrayStore* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayLen(ArrayLen* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayCopy(ArrayCopy* curr) {
     trapOnNull(curr, curr->destRef);
     trapOnNull(curr, curr->srcRef);
   }
+  void visitArrayFill(ArrayFill* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitData(ArrayInitData* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitElem(ArrayInitElem* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayRMW(ArrayRMW* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayCmpxchg(ArrayCmpxchg* curr) { trapOnNull(curr, curr->ref); }
   void visitRefCast(RefCast* curr) {
@@ -300,7 +312,54 @@ struct ConstraintAnalysis
   void visitRefGetDesc(RefGetDesc* curr) { trapOnNull(curr, curr->ref); }
   void visitI31Get(I31Get* curr) { trapOnNull(curr, curr->i31); }
   void visitCallRef(CallRef* curr) { trapOnNull(curr, curr->target); }
+  void visitThrowRef(ThrowRef* curr) { trapOnNull(curr, curr->exnref); }
+  void visitStringNew(StringNew* curr) {
+    switch (curr->op) {
+      case StringNewLossyUTF8Array:
+      case StringNewWTF16Array:
+        trapOnNull(curr, curr->ref);
+        break;
+      case StringNewFromCodePoint:
+        break;
+    }
+  }
+  void visitStringMeasure(StringMeasure* curr) { trapOnNull(curr, curr->ref); }
+  void visitStringEncode(StringEncode* curr) {
+    trapOnNull(curr, curr->str);
+    trapOnNull(curr, curr->array);
+  }
+  void visitStringConcat(StringConcat* curr) {
+    trapOnNull(curr, curr->left);
+    trapOnNull(curr, curr->right);
+  }
+  void visitStringEq(StringEq* curr) {
+    switch (curr->op) {
+      case StringEqEqual:
+        // Nulls are allowed.
+        break;
+      case StringEqCompare:
+        trapOnNull(curr, curr->left);
+        trapOnNull(curr, curr->right);
+        break;
+    }
+  }
+  void visitStringWTF16Get(StringWTF16Get* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitStringSliceWTF(StringSliceWTF* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitContNew(ContNew* curr) { trapOnNull(curr, curr->func); }
+  void visitContBind(ContBind* curr) { trapOnNull(curr, curr->cont); }
   void visitResume(Resume* curr) { trapOnNull(curr, curr->cont); }
+  void visitResumeThrow(ResumeThrow* curr) {
+    trapOnNull(curr, curr->cont);
+    if (!curr->tag && !curr->operands.empty()) {
+      // resume_throw_ref traps on a null exnref operand too.
+      trapOnNull(curr, curr->operands[0]);
+    }
+  }
+  void visitStackSwitch(StackSwitch* curr) { trapOnNull(curr, curr->cont); }
 
   static void doStartIfTrue(ConstraintAnalysis* self, Expression** currp) {
     // We are right after the condition, so we are in the block before the If's

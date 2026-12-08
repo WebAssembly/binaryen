@@ -68,5 +68,30 @@
    )
   )
  )
+
+ ;; CHECK:      (func $throw-ref-trap-on-null (type $3) (param $e exnref) (result i32)
+ ;; CHECK-NEXT:  (block $catch
+ ;; CHECK-NEXT:   (try_table (catch_all $catch)
+ ;; CHECK-NEXT:    (throw_ref
+ ;; CHECK-NEXT:     (local.get $e)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $throw-ref-trap-on-null (param $e exnref) (result i32)
+  ;; throw_ref traps on a null exnref before throwing, so the catch block knows
+  ;; $e != null.
+  (block $catch
+   (try_table (catch_all $catch)
+    (throw_ref
+     (local.get $e)
+    )
+   )
+  )
+  (ref.is_null
+   (local.get $e)
+  )
+ )
 )
 
