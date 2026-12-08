@@ -859,6 +859,36 @@ struct OptimizeInstructions
         return replaceCurrent(ret);
       }
     }
+
+    // GC patterns, which we run before conditionalizing (as turning an Or into
+    // a conditional If can prevent these GC opts from running later).
+    {
+      // Testing for null, then testing a type, can be folded into a single
+      // test (see similar code in visitTernary):
+      //
+      //   is_null(x) | ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      // And the same with the is_null and ref.test flipped (order does not
+      // matter).
+      //
+      using namespace Abstract;
+      using namespace Match;
+      Expression *x, *y;
+      RefTest* test;
+      if ((matches(curr,
+                   binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) &&
+           areConsecutiveInputsEqualAndFoldable(x, y)) ||
+          (matches(curr,
+                   binary(Or, refTest(&test, any(&x)), refIsNull(any(&y)))) &&
+           areConsecutiveInputsEqualAndFoldable(x, y))) {
+        test->ref = x;
+        test->castType = test->castType.with(Nullable);
+        replaceCurrent(test);
+        return;
+      }
+    }
+
     if (curr->op == AndInt32 || curr->op == OrInt32) {
       if (curr->op == AndInt32) {
         if (auto* ret = combineAnd(curr)) {
@@ -895,34 +925,6 @@ struct OptimizeInstructions
     // see if we can infer this is a zero
     if (auto* ret = replaceZeroBitsWithZero(curr)) {
       return replaceCurrent(ret);
-    }
-
-    // GC patterns
-    {
-      // Testing for null, then testing a type, can be folded into a single
-      // test (see similar code in visitTernary):
-      //
-      //   is_null(x) | ref.test_(ref [null] $T)(x) =>
-      //     ref.test_(ref null $T)(x)
-      //
-      // And the same with the is_null and ref.test flipped (order does not
-      // matter).
-      //
-      using namespace Abstract;
-      using namespace Match;
-      Expression *x, *y;
-      RefTest* test;
-      if ((matches(curr,
-                   binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) &&
-           areConsecutiveInputsEqualAndFoldable(x, y)) ||
-          (matches(curr,
-                   binary(Or, refTest(&test, any(&x)), refIsNull(any(&y)))) &&
-           areConsecutiveInputsEqualAndFoldable(x, y))) {
-        test->ref = x;
-        test->castType = test->castType.with(Nullable);
-        replaceCurrent(test);
-        return;
-      }
     }
 
     // Finally, try more expensive operations on the curr in the case that they
