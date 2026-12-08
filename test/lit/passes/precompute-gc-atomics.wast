@@ -3,14 +3,18 @@
 ;; RUN: wasm-opt %s -all --precompute-propagate -S -o - | filecheck %s
 
 (module
-  ;; CHECK:      (type $shared (shared (struct (field i32))))
   (type $shared (shared (struct (field i32))))
-  ;; CHECK:      (type $shared-array (shared (array i32)))
-
-  ;; CHECK:      (type $unshared (struct (field i32)))
   (type $unshared (struct (field i32)))
 
-  ;; CHECK:      (type $unshared-array (array i32))
+  ;; CHECK:      (type $unshared-mutable (struct (field (mut i32))))
+
+  ;; CHECK:      (type $shared-mutable (shared (struct (field (mut i32)))))
+  (type $shared-mutable (shared (struct (field (mut i32)))))
+  (type $unshared-mutable (struct (field (mut i32))))
+
+  ;; CHECK:      (type $unshared-array-mutable (array (mut i32)))
+
+  ;; CHECK:      (type $shared-array-mutable (shared (array (mut i32))))
 
   ;; CHECK:      (func $get-unordered-unshared (type $0) (result i32)
   ;; CHECK-NEXT:  (i32.const 0)
@@ -31,22 +35,22 @@
   )
 
   ;; CHECK:      (func $get-seqcst-unshared (type $0) (result i32)
-  ;; CHECK-NEXT:  (struct.atomic.get $unshared 0
-  ;; CHECK-NEXT:   (struct.new_default $unshared)
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $get-seqcst-unshared (result i32)
+    ;; Immutable fields cannot synchronize with writes, so even seqcst gets
+    ;; on unshared structs can be precomputed.
     (struct.atomic.get seqcst $unshared 0
       (struct.new_default $unshared)
     )
   )
 
   ;; CHECK:      (func $get-seqcst-shared (type $0) (result i32)
-  ;; CHECK-NEXT:  (struct.atomic.get $shared 0
-  ;; CHECK-NEXT:   (struct.new_default $shared)
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $get-seqcst-shared (result i32)
+    ;; Immutable fields cannot synchronize with writes, so even seqcst gets
+    ;; on shared structs can be precomputed.
     (struct.atomic.get seqcst $shared 0
       (struct.new_default $shared)
     )
@@ -56,21 +60,127 @@
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $get-acqrel-unshared (result i32)
-    ;; We can optimize this because acquire-release on unshared data does not
-    ;; synchronize with anything.
     (struct.atomic.get acqrel $unshared 0
       (struct.new_default $unshared)
     )
   )
 
   ;; CHECK:      (func $get-acqrel-shared (type $0) (result i32)
-  ;; CHECK-NEXT:  (struct.atomic.get acqrel $shared 0
-  ;; CHECK-NEXT:   (struct.new_default $shared)
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $get-acqrel-shared (result i32)
+    ;; Immutable fields cannot synchronize with writes, so acqrel gets on
+    ;; shared structs can also be precomputed.
     (struct.atomic.get acqrel $shared 0
       (struct.new_default $shared)
+    )
+  )
+
+  ;; CHECK:      (func $get-relaxed-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $get-relaxed-unshared (result i32)
+    (struct.atomic.get relaxed $unshared 0
+      (struct.new_default $unshared)
+    )
+  )
+
+  ;; CHECK:      (func $get-relaxed-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $get-relaxed-shared (result i32)
+    (struct.atomic.get relaxed $shared 0
+      (struct.new_default $shared)
+    )
+  )
+
+  ;; Mutable fields can never be precomputed.
+
+  ;; CHECK:      (func $get-mutable-unordered-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.get $unshared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $unshared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-unordered-unshared (result i32)
+    (struct.get $unshared-mutable 0
+      (struct.new_default $unshared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-unordered-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.get $shared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $shared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-unordered-shared (result i32)
+    (struct.get $shared-mutable 0
+      (struct.new_default $shared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-seqcst-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get $unshared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $unshared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-seqcst-unshared (result i32)
+    (struct.atomic.get seqcst $unshared-mutable 0
+      (struct.new_default $unshared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-seqcst-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get $shared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $shared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-seqcst-shared (result i32)
+    (struct.atomic.get seqcst $shared-mutable 0
+      (struct.new_default $shared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-acqrel-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get acqrel $unshared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $unshared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-acqrel-unshared (result i32)
+    (struct.atomic.get acqrel $unshared-mutable 0
+      (struct.new_default $unshared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-acqrel-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get acqrel $shared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $shared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-acqrel-shared (result i32)
+    (struct.atomic.get acqrel $shared-mutable 0
+      (struct.new_default $shared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-relaxed-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get relaxed $unshared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $unshared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-relaxed-unshared (result i32)
+    (struct.atomic.get relaxed $unshared-mutable 0
+      (struct.new_default $unshared-mutable)
+    )
+  )
+
+  ;; CHECK:      (func $get-mutable-relaxed-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (struct.atomic.get relaxed $shared-mutable 0
+  ;; CHECK-NEXT:   (struct.new_default $shared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-mutable-relaxed-shared (result i32)
+    (struct.atomic.get relaxed $shared-mutable 0
+      (struct.new_default $shared-mutable)
     )
   )
 
@@ -79,6 +189,8 @@
 
   (type $shared-array (shared (array i32)))
   (type $unshared-array (array i32))
+  (type $shared-array-mutable (shared (array (mut i32))))
+  (type $unshared-array-mutable (array (mut i32)))
 
   ;; CHECK:      (func $array-get-unordered-unshared (type $0) (result i32)
   ;; CHECK-NEXT:  (i32.const 0)
@@ -105,12 +217,7 @@
   )
 
   ;; CHECK:      (func $array-get-seqcst-unshared (type $0) (result i32)
-  ;; CHECK-NEXT:  (array.atomic.get $unshared-array
-  ;; CHECK-NEXT:   (array.new_default $unshared-array
-  ;; CHECK-NEXT:    (i32.const 1)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (i32.const 0)
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $array-get-seqcst-unshared (result i32)
     (array.atomic.get seqcst $unshared-array
@@ -122,12 +229,7 @@
   )
 
   ;; CHECK:      (func $array-get-seqcst-shared (type $0) (result i32)
-  ;; CHECK-NEXT:  (array.atomic.get $shared-array
-  ;; CHECK-NEXT:   (array.new_default $shared-array
-  ;; CHECK-NEXT:    (i32.const 1)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (i32.const 0)
-  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $array-get-seqcst-shared (result i32)
     (array.atomic.get seqcst $shared-array
@@ -142,8 +244,6 @@
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $array-get-acqrel-unshared (result i32)
-    ;; We can optimize this because acquire-release on unshared data does not
-    ;; synchronize with anything.
     (array.atomic.get acqrel $unshared-array
       (array.new_default $unshared-array
         (i32.const 1)
@@ -153,16 +253,173 @@
   )
 
   ;; CHECK:      (func $array-get-acqrel-shared (type $0) (result i32)
-  ;; CHECK-NEXT:  (array.atomic.get acqrel $shared-array
-  ;; CHECK-NEXT:   (array.new_default $shared-array
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-get-acqrel-shared (result i32)
+    (array.atomic.get acqrel $shared-array
+      (array.new_default $shared-array
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-relaxed-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-get-relaxed-unshared (result i32)
+    (array.atomic.get relaxed $unshared-array
+      (array.new_default $unshared-array
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-relaxed-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-get-relaxed-shared (result i32)
+    (array.atomic.get relaxed $shared-array
+      (array.new_default $shared-array
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; Mutable elements can never be precomputed.
+
+  ;; CHECK:      (func $array-get-mutable-unordered-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.get $unshared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $unshared-array-mutable
   ;; CHECK-NEXT:    (i32.const 1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  (func $array-get-acqrel-shared (result i32)
-    (array.atomic.get acqrel $shared-array
-      (array.new_default $shared-array
+  (func $array-get-mutable-unordered-unshared (result i32)
+    (array.get $unshared-array-mutable
+      (array.new_default $unshared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-unordered-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.get $shared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $shared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-unordered-shared (result i32)
+    (array.get $shared-array-mutable
+      (array.new_default $shared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-seqcst-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get $unshared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $unshared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-seqcst-unshared (result i32)
+    (array.atomic.get seqcst $unshared-array-mutable
+      (array.new_default $unshared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-seqcst-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get $shared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $shared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-seqcst-shared (result i32)
+    (array.atomic.get seqcst $shared-array-mutable
+      (array.new_default $shared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-acqrel-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get acqrel $unshared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $unshared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-acqrel-unshared (result i32)
+    (array.atomic.get acqrel $unshared-array-mutable
+      (array.new_default $unshared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-acqrel-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get acqrel $shared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $shared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-acqrel-shared (result i32)
+    (array.atomic.get acqrel $shared-array-mutable
+      (array.new_default $shared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-relaxed-unshared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get relaxed $unshared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $unshared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-relaxed-unshared (result i32)
+    (array.atomic.get relaxed $unshared-array-mutable
+      (array.new_default $unshared-array-mutable
+        (i32.const 1)
+      )
+      (i32.const 0)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-mutable-relaxed-shared (type $0) (result i32)
+  ;; CHECK-NEXT:  (array.atomic.get relaxed $shared-array-mutable
+  ;; CHECK-NEXT:   (array.new_default $shared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-mutable-relaxed-shared (result i32)
+    (array.atomic.get relaxed $shared-array-mutable
+      (array.new_default $shared-array-mutable
         (i32.const 1)
       )
       (i32.const 0)

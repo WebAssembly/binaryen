@@ -29,6 +29,7 @@ set(unittest_SOURCES
   lattices.cpp
   leaves.cpp
   local-graph.cpp
+  match.cpp
   module-utils.cpp
   name-section.cpp
   possible-contents.cpp
