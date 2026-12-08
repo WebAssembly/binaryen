@@ -6318,7 +6318,7 @@ private:
             y->type.isRef()) {
           // Ifs have their condition first, and selects have them later, so we
           // must consider x and y differently depending on curr.
-          auto isIf = curr->template is<If>();
+          constexpr bool isIf = std::same_as<T, If>;
           auto* first = isIf ? x : y;
           auto* second = isIf ? y : x;
           if (areConsecutiveInputsEqualAndFoldable(first, second)) {
