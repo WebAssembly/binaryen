@@ -6298,7 +6298,7 @@ private:
     }
 
     // GC patterns
-    if (curr->type != Type::unreachable && curr->ifFalse) {
+    if (curr->type != Type::unreachable) {
       // Testing for null, then testing a type, can be folded into a single
       // test with the appropriate nullability:
       //
