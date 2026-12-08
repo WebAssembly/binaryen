@@ -4281,16 +4281,20 @@
 
   ;; CHECK:      (func $or-is-null-ref-test-tee (type $7) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.or
-  ;; CHECK-NEXT:    (ref.test (ref $B)
-  ;; CHECK-NEXT:     (local.tee $x
-  ;; CHECK-NEXT:      (ref.cast (ref null $A)
-  ;; CHECK-NEXT:       (call $get-eqref)
-  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:   (ref.test (ref null $B)
+  ;; CHECK-NEXT:    (local.tee $x
+  ;; CHECK-NEXT:     (ref.cast (ref null $A)
+  ;; CHECK-NEXT:      (call $get-eqref)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (ref.is_null
-  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref null $B)
+  ;; CHECK-NEXT:    (local.tee $x
+  ;; CHECK-NEXT:     (ref.cast (ref null $A)
+  ;; CHECK-NEXT:      (call $get-eqref)
+  ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -4311,6 +4315,20 @@
   ;; CHECK-NEXT: )
   (func $or-is-null-ref-test-tee (param $x (ref null $A))
     ;; As above, but with an Or. We can still handle a tee.
+    (drop
+      (i32.or
+        (ref.is_null
+          (local.tee $x
+            (ref.cast (ref null $A) (call $get-eqref))
+          )
+        )
+        (ref.test (ref $B)
+          (local.get $x)
+        )
+      )
+    )
+
+    ;; We can also handle a tee where the test is first.
     (drop
       (i32.or
         (ref.test (ref $B)

@@ -906,12 +906,17 @@ struct OptimizeInstructions
       //   is_null(x) | ref.test_(ref [null] $T)(x) =>
       //     ref.test_(ref null $T)(x)
       //
+      // And the same with the is_null and ref.test flipped (order does not
+      // matter).
+      //
       using namespace Abstract;
       using namespace Match;
       Expression *x, *y;
       RefTest* test;
-      if (matches(curr, binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) &&
-          areConsecutiveInputsEqualAndFoldable(x, y)) {
+      if ((matches(curr, binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) &&
+          areConsecutiveInputsEqualAndFoldable(x, y)) || (
+          matches(curr, binary(Or, refTest(&test, any(&x)), refIsNull(any(&y)))) &&
+          areConsecutiveInputsEqualAndFoldable(x, y))) {
         test->ref = x;
         test->castType = test->castType.with(Nullable);
         replaceCurrent(test);
