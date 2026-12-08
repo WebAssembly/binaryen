@@ -765,26 +765,24 @@ static void updateAfterInlining(Module* module, Function* into) {
 
 static void doInlining(Module* module,
                        Function* into,
-                       const std::vector<InliningAction>& actions,
+                       std::vector<InliningAction>& actions,
                        PassOptions& options) {
   // If an action targets into->body directly, wrap into->body in a temporary
   // block so hoisting a return_call (which wraps into->body) cannot move or
   // clobber that call site.
   Block* wrapper = nullptr;
-  for (const auto& action : actions) {
+  for (auto& action : actions) {
     if (action.callSite == &into->body) {
       wrapper = Builder(*module).makeBlock(into->body);
       into->body = wrapper;
+      action.callSite = &wrapper->list[0];
       break;
     }
   }
 
   // Inline all the code first, then update func once at the end (which saves
   // e.g. running ReFinalize after each action, of which there might be many).
-  for (auto action : actions) {
-    if (wrapper && action.callSite == &into->body) {
-      action.callSite = &wrapper->list[0];
-    }
+  for (const auto& action : actions) {
     doCodeInlining(module, into, action, options);
   }
 
@@ -812,21 +810,20 @@ struct DoInlining : public Pass {
     return std::make_unique<DoInlining>(chosenActions);
   }
 
-  DoInlining(const ChosenActions& chosenActions)
-    : chosenActions(chosenActions) {}
+  DoInlining(ChosenActions& chosenActions) : chosenActions(chosenActions) {}
 
   void runOnFunction(Module* module, Function* func) override {
     auto iter = chosenActions.find(func->name);
     // We must be called on a function that we actually want to inline into.
     assert(iter != chosenActions.end());
-    const auto& actions = iter->second;
+    auto& actions = iter->second;
     assert(!actions.empty());
 
     doInlining(module, func, actions, getPassOptions());
   }
 
 private:
-  const ChosenActions& chosenActions;
+  ChosenActions& chosenActions;
 };
 
 //
@@ -1697,10 +1694,9 @@ struct InlineMainPass : public Pass {
       // No call at all.
       return;
     }
-    doInlining(module,
-               main,
-               {InliningAction(callSite, originalMain, true)},
-               getPassOptions());
+    std::vector<InliningAction> actions = {
+      InliningAction(callSite, originalMain, true)};
+    doInlining(module, main, actions, getPassOptions());
   }
 };
 
