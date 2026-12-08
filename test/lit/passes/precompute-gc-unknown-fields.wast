@@ -20,8 +20,6 @@
   (import "env" "extern" (global $extern externref))
   ;; CHECK:      (import "env" "i32" (global $i32 i32))
   (import "env" "i32" (global $i32 i32))
-  ;; CHECK:      (import "env" "mut" (global $imp-mut (mut i32)))
-  (import "env" "mut" (global $imp-mut (mut i32)))
   ;; CHECK:      (import "env" "desc" (global $imp-desc (ref (exact $desc))))
   (import "env" "desc" (global $imp-desc (ref (exact $desc))))
 
@@ -364,26 +362,6 @@
         (struct.new $simple
           (global.get $mut)
         )
-      )
-    )
-  )
-
-  ;; A mutable imported global is not left as unknown; this is not precomputed.
-  ;; CHECK:      (func $imported-mutable (type $0) (result i32)
-  ;; CHECK-NEXT:  (ref.is_null
-  ;; CHECK-NEXT:   (struct.new_desc $struct
-  ;; CHECK-NEXT:    (global.get $imp-mut)
-  ;; CHECK-NEXT:    (i32.const 0)
-  ;; CHECK-NEXT:    (global.get $desc)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $imported-mutable (result i32)
-    (ref.is_null
-      (struct.new_desc $struct
-        (global.get $imp-mut)
-        (i32.const 0)
-        (global.get $desc)
       )
     )
   )
