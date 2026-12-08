@@ -379,6 +379,10 @@ void StackIROptimizer::local2Stack() {
     }
   }
 
+  optimizeTupleTees(localGraph);
+}
+
+void StackIROptimizer::optimizeTupleTees(LazyLocalGraph& localGraph) {
   // Optimize the simple case of a multivalue tee and extract. If an expression
   // returns a tuple, and that tuple is immediately consumed, we end up with
   // something like this:

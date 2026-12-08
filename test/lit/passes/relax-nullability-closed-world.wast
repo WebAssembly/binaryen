@@ -32,13 +32,11 @@
 
  ;; CHECK:      (func $private1 (type $private-func) (param $ref anyref) (result (ref any))
  ;; CHECK-NEXT:  (local $l anyref)
+ ;; CHECK-NEXT:  (local.set $l
+ ;; CHECK-NEXT:   (local.get $ref)
+ ;; CHECK-NEXT:  )
  ;; CHECK-NEXT:  (ref.as_non_null
- ;; CHECK-NEXT:   (block (result anyref)
- ;; CHECK-NEXT:    (local.set $l
- ;; CHECK-NEXT:     (local.get $ref)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (local.get $l)
- ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (local.get $l)
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )
  (func $private1 (type $private-func) (param $ref (ref any)) (result (ref any))
