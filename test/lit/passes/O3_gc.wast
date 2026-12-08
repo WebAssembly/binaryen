@@ -24,7 +24,7 @@
   (func $test (export "test") (param $x (ref null $A)) (param $y (ref null $A)) (result i32)
     ;; This can be turned into a single ref.test with a nullable type. We
     ;; should achieve that and not instead conditionalize the code first,
-    ;; which would produce and If pattern that is larger and unoptimizable.
+    ;; which would produce an If pattern that is larger and unoptimizable.
     (i32.or
       (ref.test (ref $B)
         (block (result (ref null $A))
