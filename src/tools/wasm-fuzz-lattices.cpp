@@ -148,10 +148,8 @@ struct RandomLattice {
   bool join(Element& a, const Element& b) const noexcept;
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<RandomFullLattice>);
 static_assert(Lattice<RandomLattice>);
-#endif
 
 using ArrayFullLattice = analysis::Array<RandomFullLattice, 2>;
 using ArrayLattice = analysis::Array<RandomLattice, 2>;
@@ -672,7 +670,7 @@ void checkLatticeProperties(Random& rand, bool verbose) {
 
 // Utility class which provides methods to check properties of the transfer
 // function and lattice of an analysis.
-template<Lattice L, TransferFunction TxFn> struct AnalysisChecker {
+template<Lattice L, TransferFunction<L> TxFn> struct AnalysisChecker {
   L& lattice;
   TxFn& txfn;
   std::string latticeName;
