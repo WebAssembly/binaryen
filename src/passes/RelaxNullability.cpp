@@ -327,9 +327,10 @@ struct InsertRefAsNonNull
 
     void visitCall(Call* curr) {
       // Super::visitCall notes any constraints for the call to
-      // call.without.effects (which will often be private and thus relaxed with
-      // no ref.as_non_null needed). We also need to note constraints from the
-      // underlying call target as if it were a call_ref.
+      // call.without.effects (which will often be relaxed with no
+      // ref.as_non_null needed, unless its signature is public or otherwise
+      // unrelaxable, e.g. shared with a tag). We also need to note constraints
+      // from the underlying call target as if it were a call_ref.
       if (Intrinsics(wasm).isCallWithoutEffects(curr)) {
         if (curr->operands.back()->type.isSignature()) {
           const auto& params =

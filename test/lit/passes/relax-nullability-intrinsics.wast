@@ -88,9 +88,8 @@
     (local $f (ref $relaxed))
     (local.set $f (ref.func $relaxed))
     ;; Even though $relaxed was relaxed, $cwe itself still requires non-null
-    ;; parameters on both operands. $cwe would usually be private and thus
-    ;; relaxed but in this case it was not because it shares a signature with
-    ;; $tag.
+    ;; parameters on both operands. Even though $cwe's signature is private, it
+    ;; was not relaxed because it shares a signature with $tag.
     (call $cwe (local.get $ref) (local.get $f))
   )
 )
