@@ -51,6 +51,7 @@
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "pass.h"
+#include "support/hash.h"
 #include "support/index.h"
 #include "support/mixed_arena.h"
 #include "support/utilities.h"
@@ -1783,27 +1784,30 @@ void DAE2::makeUnreferencedFunctionTypes(const std::vector<HeapType>& oldTypes,
     return sig;
   };
 
-  // Map possibly-optimized signatures with updated types to the pre-rewrite
-  // heap type that will be rewritten to have those signatures. These are the
-  // types we will give the unreferenced functions to make sure they end up with
-  // the correct types after type rewriting.
-  std::unordered_map<Signature, HeapType> replacementTypes;
+  // Map possibly-optimized signatures with updated types and sharedness to the
+  // pre-rewrite heap type that will be rewritten to have those signatures.
+  // These are the types we will give the unreferenced functions to make sure
+  // they end up with the correct types after type rewriting.
+  std::unordered_map<std::pair<Signature, Shareability>, HeapType>
+    replacementTypes;
 
   // Public types will never be rewritten, so we can use them as replacement
-  // types when they already have the desired signatures.
+  // types when they already have the desired signatures and sharedness.
   for (auto type : publicHeapTypes) {
     if (type.isSignature()) {
-      replacementTypes.insert({type.getSignature(), type});
+      replacementTypes.insert({{type.getSignature(), type.getShared()}, type});
     }
   }
 
   // Other types may be rewritten. We can use them as our replacement types if
-  // they will be rewritten to have the desired signatures. Do not iterate on
-  // newTypes directly because it is unordered and we need determinism.
+  // they will be rewritten to have the desired signatures and sharedness. Do
+  // not iterate on newTypes directly because it is unordered and we need
+  // determinism.
   for (auto& oldType : oldTypes) {
     if (oldType.isSignature()) {
       if (auto it = newTypes.find(oldType); it != newTypes.end()) {
-        replacementTypes.insert({it->second.getSignature(), oldType});
+        replacementTypes.insert(
+          {{it->second.getSignature(), it->second.getShared()}, oldType});
       }
     }
   }
@@ -1851,15 +1855,21 @@ void DAE2::makeUnreferencedFunctionTypes(const std::vector<HeapType>& oldTypes,
     }
 
     auto newSig = updateSignature({Type(std::move(keptParams)), keptResults});
+    auto shared = func->type.getHeapType().getShared();
 
     // Look up or create a replacement type that will be rewritten to the
-    // desired signature.
-    auto [it, inserted] = replacementTypes.insert({newSig, HeapType(0)});
+    // desired signature and sharedness.
+    auto [it, inserted] =
+      replacementTypes.insert({{newSig, shared}, HeapType(0)});
     if (inserted) {
-      // Create a new type with the desired signature that will not be rewritten
-      // to some other signature.
-      // TODO: We need to match sharedness here.
-      it->second = unique.insert(HeapType(newSig).getRecGroup())[0];
+      // Create a new type with the desired signature and sharedness that will
+      // not be rewritten to some other signature.
+      TypeBuilder builder(1);
+      builder[0] = newSig;
+      builder[0].setShared(shared);
+      auto built = builder.build();
+      assert(built);
+      it->second = unique.insert((*built)[0].getRecGroup())[0];
     }
 
     // The global type rewriting will not make the desired update, so we need a

@@ -6145,6 +6145,7 @@ private:
     //
     // Ignore unreachable code here; leave that for DCE.
     if (curr->type != Type::unreachable &&
+        curr->condition->type != Type::unreachable &&
         curr->ifTrue->type != Type::unreachable &&
         curr->ifFalse->type != Type::unreachable) {
       Unary* un;
@@ -6173,6 +6174,10 @@ private:
         curr->ifTrue = updateArm(curr->ifTrue);
         curr->ifFalse = updateArm(curr->ifFalse);
         un->value = curr;
+        // Both curr and un have type i32 here, so the outer type does not
+        // change, but curr is reused as un->value and its arms may now be i64
+        // (for i64.eqz). Finalize curr before replaceCurrent() re-visits un.
+        assert(curr->type == Type::i32 && un->type == Type::i32);
         curr->finalize();
         replaceCurrent(un);
         return;
@@ -6198,6 +6203,7 @@ private:
       //
       // Continue doing this while we can, noting the chain of moved expressions
       // as we go, then do a single replaceCurrent() at the end.
+      Type originalType = curr->type;
       SmallVector<Expression*, 1> chain;
       while (1) {
         // Ignore control flow structures (which are handled in MergeBlocks).
@@ -6249,7 +6255,8 @@ private:
             ChildIterator ifFalseChildren(curr->ifFalse);
             auto* ifTrueChild = *ifTrueChildren.begin();
             auto* ifFalseChild = *ifFalseChildren.begin();
-            bool validTypes = ifTrueChild->type == ifFalseChild->type;
+            bool validTypes = ifTrueChild->type == ifFalseChild->type &&
+                              ifTrueChild->type != Type::unreachable;
 
             // If the expression we are about to move outside has side effects,
             // then we cannot do so in general with a select: we'd be reducing
@@ -6291,7 +6298,12 @@ private:
         break;
       }
       if (!chain.empty()) {
-        // The beginning of the chain is the new top parent.
+        // The beginning of the chain is the new top parent. Because we called
+        // curr->finalize() in-place above, replaceCurrent() may not see that
+        // the expression's type changed from originalType.
+        if (chain[0]->type != originalType) {
+          refinalize = true;
+        }
         replaceCurrent(chain[0]);
         return;
       }
