@@ -243,8 +243,6 @@ struct CallContext {
     return true;
   }
 
-  bool operator!=(const CallContext& other) const { return !(*this == other); }
-
   // Build the context from a given call. This builds up the context operands as
   // as explained in the comments above, and updates the call to send any
   // remaining values by updating |newOperands| (for example, if all the values

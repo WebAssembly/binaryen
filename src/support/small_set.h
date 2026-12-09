@@ -231,11 +231,6 @@ public:
     }
   }
 
-  bool
-  operator!=(const SmallSetBase<T, N, FixedStorage, FlexibleSet>& other) const {
-    return !(*this == other);
-  }
-
   // iteration
 
   template<typename Parent, typename FlexibleIterator> struct IteratorBase {
@@ -292,8 +287,6 @@ public:
         return flexibleIterator == other.flexibleIterator;
       }
     }
-
-    bool operator!=(const Iterator& other) const { return !(*this == other); }
 
     Iterator& operator++() {
       if (usingFixed) {

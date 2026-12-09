@@ -355,8 +355,8 @@ struct BasicBlockConstraintMap {
   // Check a condition on a local, given all we know about all other locals.
   Result proves(LocalConstraint condition) const;
 
-  bool operator!=(const BasicBlockConstraintMap& other) const {
-    return unreachable != other.unreachable || map != other.map;
+  bool operator==(const BasicBlockConstraintMap& other) const {
+    return unreachable == other.unreachable && map == other.map;
   }
 
   friend std::ostream& operator<<(std::ostream& o,
