@@ -20,6 +20,7 @@
 #ifndef wasm_support_istring_h
 #define wasm_support_istring_h
 
+#include <compare>
 #include <set>
 #include <string_view>
 #include <unordered_set>
@@ -87,18 +88,12 @@ public:
     // Fast! No need to compare contents due to interning
     return str.internal == other.str.internal;
   }
-  bool operator!=(const IString& other) const { return !(*this == other); }
-  bool operator<(const IString& other) const {
+  std::strong_ordering operator<=>(const IString& other) const {
     if (str.internal == other.str.internal) {
-      return false;
+      return std::strong_ordering::equal;
     }
-    return view() < other.view();
+    return view() <=> other.view();
   }
-  bool operator<=(const IString& other) const {
-    return *this == other || *this < other;
-  }
-  bool operator>(const IString& other) const { return !(*this <= other); }
-  bool operator>=(const IString& other) const { return !(*this < other); }
 
   char operator[](int x) const { return str[x]; }
 

@@ -18,6 +18,7 @@
 #define wasm_literal_h
 
 #include <array>
+#include <compare>
 #include <iostream>
 #include <optional>
 #include <variant>
@@ -367,8 +368,7 @@ public:
   // be compared bitwise (which means that a Literal containing a nan
   // would be equal to itself, if the bits are equal).
   bool operator==(const Literal& other) const;
-  bool operator!=(const Literal& other) const;
-  bool operator<(const Literal& other) const;
+  std::strong_ordering operator<=>(const Literal& other) const;
 
   bool isNaN() const;
   bool isCanonicalNaN() const;

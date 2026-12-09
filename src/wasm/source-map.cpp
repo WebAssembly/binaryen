@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <compare>
 #include <limits>
 #include <map>
 #include <tuple>
@@ -625,11 +626,7 @@ void writeBase64VLQ(std::ostream& out, int32_t n) {
 struct ScopePos {
   uint32_t line = 0; // 0-based
   uint32_t col = 0;  // 0-based
-  bool operator==(const ScopePos& other) const = default;
-  bool operator<(const ScopePos& other) const {
-    return std::tie(line, col) < std::tie(other.line, other.col);
-  }
-  bool operator<=(const ScopePos& other) const { return !(other < *this); }
+  auto operator<=>(const ScopePos& other) const = default;
 };
 
 ScopePos toScopePos(const Function::DebugLocation& dl) {
@@ -667,34 +664,23 @@ ScopePos nextScopePos(ScopePos p) {
 struct ScopeKey {
   struct Named {
     BinaryLocation symbolNameIndex = 0;
-    bool operator<(const Named& other) const {
-      return symbolNameIndex < other.symbolNameIndex;
-    }
+    auto operator<=>(const Named& other) const = default;
   };
   struct UnnamedOuter {
     size_t funcIdx = 0;
-    bool operator<(const UnnamedOuter& other) const {
-      return funcIdx < other.funcIdx;
-    }
+    auto operator<=>(const UnnamedOuter& other) const = default;
   };
   struct UnnamedInlined {
     BinaryLocation callerFileIndex = 0;
     BinaryLocation callerLineNumber = 1;
     BinaryLocation callerColumnNumber = 0;
-    bool operator<(const UnnamedInlined& other) const {
-      return std::tie(callerFileIndex, callerLineNumber, callerColumnNumber) <
-             std::tie(other.callerFileIndex,
-                      other.callerLineNumber,
-                      other.callerColumnNumber);
-    }
+    auto operator<=>(const UnnamedInlined& other) const = default;
   };
 
   BinaryLocation fileIndex = 0;
   std::variant<Named, UnnamedOuter, UnnamedInlined> kind;
 
-  bool operator<(const ScopeKey& other) const {
-    return std::tie(fileIndex, kind) < std::tie(other.fileIndex, other.kind);
-  }
+  auto operator<=>(const ScopeKey& other) const = default;
 };
 
 ScopeKey makeScopeKey(size_t funcIdx,
