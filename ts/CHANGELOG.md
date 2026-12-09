@@ -1,6 +1,8 @@
 # TypeScript API Changelog
 
 ## Current Trunk
+
+## v0.4.0
 - Improve deprecation warnings
 - Fix `BinaryenFunction#type` type
 - Fix `Module#validate` return type
