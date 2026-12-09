@@ -1756,8 +1756,18 @@
   ;; CHECK-NEXT:  (array.copy $Array $Array
   ;; CHECK-NEXT:   (local.get $a)
   ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.is_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (local.set $a
   ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.is_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (i32.const 0)
   ;; CHECK-NEXT:   )
@@ -1773,8 +1783,21 @@
     (array.copy $Array $Array
       (local.get $a)
       (block (result i32)
+        ;; We cannot prove anything here - $a is on the stack, but not yet
+        ;; used, so it might be null or not (the possible trap is later).
+        (drop
+          (ref.is_null
+            (local.get $a)
+          )
+        )
         (local.set $a
           (local.get $other)
+        )
+        ;; It can still be null here, or not.
+        (drop
+          (ref.is_null
+            (local.get $a)
+          )
         )
         (i32.const 0)
       )
@@ -1782,6 +1805,7 @@
       (i32.const 0)
       (i32.const 0)
     )
+    ;; But here it cannot be null.
     (ref.is_null
       (local.get $a)
     )
