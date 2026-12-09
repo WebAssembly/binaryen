@@ -105,7 +105,7 @@
 ;; NONE:      (i32x4.relaxed_trunc_f64x2_s_zero
 ;; NONE:      [--enable-simd --enable-relaxed-simd]
 ;; NONE:      (i32x4.relaxed_trunc_f64x2_u_zero
-;; NONE-NEXT:  (v128.const
+;; NONE-NEXT:  (v128.const i32x4 0x00000000 0x00000000 0x00000000 0x00000000)
 ;; NONE-NEXT: )
 ;; NONE-NEXT: [--enable-simd --enable-relaxed-simd]
 ;; NONE-NEXT: Fatal: error validating input

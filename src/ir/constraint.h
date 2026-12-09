@@ -271,13 +271,14 @@ struct LocalConstraint {
 //
 // parses into [ A, B ].
 //
-// We also set a field |hasUnknown| if we saw things we could not parse. E.g.
-//
-//   (i32.and (call $unknown) (i32.eqz (local.get $x)))
-//
-// This parses into [ $x == 0 ] and sets hasUnknown=true. Even if there are
-// unknown things, we do know that definitely $x == 0 at least, which is useful
-// in some cases.
+// We also set a field |hasUnknown| if the returned constraints are not an exact
+// representation of the input - either because we saw things we could not parse
+// (e.g. (i32.and (call $unknown) (i32.eqz (local.get $x))) parses into
+// [ $x == 0 ] with hasUnknown=true), or because a subexpression only yielded a
+// weaker one-way proven constraint (input => constraint, i.e.
+// input <=> constraint && <unknown>). Even with unknown parts, we know the
+// listed constraints definitely hold when the expression is true, though we
+// cannot negate the result.
 struct ParsedAndedConstraints : public SmallVector<LocalConstraint, 1> {
   using SmallVector<LocalConstraint, 1>::SmallVector;
 

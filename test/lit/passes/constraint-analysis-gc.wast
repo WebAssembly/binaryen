@@ -8,7 +8,7 @@
   ;; CHECK:      (type $Array (array (mut i32)))
   (type $Array (array (mut i32)))
 
-  ;; CHECK:      (import "a" "c" (func $get-nullable (type $3) (result (ref null $A))))
+  ;; CHECK:      (import "a" "c" (func $get-nullable (type $4) (result (ref null $A))))
   (import "a" "c" (func $get-nullable (result (ref null $A))))
 
   ;; CHECK:      (func $non-null-direct (type $1) (param $a (ref null $A))
@@ -140,7 +140,7 @@
     )
   )
 
-  ;; CHECK:      (func $from-non-null-param (type $4) (param $a (ref null $A)) (param $b (ref $A)) (result i32)
+  ;; CHECK:      (func $from-non-null-param (type $5) (param $a (ref null $A)) (param $b (ref $A)) (result i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (ref.is_null
   ;; CHECK-NEXT:    (local.get $a)
@@ -249,7 +249,7 @@
     )
   )
 
-  ;; CHECK:      (func $merge-two-non-null (type $5) (param $c i32) (result i32)
+  ;; CHECK:      (func $merge-two-non-null (type $6) (param $c i32) (result i32)
   ;; CHECK-NEXT:  (local $a anyref)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $c)
@@ -327,6 +327,229 @@
     )
     (ref.is_null
       (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $contradiction-before-non-null (type $8) (param $p (ref any))
+  ;; CHECK-NEXT:  (local $a anyref)
+  ;; CHECK-NEXT:  (local $b anyref)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (local.get $p)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $b
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $contradiction-before-non-null (param $p (ref any))
+    (local $a anyref)
+    (local $b anyref)
+    ;; $a gets Eq $p and Ne null, while $p only gets Eq $a. Inside the
+    ;; if-then branch $p gets Eq null, so assigning $a to $b discovers a
+    ;; contradiction (making constraints unreachable) before the non-nullability
+    ;; constraint for $b is applied.
+    (local.set $a
+      (local.get $p)
+    )
+    (if
+      (ref.is_null
+        (local.get $p)
+      )
+      (then
+        (local.set $b
+          (ref.as_non_null
+            (local.get $a)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $contradiction-before-non-null-nullable-param (type $9) (param $p anyref)
+  ;; CHECK-NEXT:  (local $a anyref)
+  ;; CHECK-NEXT:  (local $b anyref)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $p)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $b
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $contradiction-before-non-null-nullable-param (param $p anyref)
+    (local $a anyref)
+    (local $b anyref)
+    ;; Same contradiction with a nullable parameter and a trailing check that
+    ;; becomes unreachable after the contradictory local.set.
+    (local.set $a
+      (ref.as_non_null
+        (local.get $p)
+      )
+    )
+    (if
+      (ref.is_null
+        (local.get $p)
+      )
+      (then
+        (local.set $b
+          (ref.as_non_null
+            (local.get $a)
+          )
+        )
+        (drop
+          (ref.is_null
+            (local.get $b)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $loop-struct-get-tee-bound (type $1) (param $a (ref null $A))
+  ;; CHECK-NEXT:  (local $i i32)
+  ;; CHECK-NEXT:  (local $nonnull (ref $A))
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:     (struct.get $A 0
+  ;; CHECK-NEXT:      (local.tee $nonnull
+  ;; CHECK-NEXT:       (ref.as_non_null
+  ;; CHECK-NEXT:        (local.get $a)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $i
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $i)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-struct-get-tee-bound (param $a (ref null $A))
+    ;; A loop comparing the loop index against a struct.get whose ref is a
+    ;; local.tee of another local. The unrelated local.tee must not cause false
+    ;; interference, and x <_s struct.get proves x <_s INT_MAX so x++ does not
+    ;; overflow and x < 0 optimizes to 0.
+    (local $i i32)
+    (local $nonnull (ref $A))
+    (loop $loop
+      (if
+        (i32.lt_s
+          (local.get $i)
+          (struct.get $A 0
+            (local.tee $nonnull
+              (ref.as_non_null
+                (local.get $a)
+              )
+            )
+          )
+        )
+        (then
+          (drop
+            (i32.lt_s
+              (local.get $i)
+              (i32.const 0)
+            )
+          )
+          (local.set $i
+            (i32.add
+              (local.get $i)
+              (i32.const 1)
+            )
+          )
+          (br $loop)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $loop-array-len-bound (type $10) (param $arr (ref $Array))
+  ;; CHECK-NEXT:  (local $i i32)
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:     (array.len
+  ;; CHECK-NEXT:      (local.get $arr)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $i
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $i)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-array-len-bound (param $arr (ref $Array))
+    ;; Same with array.len as the loop bound.
+    (local $i i32)
+    (loop $loop
+      (if
+        (i32.lt_s
+          (local.get $i)
+          (array.len
+            (local.get $arr)
+          )
+        )
+        (then
+          ;; This is flipped compared to before, and is optimized to 1.
+          (drop
+            (i32.ge_s
+              (local.get $i)
+              (i32.const 0)
+            )
+          )
+          (local.set $i
+            (i32.add
+              (local.get $i)
+              (i32.const 1)
+            )
+          )
+          (br $loop)
+        )
+      )
     )
   )
 )

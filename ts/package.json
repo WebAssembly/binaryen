@@ -24,8 +24,8 @@
     "docs": "rm -rf ../docs/binaryen.ts/ && typedoc",
     "test": "tsx --test -- './test/**/*.test.ts'",
     "test:only": "tsx --test --test-only -- './test/**/*.test.ts'",
-    "build": "npm run compile && npm run lint && npm run docs && npm run test",
-    "prepublishOnly": "npm run make && npm run check && npm run build"
+    "ci": "npm run compile && npm run lint && npm run docs && npm run test",
+    "prepublishOnly": "npm run make && npm run check && npm run ci"
   },
   "files": [
     "./CHANGELOG.md",

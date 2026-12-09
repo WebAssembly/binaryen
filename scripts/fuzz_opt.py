@@ -2888,9 +2888,6 @@ def get_random_opts():
             print('avoiding --rereloop or --dfo due to exception-handling not supporting it')
             continue
         if '--relax-nullability' in choice:
-            if '--enable-multivalue' in FEATURE_OPTS:
-                print('avoiding --relax-nullability due to it not supporting multivalue')
-                continue
             if '--enable-gc' not in FEATURE_OPTS:
                 print('avoiding --relax-nullability due to it requiring GC')
                 continue

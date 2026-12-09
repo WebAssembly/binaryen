@@ -415,7 +415,8 @@ After that you can build with CMake:
 cmake . && make
 ```
 
-A C++20 compiler is required. On macOS, you need to install `cmake`, for
+A C++20 compiler is required, and CMake 3.31.0 or newer. On Windows, Visual Studio 2019
+version 16.10 or newer is required. On macOS, you need to install `cmake`, for
 example, via `brew install cmake`. Note that you can also use `ninja` as your
 generator: `cmake -G Ninja . && ninja`.
 
@@ -446,7 +447,7 @@ Binaryen.js can be built using Emscripten, which can be installed via [the SDK](
 
    Substitute VISUAL_STUDIO_ROOT with the path to your Visual Studio
    installation. In case you are using the Visual Studio Build Tools, the path
-   will be "C:\Program Files (x86)\Microsoft Visual Studio\2017\BuildTools".
+   will be "C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools".
 
 1. From the Developer Command Prompt, build the desired projects:
 
@@ -1058,9 +1059,10 @@ as
 * Does it compile under Windows and/or Visual Studio?
 
 Yes, it does. Here's a step-by-step [tutorial][win32] on how to compile it
-under **Windows 10 x64** with with **CMake** and **Visual Studio 2015**.
-However, Visual Studio 2017 may now be required. Help would be appreciated on
-Windows and OS X as most of the core devs are on Linux.
+under **Windows 10 x64** with **CMake** and **Visual Studio**. Note that the
+tutorial may be out of date; see [Building](#building) for the minimum required
+CMake and Visual Studio versions. Help would be appreciated on Windows and OS X
+as most of the core devs are on Linux.
 
 [compiling to WebAssembly]: https://github.com/WebAssembly/binaryen/wiki/Compiling-to-WebAssembly-with-Binaryen
 [win32]: https://github.com/brakmic/bazaar/blob/master/webassembly/COMPILING_WIN32.md

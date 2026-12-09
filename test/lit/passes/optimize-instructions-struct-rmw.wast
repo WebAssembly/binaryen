@@ -694,7 +694,7 @@
   )
 
   ;; CHECK:      (func $rmw-add-i32-unshared-ident (type $22) (param $0 (ref null $unshared-i32)) (result i32)
-  ;; CHECK-NEXT:  (struct.atomic.get $unshared-i32 0
+  ;; CHECK-NEXT:  (struct.get $unshared-i32 0
   ;; CHECK-NEXT:   (block (result (ref null $unshared-i32))
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (i32.const 0)
@@ -713,7 +713,7 @@
   )
 
   ;; CHECK:      (func $cmpxchg-i32-unshared-ident (type $22) (param $0 (ref null $unshared-i32)) (result i32)
-  ;; CHECK-NEXT:  (struct.atomic.get $unshared-i32 0
+  ;; CHECK-NEXT:  (struct.get $unshared-i32 0
   ;; CHECK-NEXT:   (block (result (ref null $unshared-i32))
   ;; CHECK-NEXT:    (block
   ;; CHECK-NEXT:     (drop

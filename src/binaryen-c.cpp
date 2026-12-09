@@ -22,6 +22,7 @@
 
 #include "binaryen-c.h"
 #include "cfg/Relooper.h"
+#include "fuzzing/fuzzing.h"
 #include "ir/utils.h"
 #include "parser/wat-parser.h"
 #include "pass.h"
@@ -6176,6 +6177,19 @@ BinaryenModuleRef BinaryenModuleParseWithFeatures(const char* text,
     Fatal() << err->msg << "\n";
   }
   return wasm;
+}
+
+void BinaryenModuleTranslateToFuzz(BinaryenModuleRef module,
+                                   const char* input,
+                                   size_t inputSize) {
+  assert(module);
+  assert(input || !inputSize);
+  std::vector<char> bytes;
+  if (inputSize) {
+    bytes.assign(input, input + inputSize);
+  }
+  TranslateToFuzzReader reader{FuzzParams{}, *module, std::move(bytes)};
+  reader.build();
 }
 
 void BinaryenModulePrint(BinaryenModuleRef module) {

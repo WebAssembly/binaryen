@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "tools/fuzzing/fuzz-stats.h"
+#include "fuzzing/fuzz-stats.h"
 #include "support/file_lock.h"
 
 #include <algorithm>

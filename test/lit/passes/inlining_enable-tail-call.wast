@@ -1574,3 +1574,289 @@
   )
  )
 )
+
+(module
+ (func $callee (param $x i32) (result i32)
+  (local.get $x)
+ )
+ (func $callee-2 (param $x i32) (param $y i32) (result i32)
+  (i32.add
+   (local.get $x)
+   (local.get $y)
+  )
+ )
+ ;; CHECK:      (type $0 (func (result i32)))
+
+ ;; CHECK:      (func $caller (result i32)
+ ;; CHECK-NEXT:  (local $0 i32)
+ ;; CHECK-NEXT:  (local $1 i32)
+ ;; CHECK-NEXT:  (block $__original_body
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (block (result i32)
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$1 (result i32)
+ ;; CHECK-NEXT:      (local.set $1
+ ;; CHECK-NEXT:       (try (result i32)
+ ;; CHECK-NEXT:        (do
+ ;; CHECK-NEXT:         (local.set $0
+ ;; CHECK-NEXT:          (i32.const 1)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:         (br $__original_body)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (catch_all
+ ;; CHECK-NEXT:         (i32.const 2)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (local.get $1)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block $__inlined_func$callee (result i32)
+ ;; CHECK-NEXT:   (local.get $0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $caller (result i32)
+  ;; A top-level call whose operand contains a hoisted return_call inside a try.
+  (call $callee
+   (try (result i32)
+    (do
+     (return_call $callee
+      (i32.const 1)
+     )
+    )
+    (catch_all
+     (i32.const 2)
+    )
+   )
+  )
+ )
+ ;; CHECK:      (func $caller-return (result i32)
+ ;; CHECK-NEXT:  (local $0 i32)
+ ;; CHECK-NEXT:  (local $1 i32)
+ ;; CHECK-NEXT:  (block $__original_body
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (block
+ ;; CHECK-NEXT:     (return
+ ;; CHECK-NEXT:      (block $__inlined_func$callee$3 (result i32)
+ ;; CHECK-NEXT:       (local.set $1
+ ;; CHECK-NEXT:        (try (result i32)
+ ;; CHECK-NEXT:         (do
+ ;; CHECK-NEXT:          (local.set $0
+ ;; CHECK-NEXT:           (i32.const 1)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (br $__original_body)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:         (catch_all
+ ;; CHECK-NEXT:          (i32.const 2)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (local.get $1)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block $__inlined_func$callee$2 (result i32)
+ ;; CHECK-NEXT:   (local.get $0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $caller-return (result i32)
+  ;; A top-level return_call whose operand contains a hoisted return_call.
+  (return_call $callee
+   (try (result i32)
+    (do
+     (return_call $callee
+      (i32.const 1)
+     )
+    )
+    (catch_all
+     (i32.const 2)
+    )
+   )
+  )
+ )
+ ;; CHECK:      (func $caller-multi (result i32)
+ ;; CHECK-NEXT:  (local $0 i32)
+ ;; CHECK-NEXT:  (local $1 i32)
+ ;; CHECK-NEXT:  (local $2 i32)
+ ;; CHECK-NEXT:  (local $3 i32)
+ ;; CHECK-NEXT:  (block $__original_body_0
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (block (result i32)
+ ;; CHECK-NEXT:     (block $__original_body
+ ;; CHECK-NEXT:      (return
+ ;; CHECK-NEXT:       (block (result i32)
+ ;; CHECK-NEXT:        (block $__inlined_func$callee-2$6 (result i32)
+ ;; CHECK-NEXT:         (local.set $2
+ ;; CHECK-NEXT:          (try (result i32)
+ ;; CHECK-NEXT:           (do
+ ;; CHECK-NEXT:            (local.set $0
+ ;; CHECK-NEXT:             (i32.const 1)
+ ;; CHECK-NEXT:            )
+ ;; CHECK-NEXT:            (br $__original_body)
+ ;; CHECK-NEXT:           )
+ ;; CHECK-NEXT:           (catch_all
+ ;; CHECK-NEXT:            (i32.const 2)
+ ;; CHECK-NEXT:           )
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:         (local.set $3
+ ;; CHECK-NEXT:          (try (result i32)
+ ;; CHECK-NEXT:           (do
+ ;; CHECK-NEXT:            (local.set $1
+ ;; CHECK-NEXT:             (i32.const 3)
+ ;; CHECK-NEXT:            )
+ ;; CHECK-NEXT:            (br $__original_body_0)
+ ;; CHECK-NEXT:           )
+ ;; CHECK-NEXT:           (catch_all
+ ;; CHECK-NEXT:            (i32.const 4)
+ ;; CHECK-NEXT:           )
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:         (i32.add
+ ;; CHECK-NEXT:          (local.get $2)
+ ;; CHECK-NEXT:          (local.get $3)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$4 (result i32)
+ ;; CHECK-NEXT:      (local.get $0)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block $__inlined_func$callee$5 (result i32)
+ ;; CHECK-NEXT:   (local.get $1)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $caller-multi (result i32)
+  ;; A top-level call with multiple hoisted return_calls in its operands.
+  (call $callee-2
+   (try (result i32)
+    (do
+     (return_call $callee
+      (i32.const 1)
+     )
+    )
+    (catch_all
+     (i32.const 2)
+    )
+   )
+   (try (result i32)
+    (do
+     (return_call $callee
+      (i32.const 3)
+     )
+    )
+    (catch_all
+     (i32.const 4)
+    )
+   )
+  )
+ )
+ ;; CHECK:      (func $caller-try-table (result i32)
+ ;; CHECK-NEXT:  (local $0 i32)
+ ;; CHECK-NEXT:  (local $1 i32)
+ ;; CHECK-NEXT:  (block $__original_body
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (block (result i32)
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$8 (result i32)
+ ;; CHECK-NEXT:      (local.set $1
+ ;; CHECK-NEXT:       (block $catch (result i32)
+ ;; CHECK-NEXT:        (block $on_e
+ ;; CHECK-NEXT:         (try_table (catch_all $on_e)
+ ;; CHECK-NEXT:          (local.set $0
+ ;; CHECK-NEXT:           (i32.const 1)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (br $__original_body)
+ ;; CHECK-NEXT:         )
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (i32.const 2)
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (local.get $1)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block $__inlined_func$callee$7 (result i32)
+ ;; CHECK-NEXT:   (local.get $0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $caller-try-table (result i32)
+  ;; A top-level call whose operand contains a hoisted return_call in try_table.
+  (call $callee
+   (block $catch (result i32)
+    (block $on_e
+     (try_table (catch_all $on_e)
+      (return_call $callee
+       (i32.const 1)
+      )
+     )
+    )
+    (i32.const 2)
+   )
+  )
+ )
+)
+
+(module
+ (func $callee-void (param $x i32)
+  (drop
+   (local.get $x)
+  )
+ )
+ ;; CHECK:      (type $0 (func))
+
+ ;; CHECK:      (func $caller-void
+ ;; CHECK-NEXT:  (local $0 i32)
+ ;; CHECK-NEXT:  (local $1 i32)
+ ;; CHECK-NEXT:  (block $__original_body
+ ;; CHECK-NEXT:   (block
+ ;; CHECK-NEXT:    (block $__inlined_func$callee-void$1
+ ;; CHECK-NEXT:     (local.set $1
+ ;; CHECK-NEXT:      (try (result i32)
+ ;; CHECK-NEXT:       (do
+ ;; CHECK-NEXT:        (local.set $0
+ ;; CHECK-NEXT:         (i32.const 1)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (br $__original_body)
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (catch_all
+ ;; CHECK-NEXT:        (i32.const 2)
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (drop
+ ;; CHECK-NEXT:      (local.get $1)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (return)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block $__inlined_func$callee-void
+ ;; CHECK-NEXT:   (drop
+ ;; CHECK-NEXT:    (local.get $0)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $caller-void
+  ;; A void top-level call whose operand contains a hoisted return_call.
+  (call $callee-void
+   (try (result i32)
+    (do
+     (return_call $callee-void
+      (i32.const 1)
+     )
+    )
+    (catch_all
+     (i32.const 2)
+    )
+   )
+  )
+ )
+)
