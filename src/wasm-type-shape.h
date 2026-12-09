@@ -17,6 +17,7 @@
 #ifndef wasm_wasm_type_shape_h
 #define wasm_wasm_type_shape_h
 
+#include <compare>
 #include <functional>
 #include <list>
 #include <unordered_map>
@@ -47,27 +48,24 @@ struct RecGroupShape {
     : types(types), features(features) {}
 
   bool operator==(const RecGroupShape& other) const;
-  bool operator!=(const RecGroupShape& other) const {
-    return !(*this == other);
-  }
 };
 
 // Extends `RecGroupShape` with ordered comparison of rec group structures.
 // Requires the user to supply a global ordering on heap types to be able to
 // compare differing references to external types.
-// TODO: This can all be upgraded to use C++20 three-way comparisons.
 struct ComparableRecGroupShape : RecGroupShape {
-  std::function<bool(HeapType, HeapType)> less;
+  std::function<std::strong_ordering(HeapType, HeapType)> compare;
 
-  ComparableRecGroupShape(const std::vector<HeapType>& types,
-                          FeatureSet features,
-                          std::function<bool(HeapType, HeapType)> less)
-    : RecGroupShape(types, features), less(less) {}
+  ComparableRecGroupShape(
+    const std::vector<HeapType>& types,
+    FeatureSet features,
+    std::function<std::strong_ordering(HeapType, HeapType)> compare)
+    : RecGroupShape(types, features), compare(compare) {}
 
-  bool operator<(const RecGroupShape& other) const;
-  bool operator>(const RecGroupShape& other) const;
-  bool operator<=(const RecGroupShape& other) const { return !(*this > other); }
-  bool operator>=(const RecGroupShape& other) const { return !(*this < other); }
+  std::strong_ordering operator<=>(const RecGroupShape& other) const;
+  std::strong_ordering operator<=>(const ComparableRecGroupShape& other) const {
+    return *this <=> static_cast<const RecGroupShape&>(other);
+  }
 };
 
 } // namespace wasm

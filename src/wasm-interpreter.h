@@ -29,6 +29,7 @@
 #define wasm_wasm_interpreter_h
 
 #include <cmath>
+#include <compare>
 #include <iomanip>
 #include <limits.h>
 #include <sstream>
@@ -161,8 +162,11 @@ struct FuncData {
   bool operator==(const FuncData& other) const {
     return name == other.name && self == other.self;
   }
-  bool operator<(const FuncData& other) const {
-    return std::tie(name, self) < std::tie(other.name, other.self);
+  std::strong_ordering operator<=>(const FuncData& other) const {
+    if (auto cmp = name <=> other.name; cmp != 0) {
+      return cmp;
+    }
+    return std::compare_three_way{}(self, other.self);
   }
 
   Flow doCall(const Literals& arguments) {

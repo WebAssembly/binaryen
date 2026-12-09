@@ -22,8 +22,6 @@ namespace wasm {
 
 namespace {
 
-enum Comparison { EQ, LT, GT };
-
 template<typename CompareTypes> struct RecGroupComparator {
   FeatureSet features;
   std::unordered_map<HeapType, Index> indicesA;
@@ -32,11 +30,11 @@ template<typename CompareTypes> struct RecGroupComparator {
 
   RecGroupComparator(CompareTypes compareTypes) : compareTypes(compareTypes) {}
 
-  Comparison compare(const RecGroupShape& a, const RecGroupShape& b) {
+  std::strong_ordering compare(const RecGroupShape& a, const RecGroupShape& b) {
     assert(a.features == b.features);
     features = a.features;
-    if (a.types.size() != b.types.size()) {
-      return a.types.size() < b.types.size() ? LT : GT;
+    if (auto cmp = a.types.size() <=> b.types.size(); cmp != 0) {
+      return cmp;
     }
     // Initialize index maps.
     for (auto type : a.types) {
@@ -47,39 +45,37 @@ template<typename CompareTypes> struct RecGroupComparator {
     }
     // Compare types until we find a difference.
     for (size_t i = 0; i < a.types.size(); ++i) {
-      auto cmp = compareDefinition(a.types[i], b.types[i]);
-      if (cmp == EQ) {
-        continue;
+      if (auto cmp = compareDefinition(a.types[i], b.types[i]); cmp != 0) {
+        return cmp;
       }
-      return cmp;
     }
     // Never found a difference.
-    return EQ;
+    return std::strong_ordering::equal;
   }
 
-  Comparison compareDefinition(HeapType a, HeapType b) {
-    if (a.isShared() != b.isShared()) {
-      return a.isShared() < b.isShared() ? LT : GT;
+  std::strong_ordering compareDefinition(HeapType a, HeapType b) {
+    if (auto cmp = a.isShared() <=> b.isShared(); cmp != 0) {
+      return cmp;
     }
-    if (a.isOpen() != b.isOpen()) {
-      return a.isOpen() < b.isOpen() ? LT : GT;
+    if (auto cmp = a.isOpen() <=> b.isOpen(); cmp != 0) {
+      return cmp;
     }
     if (auto cmp = compare(a.getDeclaredSuperType(), b.getDeclaredSuperType());
-        cmp != EQ) {
+        cmp != 0) {
       return cmp;
     }
     if (auto cmp = compare(a.getDescriptorType(), b.getDescriptorType());
-        cmp != EQ) {
+        cmp != 0) {
       return cmp;
     }
     if (auto cmp = compare(a.getDescribedType(), b.getDescribedType());
-        cmp != EQ) {
+        cmp != 0) {
       return cmp;
     }
     auto aKind = a.getKind();
     auto bKind = b.getKind();
-    if (aKind != bKind) {
-      return aKind < bKind ? LT : GT;
+    if (auto cmp = aKind <=> bKind; cmp != 0) {
+      return cmp;
     }
     switch (aKind) {
       case HeapTypeKind::Func:
@@ -97,124 +93,116 @@ template<typename CompareTypes> struct RecGroupComparator {
     WASM_UNREACHABLE("unexpected kind");
   }
 
-  Comparison compare(Signature a, Signature b) {
-    if (auto cmp = compare(a.params, b.params); cmp != EQ) {
+  std::strong_ordering compare(Signature a, Signature b) {
+    if (auto cmp = compare(a.params, b.params); cmp != 0) {
       return cmp;
     }
     return compare(a.results, b.results);
   }
 
-  Comparison compare(const Struct& a, const Struct& b) {
-    if (a.fields.size() != b.fields.size()) {
-      return a.fields.size() < b.fields.size() ? LT : GT;
+  std::strong_ordering compare(const Struct& a, const Struct& b) {
+    if (auto cmp = a.fields.size() <=> b.fields.size(); cmp != 0) {
+      return cmp;
     }
     for (size_t i = 0; i < a.fields.size(); ++i) {
-      if (auto cmp = compare(a.fields[i], b.fields[i]); cmp != EQ) {
+      if (auto cmp = compare(a.fields[i], b.fields[i]); cmp != 0) {
         return cmp;
       }
     }
-    return EQ;
+    return std::strong_ordering::equal;
   }
 
-  Comparison compare(Array a, Array b) { return compare(a.element, b.element); }
+  std::strong_ordering compare(Array a, Array b) {
+    return compare(a.element, b.element);
+  }
 
-  Comparison compare(Continuation a, Continuation b) {
+  std::strong_ordering compare(Continuation a, Continuation b) {
     return compare(a.type, b.type);
   }
 
-  Comparison compare(Field a, Field b) {
-    if (a.mutable_ != b.mutable_) {
-      return a.mutable_ < b.mutable_ ? LT : GT;
+  std::strong_ordering compare(Field a, Field b) {
+    if (auto cmp = a.mutable_ <=> b.mutable_; cmp != 0) {
+      return cmp;
     }
-    if (a.isPacked() != b.isPacked()) {
-      return b.isPacked() < a.isPacked() ? LT : GT;
+    if (auto cmp = b.isPacked() <=> a.isPacked(); cmp != 0) {
+      return cmp;
     }
-    if (a.packedType != b.packedType) {
-      return a.packedType < b.packedType ? LT : GT;
+    if (auto cmp = a.packedType <=> b.packedType; cmp != 0) {
+      return cmp;
     }
     return compare(a.type, b.type);
   }
 
-  Comparison compare(Type a, Type b) {
+  std::strong_ordering compare(Type a, Type b) {
     // Compare types as they will eventually be written out, not as they are in
     // the IR.
     a = a.asWrittenGivenFeatures(features);
     b = b.asWrittenGivenFeatures(features);
-    if (a.isBasic() != b.isBasic()) {
-      return b.isBasic() < a.isBasic() ? LT : GT;
+    if (auto cmp = b.isBasic() <=> a.isBasic(); cmp != 0) {
+      return cmp;
     }
     if (a.isBasic()) {
-      if (a.getBasic() != b.getBasic()) {
-        return a.getBasic() < b.getBasic() ? LT : GT;
-      }
-      return EQ;
+      return a.getBasic() <=> b.getBasic();
     }
-    if (a.isTuple() != b.isTuple()) {
-      return a.isTuple() < b.isTuple() ? LT : GT;
+    if (auto cmp = a.isTuple() <=> b.isTuple(); cmp != 0) {
+      return cmp;
     }
     if (a.isTuple()) {
       return compare(a.getTuple(), b.getTuple());
     }
     assert(a.isRef() && b.isRef());
-    if (a.isNullableRef() != b.isNullableRef()) {
-      return a.isNullableRef() < b.isNullableRef() ? LT : GT;
+    if (auto cmp = a.isNullableRef() <=> b.isNullableRef(); cmp != 0) {
+      return cmp;
     }
-    if (a.isExact() != b.isExact()) {
-      return a.isExact() < b.isExact() ? LT : GT;
+    if (auto cmp = a.isExact() <=> b.isExact(); cmp != 0) {
+      return cmp;
     }
     return compare(a.getHeapType(), b.getHeapType());
   }
 
-  Comparison compare(const Tuple& a, const Tuple& b) {
-    if (a.size() != b.size()) {
-      return a.size() < b.size() ? LT : GT;
+  std::strong_ordering compare(const Tuple& a, const Tuple& b) {
+    if (auto cmp = a.size() <=> b.size(); cmp != 0) {
+      return cmp;
     }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (auto cmp = compare(a[i], b[i]); cmp != EQ) {
+      if (auto cmp = compare(a[i], b[i]); cmp != 0) {
         return cmp;
       }
     }
-    return EQ;
+    return std::strong_ordering::equal;
   }
 
-  Comparison compare(HeapType a, HeapType b) {
-    if (a.isBasic() != b.isBasic()) {
-      return b.isBasic() < a.isBasic() ? LT : GT;
+  std::strong_ordering compare(HeapType a, HeapType b) {
+    if (auto cmp = b.isBasic() <=> a.isBasic(); cmp != 0) {
+      return cmp;
     }
     if (a.isBasic()) {
-      if (a.getID() != b.getID()) {
-        return a.getID() < b.getID() ? LT : GT;
-      }
-      return EQ;
+      return a.getID() <=> b.getID();
     }
     auto itA = indicesA.find(a);
     auto itB = indicesB.find(b);
     bool foundA = itA != indicesA.end();
     bool foundB = itB != indicesB.end();
-    if (foundA != foundB) {
-      return foundB < foundA ? LT : GT;
+    if (auto cmp = foundB <=> foundA; cmp != 0) {
+      return cmp;
     }
     if (foundA) {
-      auto indexA = itA->second;
-      auto indexB = itB->second;
-      if (indexA != indexB) {
-        return indexA < indexB ? LT : GT;
-      }
-      return EQ;
+      return itA->second <=> itB->second;
     }
     // These types are external to the group, so fall back to the provided
     // comparator.
     return compareTypes(a, b);
   }
 
-  Comparison compare(std::optional<HeapType> a, std::optional<HeapType> b) {
-    if (a.has_value() != b.has_value()) {
-      return a.has_value() < b.has_value() ? LT : GT;
+  std::strong_ordering compare(std::optional<HeapType> a,
+                               std::optional<HeapType> b) {
+    if (auto cmp = a.has_value() <=> b.has_value(); cmp != 0) {
+      return cmp;
     }
     if (a) {
       return compare(*a, *b);
     }
-    return EQ;
+    return std::strong_ordering::equal;
   }
 };
 
@@ -349,28 +337,18 @@ struct RecGroupHasher {
   }
 };
 
-Comparison compareComparable(const ComparableRecGroupShape& a,
-                             const RecGroupShape& b) {
-  return RecGroupComparator{[&](HeapType ht1, HeapType ht2) {
-           return a.less(ht1, ht2) ? LT : a.less(ht2, ht1) ? GT : EQ;
-         }}
-    .compare(a, b);
-}
-
 } // anonymous namespace
 
 bool RecGroupShape::operator==(const RecGroupShape& other) const {
-  return EQ == RecGroupComparator{[](HeapType a, HeapType b) {
-                 return a == b ? EQ : LT;
-               }}.compare(*this, other);
+  return RecGroupComparator{[](HeapType a, HeapType b) {
+           return a == b ? std::strong_ordering::equal
+                         : std::strong_ordering::less;
+         }}.compare(*this, other) == 0;
 }
 
-bool ComparableRecGroupShape::operator<(const RecGroupShape& other) const {
-  return LT == compareComparable(*this, other);
-}
-
-bool ComparableRecGroupShape::operator>(const RecGroupShape& other) const {
-  return GT == compareComparable(*this, other);
+std::strong_ordering
+ComparableRecGroupShape::operator<=>(const RecGroupShape& other) const {
+  return RecGroupComparator{compare}.compare(*this, other);
 }
 
 RecGroup UniqueRecGroups::insert(RecGroup group) {
