@@ -1814,6 +1814,61 @@
     )
   )
 
+  ;; CHECK:      (func $delegate-target-outer-try-unreachable-trailing-nop (type $1)
+  ;; CHECK-NEXT:  (block $outer1
+  ;; CHECK-NEXT:   (block $catch_all2
+  ;; CHECK-NEXT:    (try_table (catch_all $catch_all2)
+  ;; CHECK-NEXT:     (throw_ref
+  ;; CHECK-NEXT:      (block $l00 (result exnref)
+  ;; CHECK-NEXT:       (block
+  ;; CHECK-NEXT:        (try_table (catch_all_ref $l00)
+  ;; CHECK-NEXT:         (call $foo)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (unreachable)
+  ;; CHECK-NEXT:        (nop)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; STACKIR-OPT:      (func $delegate-target-outer-try-unreachable-trailing-nop (type $1)
+  ;; STACKIR-OPT-NEXT:  block $catch_all2
+  ;; STACKIR-OPT-NEXT:   try_table (catch_all $catch_all2)
+  ;; STACKIR-OPT-NEXT:    block $l00 (result exnref)
+  ;; STACKIR-OPT-NEXT:     try_table (catch_all_ref $l00)
+  ;; STACKIR-OPT-NEXT:      call $foo
+  ;; STACKIR-OPT-NEXT:     end
+  ;; STACKIR-OPT-NEXT:     unreachable
+  ;; STACKIR-OPT-NEXT:    end
+  ;; STACKIR-OPT-NEXT:    throw_ref
+  ;; STACKIR-OPT-NEXT:   end
+  ;; STACKIR-OPT-NEXT:   unreachable
+  ;; STACKIR-OPT-NEXT:  end
+  ;; STACKIR-OPT-NEXT: )
+  (func $delegate-target-outer-try-unreachable-trailing-nop
+    ;; Same as above, except the body is unreachable due to an 'unreachable'
+    ;; followed by dead code of type none, and the try has a catch_all. The
+    ;; body block cannot be reused as the exnref trampoline block because it
+    ;; ends in a none-typed instruction.
+    (try $l0
+      (do
+        (try
+          (do
+            (call $foo)
+          )
+          (delegate $l0)
+        )
+        (unreachable)
+        (nop)
+      )
+      (catch_all)
+    )
+  )
+
   ;; CHECK:      (func $delegate-target-caller-none (type $1)
   ;; CHECK-NEXT:  (throw_ref
   ;; CHECK-NEXT:   (block $__binaryen_delegate_caller_target0 (result exnref)
