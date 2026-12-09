@@ -3693,6 +3693,9 @@ ModuleStackIR::ModuleStackIR(Module& wasm, const PassOptions& options)
                  StackIROptimizer optimizer(
                    func, info.stackIR, options, wasm.features);
                  optimizer.run();
+                 // Keep all locals when DWARF sections are present so local
+                 // indices stay unchanged for DWARF debug info, matching
+                 // BinaryInstWriter::mapLocalsAndEmitHeader().
                  if (!DWARF) {
                    info.usedLocals = optimizer.getUsedLocals();
                  }

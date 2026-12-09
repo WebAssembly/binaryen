@@ -163,6 +163,9 @@
   (func $prune-all-named-locals (export "all-dead") (result i32)
     ;; Pruning the sole named local in a function must omit the function from
     ;; the binary local-names subsection rather than emitting an empty entry.
+    ;; Roundtripping emits the name section (debug info is enabled by default
+    ;; in --roundtrip), and the binary writer asserts that every function entry
+    ;; in that subsection has at least one local name.
     (local $only_dead i32)
     (local.set $only_dead (call $get-i32))
     (i32.add (call $get-i32) (local.get $only_dead))
@@ -195,8 +198,11 @@
   ;; RTRIP-NEXT: )
   (func $pruned-local-br-if-cast-type (export "br-type")
     ;; Even when $x is pruned, $br_struct must stay in the module's indexed
-    ;; types because binary writing emits a ref.cast for the refined br_if
-    ;; value.
+    ;; types because binary writing emits ref.cast (ref null $br_struct) for
+    ;; the refined br_if value (whose IR type is still (ref null $br_struct)).
+    ;; The roundtripped output shows ref.cast nullref instead because StackIR
+    ;; replaced local.get $x with ref.null none, so on read-back the binary
+    ;; reader refines the cast from (ref null $br_struct) to nullref.
     (local $x (ref null $br_struct))
     (drop
       (block $b (result anyref)
