@@ -17,9 +17,7 @@
 #ifndef wasm_analysis_lattice_h
 #define wasm_analysis_lattice_h
 
-#if __has_include(<concepts>)
 #include <concepts>
-#endif
 
 namespace wasm::analysis {
 
@@ -36,8 +34,6 @@ inline LatticeComparison reverseComparison(LatticeComparison comparison) {
     return comparison;
   }
 }
-
-#if defined(__cpp_lib_concepts)
 
 template<typename L>
 concept Lattice = requires(const L& lattice,
@@ -77,13 +73,6 @@ concept FullLattice =
     // it was not already a lower bound of `constElem`.
     { lattice.meet(elem, constElem) } noexcept -> std::same_as<bool>;
   };
-
-#else // defined(__cpp_lib_concepts)
-
-#define Lattice typename
-#define FullLattice typename
-
-#endif // defined(__cpp_lib_concepts)
 
 } // namespace wasm::analysis
 
