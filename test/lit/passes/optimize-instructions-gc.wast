@@ -12,14 +12,14 @@
     (field $i64 (mut i64))
   ))
 
-  ;; CHECK:      (type $array (array (mut i8)))
-
   ;; CHECK:      (type $A (sub (struct (field i32))))
   (type $A (sub (struct (field i32))))
 
+  ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
+
+  ;; CHECK:      (type $array (array (mut i8)))
   (type $array (array (mut i8)))
 
-  ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
   (type $B (sub $A (struct (field i32) (field i32) (field f32))))
 
   ;; CHECK:      (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
@@ -1736,7 +1736,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref.test-unreachable (type $7) (param $A (ref null $A))
+  ;; CHECK:      (func $ref.test-unreachable (type $8) (param $A (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $A)
   ;; CHECK-NEXT:    (unreachable)
@@ -3944,7 +3944,7 @@
   )
 
   ;; Folding is_null(x) ? 0|1 : ref.test(x) into ref.test(x).
-  ;; CHECK:      (func $if-is-null-ref-test (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $if-is-null-ref-test (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.get $x)
@@ -4121,7 +4121,7 @@
     )
   )
 
-  ;; CHECK:      (func $if-is-null-ref-test-edge-cases (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $if-is-null-ref-test-edge-cases (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eqz
   ;; CHECK-NEXT:    (if (result i32)
@@ -4197,7 +4197,7 @@
     )
   )
 
-  ;; CHECK:      (func $select-is-null-ref-test (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $select-is-null-ref-test (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.get $x)
@@ -4256,7 +4256,7 @@
     )
   )
 
-  ;; CHECK:      (func $select-is-null-ref-test-tee (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $select-is-null-ref-test-tee (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref $B)
   ;; CHECK-NEXT:    (local.tee $x
@@ -4315,7 +4315,7 @@
     )
   )
 
-  ;; CHECK:      (func $or-is-null-ref-test (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $or-is-null-ref-test (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref null $B)
   ;; CHECK-NEXT:    (local.get $x)
@@ -4371,7 +4371,7 @@
     )
   )
 
-  ;; CHECK:      (func $or-is-null-ref-test-tee (type $7) (param $x (ref null $A))
+  ;; CHECK:      (func $or-is-null-ref-test-tee (type $8) (param $x (ref null $A))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.test (ref null $B)
   ;; CHECK-NEXT:    (local.tee $x
