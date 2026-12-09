@@ -277,6 +277,11 @@ struct StringLifting : public Pass {
                                                curr->operands[1],
                                                curr->operands[2]));
         }
+
+        // Preserve tail-call control flow if we replaced a return_call.
+        if (getCurrent() != curr && curr->isReturn) {
+          replaceCurrent(Builder(*getModule()).makeReturn(getCurrent()));
+        }
       }
 
       void visitFunction(Function* curr) {
