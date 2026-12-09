@@ -26,8 +26,9 @@
     )
   )
 
-  ;; GC is disabled; nullexternref == externref
   (func $cast-nullexternref (param $x externref) (result nullexternref)
+    ;; Allowed without GC when strings are enabled, because casts of null to
+    ;; stringref are refinalized to nullexternref.
     (ref.cast nullexternref
       (local.get $x)
     )

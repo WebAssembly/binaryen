@@ -2095,8 +2095,12 @@ void WasmBinaryWriter::writeType(Type type) {
   o << S32LEB(ret);
 }
 
-void WasmBinaryWriter::writeHeapType(HeapType type, Exactness exactness) {
-  type = type.asWrittenGivenFeatures(wasm->features);
+void WasmBinaryWriter::writeHeapType(HeapType type,
+                                     Exactness exactness,
+                                     bool generalize) {
+  if (generalize) {
+    type = type.asWrittenGivenFeatures(wasm->features);
+  }
   if (!wasm->features.hasCustomDescriptors()) {
     exactness = Inexact;
   }

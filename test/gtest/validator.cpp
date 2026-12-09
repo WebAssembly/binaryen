@@ -91,6 +91,26 @@ TEST(ValidatorTest, UnreachableCastDescEq) {
   EXPECT_FALSE(WasmValidator{}.validate(func.get(), module, flags));
 }
 
+TEST(ValidatorTest, RefCastNonRefType) {
+  // The parser will error trying to parse a ref.cast with a non-ref type, so we
+  // must construct the IR directly to test that the validator rejects it
+  // cleanly without asserting.
+  Module module;
+  module.features = FeatureSet::ReferenceTypes | FeatureSet::Strings;
+  Builder builder(module);
+
+  auto* cast = builder.makeRefCast(builder.makeRefNull(HeapType::ext),
+                                   Type(HeapType::string, NonNullable));
+  cast->type = Type::i32;
+
+  auto func = builder.makeFunction(
+    "func", {}, Signature(Type::none, Type::none), {}, builder.makeDrop(cast));
+
+  auto flags =
+    WasmValidator::FlagValues::Globally | WasmValidator::FlagValues::Quiet;
+  EXPECT_FALSE(WasmValidator{}.validate(func.get(), module, flags));
+}
+
 TEST(ValidatorTest, ContNewUnreachable) {
   Module module;
   module.features = FeatureSet::All;

@@ -2586,7 +2586,11 @@ void BinaryInstWriter::visitRefCast(RefCast* curr) {
       o << U32LEB(BinaryConsts::RefCast);
     }
   }
-  parent.writeHeapType(curr->type.getHeapType(), curr->type.getExactness());
+  // Do not generalize the target heap type (e.g. noextern to extern when GC is
+  // disabled but strings are enabled), since generalizing a cast target
+  // changes the cast's semantics and produces an invalid cast without GC.
+  parent.writeHeapType(
+    curr->type.getHeapType(), curr->type.getExactness(), false);
 }
 
 void BinaryInstWriter::visitRefGetDesc(RefGetDesc* curr) {

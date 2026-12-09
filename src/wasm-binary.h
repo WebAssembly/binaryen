@@ -1512,8 +1512,10 @@ public:
   void writeType(Type type);
 
   // Writes an arbitrary heap type, which may be indexed or one of the
-  // basic types like funcref.
-  void writeHeapType(HeapType type, Exactness exact);
+  // basic types like funcref. When generalize is true, types not supported by
+  // the enabled features are generalized to their top types (e.g. noextern to
+  // extern without GC).
+  void writeHeapType(HeapType type, Exactness exact, bool generalize = true);
   // Writes an indexed heap type. Note that this is encoded differently than a
   // general heap type because it does not allow negative values for basic heap
   // types.
