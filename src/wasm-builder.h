@@ -1534,8 +1534,7 @@ public:
         wtf16 << uint8_t(u & 0xFF);
         wtf16 << uint8_t(u >> 8);
       }
-      // TODO: Use wtf16.view() once we have C++20.
-      return makeStringConst(wtf16.str());
+      return makeStringConst(wtf16.view());
     }
     if (type.isRef() && type.getHeapType().isMaybeShared(HeapType::ext)) {
       return makeRefAs(ExternConvertAny,

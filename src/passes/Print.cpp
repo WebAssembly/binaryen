@@ -2612,8 +2612,7 @@ struct PrintExpressionContents
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, curr->string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    String::printEscaped(o, wtf8.str());
+    String::printEscaped(o, wtf8.view());
   }
   void visitStringMeasure(StringMeasure* curr) {
     switch (curr->op) {
