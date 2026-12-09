@@ -2931,16 +2931,13 @@ void Flower::flowToTargetsAfterUpdate(LocationIndex locationIndex,
   // prune any targets that we do not need to bother sending content to in the
   // future, to save space and work later.
   auto& targets = getTargets(locationIndex);
-  targets.erase(std::remove_if(targets.begin(),
-                               targets.end(),
-                               [&](LocationIndex targetIndex) {
+  std::erase_if(targets, [&](LocationIndex targetIndex) {
 #if defined(POSSIBLE_CONTENTS_DEBUG) && POSSIBLE_CONTENTS_DEBUG >= 2
-                                 std::cout << "  send to target\n";
-                                 dump(getLocation(targetIndex));
+    std::cout << "  send to target\n";
+    dump(getLocation(targetIndex));
 #endif
-                                 return !updateContents(targetIndex, contents);
-                               }),
-                targets.end());
+    return !updateContents(targetIndex, contents);
+  });
 
   if (contents.isMany()) {
     // We contain Many, and just called updateContents on our targets to send
