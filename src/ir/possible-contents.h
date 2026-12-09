@@ -100,17 +100,13 @@ class PossibleContents {
     // TODO: Consider adding a depth here, or merging this with ConeType in some
     //       way. In principle, not having depth info can lead to loss of
     //       precision.
-    bool operator==(const GlobalInfo& other) const {
-      return name == other.name && kind == other.kind && type == other.type;
-    }
+    bool operator==(const GlobalInfo&) const = default;
   };
 
   struct ConeType {
     Type type;
     Index depth;
-    bool operator==(const ConeType& other) const {
-      return type == other.type && depth == other.depth;
-    }
+    bool operator==(const ConeType&) const = default;
   };
 
   struct Many : public std::monostate {};
@@ -186,9 +182,7 @@ public:
 
   PossibleContents& operator=(const PossibleContents& other) = default;
 
-  bool operator==(const PossibleContents& other) const {
-    return value == other.value;
-  }
+  bool operator==(const PossibleContents&) const = default;
 
   // Combine the information in a given PossibleContents to this one. The
   // contents here will then include whatever content was possible in |other|.
@@ -419,62 +413,48 @@ struct ExpressionLocation {
   // its own location with a corresponding tupleIndex. If this is not a tuple
   // then we only use tupleIndex 0.
   Index tupleIndex;
-  bool operator==(const ExpressionLocation& other) const {
-    return expr == other.expr && tupleIndex == other.tupleIndex;
-  }
+  bool operator==(const ExpressionLocation&) const = default;
 };
 
 // The location of one of the parameters of a function.
 struct ParamLocation {
   Function* func;
   Index index;
-  bool operator==(const ParamLocation& other) const {
-    return func == other.func && index == other.index;
-  }
+  bool operator==(const ParamLocation&) const = default;
 };
 
 // The location of a value in a local.
 struct LocalLocation {
   Function* func;
   Index index;
-  bool operator==(const LocalLocation& other) const {
-    return func == other.func && index == other.index;
-  }
+  bool operator==(const LocalLocation&) const = default;
 };
 
 // The location of one of the results of a function.
 struct ResultLocation {
   Function* func;
   Index index;
-  bool operator==(const ResultLocation& other) const {
-    return func == other.func && index == other.index;
-  }
+  bool operator==(const ResultLocation&) const = default;
 };
 
 // The location of a global in the module.
 struct GlobalLocation {
   Name name;
-  bool operator==(const GlobalLocation& other) const {
-    return name == other.name;
-  }
+  bool operator==(const GlobalLocation&) const = default;
 };
 
 // The location of one of the parameters in a function signature.
 struct SignatureParamLocation {
   HeapType type;
   Index index;
-  bool operator==(const SignatureParamLocation& other) const {
-    return type == other.type && index == other.index;
-  }
+  bool operator==(const SignatureParamLocation&) const = default;
 };
 
 // The location of one of the results in a function signature.
 struct SignatureResultLocation {
   HeapType type;
   Index index;
-  bool operator==(const SignatureResultLocation& other) const {
-    return type == other.type && index == other.index;
-  }
+  bool operator==(const SignatureResultLocation&) const = default;
 };
 
 // The location of contents in a struct or array (i.e., things that can fit in a
@@ -492,9 +472,7 @@ struct DataLocation {
   // descriptor field.
   static const Index DescriptorIndex = -1;
   Index index;
-  bool operator==(const DataLocation& other) const {
-    return type == other.type && index == other.index;
-  }
+  bool operator==(const DataLocation&) const = default;
 };
 
 // The location of anything written to a particular tag.
@@ -504,18 +482,14 @@ struct TagLocation {
   // each, with corresponding indexes. If the tag has just one element we'll
   // only have one TagLocation with index 0.
   Index tupleIndex;
-  bool operator==(const TagLocation& other) const {
-    return tag == other.tag && tupleIndex == other.tupleIndex;
-  }
+  bool operator==(const TagLocation&) const = default;
 };
 
 // A null value of a particular type. For example, a nullable local reads from
 // the corresponding NullLocation, for its default value.
 struct NullLocation {
   Type type;
-  bool operator==(const NullLocation& other) const {
-    return type == other.type;
-  }
+  bool operator==(const NullLocation&) const = default;
 };
 
 // A location that contains anything of a particular type. This is used as a
@@ -524,9 +498,7 @@ struct NullLocation {
 // an import).
 struct TypeLocation {
   Type type;
-  bool operator==(const TypeLocation& other) const {
-    return type == other.type;
-  }
+  bool operator==(const TypeLocation&) const = default;
 };
 
 // A special type of location that does not refer to something concrete in the
@@ -550,9 +522,7 @@ struct ConeReadLocation {
   // The index of the field in a struct, or 0 for an array (where we do not
   // attempt to differentiate by index).
   Index index;
-  bool operator==(const ConeReadLocation& other) const {
-    return type == other.type && depth == other.depth && index == other.index;
-  }
+  bool operator==(const ConeReadLocation&) const = default;
 };
 
 // A location is a variant over all the possible flavors of locations that we

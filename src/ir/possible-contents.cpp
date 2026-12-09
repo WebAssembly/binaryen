@@ -418,9 +418,7 @@ template<typename T> struct Link {
   T from;
   T to;
 
-  bool operator==(const Link<T>& other) const {
-    return from == other.from && to == other.to;
-  }
+  bool operator==(const Link<T>&) const = default;
 };
 
 using LocationLink = Link<Location>;

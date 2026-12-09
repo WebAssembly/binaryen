@@ -60,9 +60,7 @@ public:
     /// The start indices of each occurrence.
     std::vector<unsigned> StartIndices;
 
-    bool operator==(const RepeatedSubstring& other) const {
-      return Length == other.Length && StartIndices == other.StartIndices;
-    }
+    bool operator==(const RepeatedSubstring&) const = default;
   };
 
   friend std::ostream& operator<<(std::ostream& os,

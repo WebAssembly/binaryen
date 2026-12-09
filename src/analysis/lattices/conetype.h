@@ -31,9 +31,7 @@ struct ConeType {
   struct Element {
     Type type;
     Index depth;
-    bool operator==(const Element& other) const {
-      return type == other.type && depth == other.depth;
-    }
+    bool operator==(const Element&) const = default;
     bool isBottom() const { return type == Type::unreachable; }
     bool isTop() const { return type == Type::none; }
   };

@@ -33,9 +33,7 @@ struct Bool {
     Element(const Element& other) = default;
     Element(Element&& other) = default;
     operator bool() const noexcept { return val; }
-    bool operator==(const Element& other) const noexcept {
-      return val == other.val;
-    }
+    bool operator==(const Element&) const noexcept = default;
     bool operator==(bool other) const noexcept { return val == other; }
     Element& operator=(const Element& other) = default;
     Element& operator=(Element&& other) = default;

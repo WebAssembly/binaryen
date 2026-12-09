@@ -80,10 +80,7 @@ struct CopyInfo {
   Index index;
   bool isSigned;
 
-  bool operator==(const CopyInfo& other) const {
-    return type == other.type && exact == other.exact && index == other.index &&
-           isSigned == other.isSigned;
-  }
+  bool operator==(const CopyInfo&) const = default;
 };
 
 } // anonymous namespace

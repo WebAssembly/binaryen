@@ -55,7 +55,7 @@ template<typename It> struct RandomIterationBase {
 
     typename std::vector<It>::iterator it;
 
-    bool operator==(const Iterator& other) const { return it == other.it; }
+    bool operator==(const Iterator&) const = default;
     reference operator*() { return **it; }
     pointer operator->() { return &**it; }
     Iterator& operator++() {
