@@ -86,6 +86,13 @@ jobs:
         npm install jsvu -g
         jsvu --os=default --engines=v8
 
+    - name: install puppeteer
+      if: matrix.os == 'ubuntu-latest'
+      run: |
+        mkdir -p "$RUNNER_TEMP/puppeteer"
+        npm install --prefix "$RUNNER_TEMP/puppeteer" puppeteer
+        echo "NODE_PATH=$RUNNER_TEMP/puppeteer/node_modules${NODE_PATH:+:$NODE_PATH}" >> "$GITHUB_ENV"
+
     - name: mkdir
       run: mkdir -p out
 
@@ -122,6 +129,11 @@ jobs:
       run: python out/bin/binaryen-lit -vv test/lit/parse-error.wast
 
     - name: test
+      env:
+        # Require puppeteer on CI, so that the test cannot silently be skipped
+        # due to puppeteer installation issues etc. (locally, if it is not
+        # installed then lit just reports "unsupported")
+        BINARYEN_REQUIRE_PUPPETEER: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
       run: python check.py --binaryen-bin=out/bin
 
   build-clang:

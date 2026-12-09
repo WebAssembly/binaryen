@@ -76,6 +76,31 @@ namespace wasm::Match {
 //    to store the matched Select*, followed by matchers to apply to the ifTrue,
 //    ifFalse, and condition operands.
 //
+//  local
+//
+//    Matches LocalGet expressions. Takes an optional pointer to Index or
+//    LocalGet* at which to store the matched local index or LocalGet*.
+//
+//  if_
+//
+//    Matches If expressions. Takes an optional pointer to If* at which to store
+//    the matched If*, followed by matchers to apply to the condition and ifTrue
+//    operands (matching an If without an else arm), or condition, ifTrue, and
+//    ifFalse operands (matching an If with an else arm).
+//
+//  refIsNull
+//
+//    Matches RefIsNull expressions. Takes an optional pointer to RefIsNull* at
+//    which to store the matched RefIsNull*, followed by a matcher to apply to
+//    the value operand.
+//
+//  refTest
+//
+//    Matches RefTest expressions. Takes an optional pointer to RefTest* at
+//    which to store the matched RefTest*, an optional Type or pointer to Type
+//    describing or binding the castType, and a matcher to apply to the ref
+//    operand.
+//
 //
 // How to create new matchers:
 //
@@ -625,6 +650,81 @@ inline decltype(auto) LocalGetMatcher(LocalGet** binder, S&& s) {
   return Matcher<LocalGet*, S>(binder, {}, s);
 }
 
+// If (without else) and IfElse (with else)
+struct IfKind {};
+template<> struct KindTypeRegistry<IfKind> {
+  using matched_t = If*;
+  using data_t = unused_t;
+};
+template<> struct MatchSelf<IfKind> {
+  bool operator()(If* curr, unused_t) { return !curr->ifFalse; }
+};
+template<> struct NumComponents<IfKind> {
+  static constexpr size_t value = 2;
+};
+template<> struct GetComponent<IfKind, 0> {
+  Expression* operator()(If* curr) { return curr->condition; }
+};
+template<> struct GetComponent<IfKind, 1> {
+  Expression* operator()(If* curr) { return curr->ifTrue; }
+};
+template<class S1, class S2>
+inline decltype(auto) IfMatcher(If** binder, S1&& s1, S2&& s2) {
+  return Matcher<IfKind, S1, S2>(binder, {}, s1, s2);
+}
+
+struct IfElseKind {};
+template<> struct KindTypeRegistry<IfElseKind> {
+  using matched_t = If*;
+  using data_t = unused_t;
+};
+template<> struct MatchSelf<IfElseKind> {
+  bool operator()(If* curr, unused_t) { return curr->ifFalse != nullptr; }
+};
+template<> struct NumComponents<IfElseKind> {
+  static constexpr size_t value = 3;
+};
+template<> struct GetComponent<IfElseKind, 0> {
+  Expression* operator()(If* curr) { return curr->condition; }
+};
+template<> struct GetComponent<IfElseKind, 1> {
+  Expression* operator()(If* curr) { return curr->ifTrue; }
+};
+template<> struct GetComponent<IfElseKind, 2> {
+  Expression* operator()(If* curr) { return curr->ifFalse; }
+};
+template<class S1, class S2, class S3>
+inline decltype(auto) IfElseMatcher(If** binder, S1&& s1, S2&& s2, S3&& s3) {
+  return Matcher<IfElseKind, S1, S2, S3>(binder, {}, s1, s2, s3);
+}
+
+// RefIsNull
+template<> struct NumComponents<RefIsNull*> {
+  static constexpr size_t value = 1;
+};
+template<> struct GetComponent<RefIsNull*, 0> {
+  Expression* operator()(RefIsNull* curr) { return curr->value; }
+};
+template<class S>
+inline decltype(auto) RefIsNullMatcher(RefIsNull** binder, S&& s) {
+  return Matcher<RefIsNull*, S>(binder, {}, s);
+}
+
+// RefTest
+template<> struct NumComponents<RefTest*> {
+  static constexpr size_t value = 2;
+};
+template<> struct GetComponent<RefTest*, 0> {
+  Type operator()(RefTest* curr) { return curr->castType; }
+};
+template<> struct GetComponent<RefTest*, 1> {
+  Expression* operator()(RefTest* curr) { return curr->ref; }
+};
+template<class S1, class S2>
+inline decltype(auto) RefTestMatcher(RefTest** binder, S1&& s1, S2&& s2) {
+  return Matcher<RefTest*, S1, S2>(binder, {}, s1, s2);
+}
+
 } // namespace Internal
 
 // Public matching API
@@ -898,6 +998,52 @@ inline decltype(auto) local(Index* binder) {
 }
 inline decltype(auto) local(LocalGet** binder) {
   return Internal::LocalGetMatcher(binder, Internal::Any<Index>(nullptr));
+}
+
+template<class S1, class S2> inline decltype(auto) if_(S1&& s1, S2&& s2) {
+  return Internal::IfMatcher(nullptr, s1, s2);
+}
+template<class S1, class S2>
+inline decltype(auto) if_(If** binder, S1&& s1, S2&& s2) {
+  return Internal::IfMatcher(binder, s1, s2);
+}
+template<class S1, class S2, class S3>
+inline decltype(auto) if_(S1&& s1, S2&& s2, S3&& s3) {
+  return Internal::IfElseMatcher(nullptr, s1, s2, s3);
+}
+template<class S1, class S2, class S3>
+inline decltype(auto) if_(If** binder, S1&& s1, S2&& s2, S3&& s3) {
+  return Internal::IfElseMatcher(binder, s1, s2, s3);
+}
+
+template<class S> inline decltype(auto) refIsNull(S&& s) {
+  return Internal::RefIsNullMatcher(nullptr, s);
+}
+template<class S> inline decltype(auto) refIsNull(RefIsNull** binder, S&& s) {
+  return Internal::RefIsNullMatcher(binder, s);
+}
+
+template<class S> inline decltype(auto) refTest(S&& s) {
+  return Internal::RefTestMatcher(nullptr, Internal::Any<Type>(nullptr), s);
+}
+template<class S> inline decltype(auto) refTest(RefTest** binder, S&& s) {
+  return Internal::RefTestMatcher(binder, Internal::Any<Type>(nullptr), s);
+}
+template<class S> inline decltype(auto) refTest(Type* binder, S&& s) {
+  return Internal::RefTestMatcher(nullptr, Internal::Any<Type>(binder), s);
+}
+template<class S> inline decltype(auto) refTest(Type type, S&& s) {
+  return Internal::RefTestMatcher(
+    nullptr, Internal::Exact<Type>(nullptr, type), s);
+}
+template<class S>
+inline decltype(auto) refTest(RefTest** binder, Type* typeBinder, S&& s) {
+  return Internal::RefTestMatcher(binder, Internal::Any<Type>(typeBinder), s);
+}
+template<class S>
+inline decltype(auto) refTest(RefTest** binder, Type type, S&& s) {
+  return Internal::RefTestMatcher(
+    binder, Internal::Exact<Type>(nullptr, type), s);
 }
 
 } // namespace wasm::Match

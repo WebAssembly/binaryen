@@ -6150,55 +6150,417 @@
 
 ;; Atomic accesses require special handling
 (module
-  ;; CHECK:      (type $A (shared (struct (field i32))))
-  (type $A (shared (struct (field i32))))
+  ;; CHECK:      (type $0 (func))
 
-  ;; CHECK:      (type $1 (func))
+  ;; CHECK:      (type $shared-array-mutable (shared (array (mut i32))))
 
-  ;; CHECK:      (func $gets (type $1)
-  ;; CHECK-NEXT:  (local $0 (ref $A))
+  ;; CHECK:      (type $shared-array-immutable (shared (array i32)))
+
+  ;; CHECK:      (type $unshared-array-mutable (array (mut i32)))
+
+  ;; CHECK:      (type $shared-mutable (shared (struct (field (mut i32)))))
+  (type $shared-mutable (shared (struct (field (mut i32)))))
+  ;; CHECK:      (type $shared-immutable (shared (struct (field i32))))
+  (type $shared-immutable (shared (struct (field i32))))
+  ;; CHECK:      (type $unshared-mutable (struct (field (mut i32))))
+  (type $unshared-mutable (struct (field (mut i32))))
+  (type $shared-array-mutable (shared (array (mut i32))))
+  (type $shared-array-immutable (shared (array i32)))
+  (type $unshared-array-mutable (array (mut i32)))
+
+  ;; CHECK:      (func $gets-shared-mutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $shared-mutable))
   ;; CHECK-NEXT:  (local.set $0
-  ;; CHECK-NEXT:   (struct.new_default $A)
+  ;; CHECK-NEXT:   (struct.new_default $shared-mutable)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (struct.atomic.get acqrel $A 0
+  ;; CHECK-NEXT:   (struct.atomic.get acqrel $shared-mutable 0
   ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (struct.atomic.get $A 0
+  ;; CHECK-NEXT:   (struct.atomic.get relaxed $shared-mutable 0
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.get $shared-mutable 0
   ;; CHECK-NEXT:    (local.get $0)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  (func $gets
-    (local (ref $A))
+  (func $gets-shared-mutable
+    (local (ref $shared-mutable))
     (local.set 0
-      (struct.new_default $A)
+      (struct.new_default $shared-mutable)
     )
     (drop
       ;; This is optimizable. It reads from shared memory, but there is only one
-      ;; possible value that can be read and it is not atomic, so does not form
-      ;; a synchronization edge.
-      (struct.get $A 0
+      ;; possible value that can be read and it is not atomic, so it does not
+      ;; form a synchronization edge.
+      (struct.get $shared-mutable 0
         (local.get 0)
       )
     )
     (drop
-      ;; We do not optimize atomic gets, since they might synchronize with a
-      ;; write.
-      (struct.atomic.get acqrel $A 0
+      ;; We do not optimize atomic gets on shared mutable fields, since they
+      ;; might synchronize with a write.
+      (struct.atomic.get acqrel $shared-mutable 0
         (local.get 0)
       )
     )
     (drop
-      ;; We do not optimize atomic gets, since they might synchronize with a
-      ;; write.
-      (struct.atomic.get $A 0
+      ;; Same as above.
+      (struct.atomic.get relaxed $shared-mutable 0
         (local.get 0)
+      )
+    )
+    (drop
+      ;; Same as above.
+      (struct.atomic.get $shared-mutable 0
+        (local.get 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $gets-shared-immutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $shared-immutable))
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (struct.new_default $shared-immutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $gets-shared-immutable
+    (local (ref $shared-immutable))
+    (local.set 0
+      (struct.new_default $shared-immutable)
+    )
+    ;; Immutable fields cannot synchronize with writes, so all gets optimize.
+    (drop
+      (struct.get $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get acqrel $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get relaxed $shared-immutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get $shared-immutable 0
+        (local.get 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $gets-unshared-mutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $unshared-mutable))
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (struct.new_default $unshared-mutable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $gets-unshared-mutable
+    (local (ref $unshared-mutable))
+    (local.set 0
+      (struct.new_default $unshared-mutable)
+    )
+    ;; Unshared structs cannot synchronize with other threads, so all gets
+    ;; optimize.
+    (drop
+      (struct.get $unshared-mutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get acqrel $unshared-mutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get relaxed $unshared-mutable 0
+        (local.get 0)
+      )
+    )
+    (drop
+      (struct.atomic.get $unshared-mutable 0
+        (local.get 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-gets-shared-mutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $shared-array-mutable))
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (array.new_default $shared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.get $shared-array-mutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.get acqrel $shared-array-mutable
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.get relaxed $shared-array-mutable
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.get $shared-array-mutable
+  ;; CHECK-NEXT:    (local.get $0)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-gets-shared-mutable
+    (local (ref $shared-array-mutable))
+    (local.set 0
+      (array.new_default $shared-array-mutable
+        (i32.const 1)
+      )
+    )
+    ;; Unordered array.get propagates 0 (keeping the get for potential OOB
+    ;; trap), while atomic gets on shared mutable arrays do not optimize.
+    (drop
+      (array.get $shared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get acqrel $shared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get relaxed $shared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get $shared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-gets-shared-immutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $shared-array-immutable))
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (array.new_default $shared-array-immutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.get $shared-array-immutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get acqrel $shared-array-immutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get relaxed $shared-array-immutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get $shared-array-immutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-gets-shared-immutable
+    (local (ref $shared-array-immutable))
+    (local.set 0
+      (array.new_default $shared-array-immutable
+        (i32.const 1)
+      )
+    )
+    ;; Immutable elements cannot synchronize with writes, so all gets propagate
+    ;; 0.
+    (drop
+      (array.get $shared-array-immutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get acqrel $shared-array-immutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get relaxed $shared-array-immutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get $shared-array-immutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-gets-unshared-mutable (type $0)
+  ;; CHECK-NEXT:  (local $0 (ref $unshared-array-mutable))
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (array.new_default $unshared-array-mutable
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.get $unshared-array-mutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get acqrel $unshared-array-mutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get relaxed $unshared-array-mutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (array.atomic.get $unshared-array-mutable
+  ;; CHECK-NEXT:      (local.get $0)
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-gets-unshared-mutable
+    (local (ref $unshared-array-mutable))
+    (local.set 0
+      (array.new_default $unshared-array-mutable
+        (i32.const 1)
+      )
+    )
+    ;; Unshared arrays cannot synchronize with other threads, so all gets
+    ;; propagate 0.
+    (drop
+      (array.get $unshared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get acqrel $unshared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get relaxed $unshared-array-mutable
+        (local.get 0)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (array.atomic.get $unshared-array-mutable
+        (local.get 0)
+        (i32.const 0)
       )
     )
   )

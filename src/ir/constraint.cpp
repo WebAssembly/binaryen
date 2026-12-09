@@ -780,12 +780,29 @@ namespace {
 struct LocalOperations {
   SmallVector<Expression*, 10> vec;
 
-  // Check if an Expression returns a local's value: it is either a get or a
-  // tee. Returns the index and type if so, and notes it in our vector.
-  struct LocalOperation {
-    Index index;
-  };
-  std::optional<LocalOperation> parse(Expression* curr) {
+  // Check if an Expression returns a local's value (a get or reachable tee),
+  // without recording anything in |vec|.
+  static std::optional<Index> getLocal(Expression* curr) {
+    if (auto* get = curr->dynCast<LocalGet>()) {
+      return get->index;
+    }
+    if (auto* set = curr->dynCast<LocalSet>()) {
+      // We are parsing expressions in a tree, not none-typed items in a block.
+      assert(set->isTee());
+
+      // Ignore unreachable code, so the callers don't need to handle it.
+      if (set->type == Type::unreachable) {
+        return {};
+      }
+
+      return set->index;
+    }
+    return {};
+  }
+
+  // Record all local operations in |curr| in execution order: a direct get or
+  // tee, or any nested sets in an arbitrary expression.
+  void parse(Expression* curr) {
     auto handleNestedSets = [&](Expression* from) {
       for (auto* nested : FindAll<LocalSet>(from).list) {
         vec.push_back(nested);
@@ -794,7 +811,7 @@ struct LocalOperations {
 
     if (auto* get = curr->dynCast<LocalGet>()) {
       vec.push_back(get);
-      return LocalOperation{get->index};
+      return;
     }
     if (auto* set = curr->dynCast<LocalSet>()) {
       // We are parsing expressions in a tree, not none-typed items in a block.
@@ -805,16 +822,13 @@ struct LocalOperations {
       handleNestedSets(set->value);
 
       // Ignore unreachable code, so the callers don't need to handle it.
-      if (set->type == Type::unreachable) {
-        return {};
+      if (set->type != Type::unreachable) {
+        vec.push_back(set);
       }
-
-      vec.push_back(set);
-      return LocalOperation{set->index};
+      return;
     }
     // Unrecognized. As above, we must scan for nested sets.
     handleNestedSets(curr);
-    return {};
   }
 
   // Check for any possible interference between locals, which would tell the
@@ -847,18 +861,44 @@ struct LocalOperations {
   }
 };
 
-std::optional<LocalConstraint>
+// A parsed constraint on a local, together with whether it is exact or only
+// proven (analogous to exact vs. proven spans in getSpansInternal):
+//
+//  * Exact:  input <=> constraint
+//  * Proven: input => constraint
+//
+// A proven constraint is strictly weaker than |input|: we know |constraint|
+// holds whenever |input| does, so |input| can be viewed as
+// |constraint && <unknown>| (some part of |input| is not captured, so |!input|
+// does not imply |!constraint|).
+struct ParsedLocalConstraint {
+  LocalConstraint constraint;
+  enum Kind { Exact, Proven } kind;
+};
+
+// Parse a single local constraint from |curr|. On success, all local operations
+// in |curr| are recorded into |localOperations| in execution order. On failure
+// (nullopt), |localOperations| is left untouched.
+std::optional<ParsedLocalConstraint>
 localConstraintParseInternal(Expression* curr,
-                             LocalOperations& localOperations) {
+                             LocalOperations& localOperations,
+                             ParsedLocalConstraint::Kind allowed) {
   auto parseEqZArgument =
-    [&](Expression* value) -> std::optional<LocalConstraint> {
-    if (auto parsed = localConstraintParseInternal(value, localOperations)) {
-      return parsed->negate();
+    [&](Expression* value) -> std::optional<ParsedLocalConstraint> {
+    // Only exact constraints can be negated (for a proven-only constraint,
+    // |value => constraint|, so |!value| does not imply |!constraint|).
+    if (auto parsed = localConstraintParseInternal(
+          value, localOperations, ParsedLocalConstraint::Exact)) {
+      return ParsedLocalConstraint{parsed->constraint.negate(),
+                                   ParsedLocalConstraint::Exact};
     }
-    if (auto localOp = localOperations.parse(value)) {
+    if (auto local = LocalOperations::getLocal(value)) {
+      localOperations.parse(value);
       // Canonicalize EqZ to Eq of 0.
       auto zero = Literal::makeZero(value->type);
-      return LocalConstraint{localOp->index, Constraint{Abstract::Eq, {zero}}};
+      return ParsedLocalConstraint{
+        LocalConstraint{*local, Constraint{Abstract::Eq, {zero}}},
+        ParsedLocalConstraint::Exact};
     }
     return {};
   };
@@ -875,29 +915,64 @@ localConstraintParseInternal(Expression* curr,
     return parseEqZArgument(refIsNull->value);
   }
 
-  // Parse a get, tee, or a constant.
-  auto parseTerm = [&](Expression* expr) -> std::optional<Term> {
-    if (auto localOp = localOperations.parse(expr)) {
-      return Term{localOp->index};
-    }
-    if (Properties::isSingleConstantExpression(expr)) {
-      return Term{Properties::getLiteral(expr)};
-    }
-    return {};
-  };
-
   auto parseBinaryArguments =
     [&](Abstract::Op op,
         Expression* left,
-        Expression* right) -> std::optional<LocalConstraint> {
-    // The left must be a get or a tee.
-    if (auto localOp = localOperations.parse(left)) {
-      // The right can be any term.
-      if (auto value = parseTerm(right)) {
-        return LocalConstraint{localOp->index, Constraint{op, *value}};
+        Expression* right) -> std::optional<ParsedLocalConstraint> {
+    auto leftLocal = LocalOperations::getLocal(left);
+    auto rightLocal = LocalOperations::getLocal(right);
+    std::optional<ParsedLocalConstraint> result;
+    if (leftLocal) {
+      // For an exact constraint, the left must be a get or a tee, and the right
+      // can be any term (a local or a constant).
+      if (rightLocal) {
+        result = ParsedLocalConstraint{
+          LocalConstraint{*leftLocal, Constraint{op, {*rightLocal}}},
+          ParsedLocalConstraint::Exact};
+      } else if (Properties::isSingleConstantExpression(right)) {
+        result = ParsedLocalConstraint{
+          LocalConstraint{*leftLocal,
+                          Constraint{op, {Properties::getLiteral(right)}}},
+          ParsedLocalConstraint::Exact};
       }
     }
-    return {};
+    if (!result && allowed == ParsedLocalConstraint::Proven &&
+        (leftLocal || rightLocal) && left->type.isInteger() &&
+        left->type == right->type &&
+        (op == Abstract::LtS || op == Abstract::LtU || op == Abstract::GtS ||
+         op == Abstract::GtU)) {
+      // Even if we couldn't parse an exact constraint, a strict integer
+      // inequality comparing a local to an arbitrary expression still proves a
+      // one-way non-overflow bound (e.g. x <_s expr => x <_s INT_MAX).
+      auto local = leftLocal ? *leftLocal : *rightLocal;
+      auto boundOp = leftLocal ? op : Abstract::flipRelational(op);
+      auto type = left->type;
+      Literal bound;
+      switch (boundOp) {
+        case Abstract::LtS:
+          bound = Literal::makeSignedMax(type);
+          break;
+        case Abstract::GtS:
+          bound = Literal::makeSignedMin(type);
+          break;
+        case Abstract::LtU:
+          bound = Literal::makeUnsignedMax(type);
+          break;
+        case Abstract::GtU:
+          bound = Literal::makeZero(type);
+          break;
+        default:
+          WASM_UNREACHABLE("unexpected op");
+      }
+      result = ParsedLocalConstraint{
+        LocalConstraint{local, Constraint{boundOp, {bound}}},
+        ParsedLocalConstraint::Proven};
+    }
+    if (result) {
+      localOperations.parse(left);
+      localOperations.parse(right);
+    }
+    return result;
   };
 
   if (auto* binary = curr->dynCast<Binary>()) {
@@ -930,11 +1005,14 @@ localConstraintParseInternal(Expression* curr,
 
 std::optional<LocalConstraint> LocalConstraint::parse(Expression* curr) {
   LocalOperations localOperations;
-  auto ret = localConstraintParseInternal(curr, localOperations);
-  if (localOperations.hasLocalInterference()) {
+  // Only allow an exact constraint here, as we simply return it (unlike
+  // ParsedAndedConstraints which can represent hasUnknown).
+  auto ret = localConstraintParseInternal(
+    curr, localOperations, ParsedLocalConstraint::Exact);
+  if (!ret || localOperations.hasLocalInterference()) {
     return {};
   }
-  return ret;
+  return ret->constraint;
 }
 
 ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
@@ -954,12 +1032,6 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
     auto* curr = work.back();
     work.pop_back();
 
-    auto parsed = localConstraintParseInternal(curr, localOperations);
-    if (parsed) {
-      ret.push_back(*parsed);
-      continue;
-    }
-
     Binary* b;
     if (matches(curr, binary(&b, Abstract::And, any(), any()))) {
       // An AND can be recursively processed: both sides must be true. Push them
@@ -969,6 +1041,20 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
       continue;
     }
     // TODO: support OR
+
+    if (auto parsed = localConstraintParseInternal(
+          curr, localOperations, ParsedLocalConstraint::Proven)) {
+      ret.push_back(parsed->constraint);
+      if (parsed->kind == ParsedLocalConstraint::Proven) {
+        // |curr => constraint| is equivalent to
+        // |curr <=> constraint && <unknown>|: we know |constraint| holds when
+        // |curr| is true, while the uncaptured remainder acts just like an
+        // unparsed operand of an AND (setting hasUnknown and preventing
+        // negation).
+        ret.hasUnknown = true;
+      }
+      continue;
+    }
 
     // We failed to parse this as constraints. We do still need to check for
     // local operations that might interfere with the things we did parse,
@@ -986,10 +1072,9 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
 ParsedAndedConstraints
 ParsedAndedConstraints::parseCondition(Expression* curr) {
   // A get or tee by itself is a check for not being null.
-  LocalOperations localOperations;
-  if (auto localOp = localOperations.parse(curr)) {
+  if (auto local = LocalOperations::getLocal(curr)) {
     auto value = Literal::makeZero(curr->type);
-    return {LocalConstraint{localOp->index, Constraint{Abstract::Ne, {value}}}};
+    return {LocalConstraint{*local, Constraint{Abstract::Ne, {value}}}};
   }
 
   // Otherwise, parse normally.
@@ -1246,8 +1331,10 @@ void BasicBlockConstraintMap::approximateAndInternal(Index index,
                                                      const Constraint& c,
                                                      bool flip,
                                                      bool isCopy) {
-  // We should not be applying constraints when already unreachable.
-  assert(!unreachable);
+  if (unreachable) {
+    // Nothing to add when already unreachable.
+    return;
+  }
 
   Constraint actual = c;
   if (flip) {

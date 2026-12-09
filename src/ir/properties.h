@@ -401,36 +401,6 @@ inline bool canEmitSelectWithArms(Expression* ifTrue, Expression* ifFalse) {
   return ifTrue->type.isSingle() && ifFalse->type.isSingle();
 }
 
-// If this instruction accesses memory or the heap, or otherwise participates in
-// shared memory synchronization, return the memory order corresponding to the
-// kind of synchronization it does. Return MemoryOrder::Unordered if there is no
-// synchronization. Does not look at children.
-inline MemoryOrder getMemoryOrder(Expression* curr) {
-  if (auto* get = curr->dynCast<StructGet>()) {
-    return get->order;
-  }
-  if (auto* set = curr->dynCast<StructSet>()) {
-    return set->order;
-  }
-  if (auto* load = curr->dynCast<Load>()) {
-    return load->order;
-  }
-  if (auto* store = curr->dynCast<Store>()) {
-    return store->order;
-  }
-  if (auto* rmw = curr->dynCast<AtomicRMW>()) {
-    return rmw->order;
-  }
-  if (auto* cmpxchg = curr->dynCast<AtomicCmpxchg>()) {
-    return cmpxchg->order;
-  }
-  if (curr->is<AtomicWait>() || curr->is<AtomicNotify>() ||
-      curr->is<AtomicFence>()) {
-    return MemoryOrder::SeqCst;
-  }
-  return MemoryOrder::Unordered;
-}
-
 // Whether this instruction will be unwritable in the text and binary formats
 // because it requires a type index immediate computed from an expression with
 // unreachable or null type, and therefore no type index (or is a string array

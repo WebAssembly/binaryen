@@ -198,6 +198,10 @@ struct ConstraintAnalysis
   void visitBinary(Binary* curr) { addAction(); }
   void visitRefEq(RefEq* curr) { addAction(); }
   void visitRefIsNull(RefIsNull* curr) { addAction(); }
+  // TODO: Visit RefAs (RefAsNonNull) to remove redundant ref.as_non_null when
+  // constraints prove the value is non-null (e.g. inside the else arm of
+  // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
+  // `ref.test`), or turn it into unreachable when known null.
 
   static void doStartIfTrue(ConstraintAnalysis* self, Expression** currp) {
     // We are right after the condition, so we are in the block before the If's
@@ -711,17 +715,13 @@ struct ConstraintAnalysis
     if (branch.constraint.op == Abstract::LtS ||
         branch.constraint.op == Abstract::LeS) {
       constraints.set(branch.local, branch.constraint);
-      if (!constraints.unreachable) {
-        constraints.approximateAnd(branch.local, {GeS, {*N}});
-      }
+      constraints.approximateAnd(branch.local, {GeS, {*N}});
       return true;
     }
     if (branch.constraint.op == Abstract::LtU ||
         branch.constraint.op == Abstract::LeU) {
       constraints.set(branch.local, branch.constraint);
-      if (!constraints.unreachable) {
-        constraints.approximateAnd(branch.local, {GeU, {*N}});
-      }
+      constraints.approximateAnd(branch.local, {GeU, {*N}});
       return true;
     }
 

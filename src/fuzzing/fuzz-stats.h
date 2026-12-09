@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef wasm_tools_fuzzing_fuzz_stats_h
-#define wasm_tools_fuzzing_fuzz_stats_h
+#ifndef wasm_fuzzing_fuzz_stats_h
+#define wasm_fuzzing_fuzz_stats_h
 
 #include "wasm-traversal.h"
 
@@ -99,4 +99,4 @@ using FuzzStats::recordEvent;
 
 } // namespace wasm
 
-#endif // wasm_tools_fuzzing_fuzz_stats_h
+#endif // wasm_fuzzing_fuzz_stats_h
