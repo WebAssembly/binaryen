@@ -822,8 +822,7 @@ struct LiteralPrinter {
               }
               // Escape to ensure we have valid unicode output and to make
               // unprintable characters visible.
-              // TODO: Use wtf16.view() once we have C++20.
-              String::printEscapedJSON(o, wtf16.str());
+              String::printEscapedJSON(o, wtf16.view());
               o << ")";
             }
             break;

@@ -35,28 +35,20 @@ template<Lattice L, size_t N> struct Array {
 
   Array(L&& lattice) : lattice(std::move(lattice)) {}
 
-private:
   // Use a template parameter pack to generate N copies of
-  // `lattice.getBottom()`. TODO: Use C++20 lambda template parameters instead
-  // of a separate helper function.
-  template<size_t... I>
-  Element getBottomImpl(std::index_sequence<I...>) const noexcept {
-    return {((void)I, lattice.getBottom())...};
-  }
-  template<size_t... I>
-  Element getTopImpl(std::index_sequence<I...>) const noexcept {
-    return {((void)I, lattice.getTop())...};
-  }
-
-public:
+  // `lattice.getBottom()`.
   Element getBottom() const noexcept {
-    return getBottomImpl(std::make_index_sequence<N>());
+    return [&]<size_t... I>(std::index_sequence<I...>) -> Element {
+      return {((void)I, lattice.getBottom())...};
+    }(std::make_index_sequence<N>());
   }
 
   Element getTop() const noexcept
     requires FullLattice<L>
   {
-    return getTopImpl(std::make_index_sequence<N>());
+    return [&]<size_t... I>(std::index_sequence<I...>) -> Element {
+      return {((void)I, lattice.getTop())...};
+    }(std::make_index_sequence<N>());
   }
 
   // `a` <= `b` if all their elements are pairwise <=, etc. Unless we determine

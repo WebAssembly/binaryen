@@ -727,8 +727,7 @@ void WasmBinaryWriter::writeStrings() {
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    writeInlineString(wtf8.str());
+    writeInlineString(wtf8.view());
   }
 
   finishSection(start);
@@ -5238,8 +5237,7 @@ void WasmBinaryReader::readStrings() {
     if (!String::convertWTF8ToWTF16(wtf16, string.view())) {
       throwError("invalid string constant");
     }
-    // TODO: Use wtf16.view() once we have C++20.
-    strings.push_back(wtf16.str());
+    strings.push_back(wtf16.view());
   }
 }
 

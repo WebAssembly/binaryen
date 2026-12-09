@@ -44,8 +44,7 @@ concept Lattice = requires(const L& lattice,
   requires std::copyable<typename L::Element>;
   // Get the bottom element of this lattice.
   { lattice.getBottom() } noexcept -> std::same_as<typename L::Element>;
-  // Compare two elements of this lattice. TODO: use <=> and
-  // std::three_way_comparable once we support C++20 everywhere.
+  // Compare two elements of this lattice.
   {
     lattice.compare(constElem, constElem)
   } noexcept -> std::same_as<LatticeComparison>;
