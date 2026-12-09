@@ -330,7 +330,7 @@ private:
 
       static void scan(CachePopulator* self, Expression** currp) {
         auto* curr = *currp;
-        if (self->resultCache.count(curr)) {
+        if (self->resultCache.contains(curr)) {
           return;
         }
         PostWalker<CachePopulator,
