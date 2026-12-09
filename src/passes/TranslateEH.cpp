@@ -298,14 +298,37 @@ struct TranslateToExnref : public WalkerPass<PostWalker<TranslateToExnref>> {
       innerBody = builder.blockifyWithName(
         brToOuter, delegateTrampoline, nullptr, Type(HeapType::exn, Nullable));
     } else {
-      outerBlockUsedSoFar = curr->body->type != Type::unreachable;
-      auto* brToOuter = curr->body->type == Type::unreachable
-                          ? nullptr
-                          : builder.makeBreak(outerBlock->name);
-      innerBody = builder.blockifyWithName(curr->body,
-                                           delegateTrampoline,
-                                           brToOuter,
-                                           Type(HeapType::exn, Nullable));
+      bool bodyUnreachable = curr->body->type == Type::unreachable;
+      outerBlockUsedSoFar = !bodyUnreachable;
+      auto* brToOuter =
+        bodyUnreachable ? nullptr : builder.makeBreak(outerBlock->name);
+      // When the body is unreachable we do not append a 'br', so the trampoline
+      // block has to fall through unreachably to be a valid 'exnref' block. An
+      // unnamed body block can only be reused for that if it still ends in an
+      // unreachable instruction; dead code after an 'unreachable' (e.g. a
+      // 'nop') leaves it ending in a 'none'-typed instruction.
+      bool canReuseBody = true;
+      if (bodyUnreachable) {
+        if (auto* bodyBlock = curr->body->dynCast<Block>()) {
+          canReuseBody = bodyBlock->name.is() ||
+                         (!bodyBlock->list.empty() &&
+                          bodyBlock->list.back()->type == Type::unreachable);
+        }
+      }
+      if (canReuseBody) {
+        innerBody = builder.blockifyWithName(curr->body,
+                                             delegateTrampoline,
+                                             brToOuter,
+                                             Type(HeapType::exn, Nullable));
+      } else {
+        // Wrapping the body in a fresh block keeps the dead 'none'-typed tail
+        // out of the position that has to supply the 'exnref' value; the body
+        // block itself is unreachable, which is valid as the final element.
+        auto* trampolineBlock =
+          builder.makeBlock(delegateTrampoline, curr->body);
+        trampolineBlock->finalize(Type(HeapType::exn, Nullable));
+        innerBody = trampolineBlock;
+      }
     }
     curr->body = builder.makeThrowRef(innerBody);
   }
