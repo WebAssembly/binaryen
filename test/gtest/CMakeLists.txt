@@ -11,6 +11,7 @@ set(unittest_SOURCES
   cast-check.cpp
   cfg.cpp
   constraint.cpp
+  coro.cpp
   dataflow.cpp
   delta_debugging.cpp
   dfa_minimization.cpp
