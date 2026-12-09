@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <ranges>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -201,8 +202,8 @@ protected:
   void scanType(Type* type) {
     if (type->isTuple()) {
       auto& types = const_cast<Tuple&>(type->getTuple());
-      for (auto it = types.rbegin(); it != types.rend(); ++it) {
-        taskList.push_back(Task::scan(&*it));
+      for (auto& t : std::views::reverse(types)) {
+        taskList.push_back(Task::scan(&t));
       }
     }
   }
@@ -222,8 +223,8 @@ protected:
         break;
       case HeapTypeKind::Struct: {
         auto& fields = info->struct_.fields;
-        for (auto field = fields.rbegin(); field != fields.rend(); ++field) {
-          taskList.push_back(Task::scan(&field->type));
+        for (auto& field : std::views::reverse(fields)) {
+          taskList.push_back(Task::scan(&field.type));
         }
         break;
       }

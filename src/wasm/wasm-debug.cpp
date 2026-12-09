@@ -767,7 +767,7 @@ static void updateDebugLines(llvm::DWARFYAML::Data& data,
     }
     // Sort the new addresses (which may be substantially different from the
     // original layout after optimization).
-    std::sort(newAddrs.begin(), newAddrs.end());
+    std::ranges::sort(newAddrs);
     // Emit a new line table.
     {
       std::vector<llvm::DWARFYAML::LineTableOpcode> newOpcodes;

@@ -80,10 +80,10 @@ struct StringLifting : public Pass {
     }
 
     // Imported strings may also be found in the string section.
-    auto stringSectionIter = std::find_if(
-      module->customSections.begin(),
-      module->customSections.end(),
-      [&](CustomSection& section) { return section.name == "string.consts"; });
+    auto stringSectionIter =
+      std::ranges::find_if(module->customSections, [&](CustomSection& section) {
+        return section.name == "string.consts";
+      });
     if (stringSectionIter != module->customSections.end()) {
       // We found the string consts section. Parse it.
       auto& section = *stringSectionIter;

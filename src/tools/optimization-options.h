@@ -17,6 +17,8 @@
 #ifndef wasm_tools_optimization_options_h
 #define wasm_tools_optimization_options_h
 
+#include <ranges>
+
 #include "tool-options.h"
 
 //
@@ -377,17 +379,17 @@ struct OptimizationOptions : public ToolOptions {
   void addPassArg(const std::string& key, const std::string& value) override {
     // Scan the current pass list for the last defined instance of a pass named
     // like the argument under consideration.
-    for (auto i = passes.rbegin(); i != passes.rend(); i++) {
-      if (i->name != key) {
+    for (auto& pass : std::views::reverse(passes)) {
+      if (pass.name != key) {
         continue;
       }
 
-      if (i->argument.has_value()) {
-        Fatal() << i->name << " already set to " << *(i->argument);
+      if (pass.argument.has_value()) {
+        Fatal() << pass.name << " already set to " << *(pass.argument);
       }
 
       // Found? Store the argument value there and return.
-      i->argument = value;
+      pass.argument = value;
       return;
     }
 

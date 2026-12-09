@@ -18,6 +18,9 @@
 // Operations on Stack IR.
 //
 
+#include <algorithm>
+#include <ranges>
+
 #include "ir/branch-utils.h"
 #include "ir/iteration.h"
 #include "ir/local-graph.h"
@@ -257,11 +260,10 @@ void StackIROptimizer::local2Stack() {
         // Inner LocalGets can be optimized in reverse stack order when consumed
         // by a symmetric operation, so sort by `setIndex` to match the order
         // the parameter values were pushed before Block entry.
-        std::sort(scope.paramSets.begin(),
-                  scope.paramSets.end(),
-                  [](const auto& lhs, const auto& rhs) {
-                    return lhs.setIndex < rhs.setIndex;
-                  });
+        std::ranges::sort(scope.paramSets,
+                          [](const auto& lhs, const auto& rhs) {
+                            return lhs.setIndex < rhs.setIndex;
+                          });
         std::vector<Type> paramTypes;
         paramTypes.reserve(scope.paramSets.size());
         for (const auto& param : scope.paramSets) {
@@ -330,17 +332,15 @@ void StackIROptimizer::local2Stack() {
               // Record the new block parameter on each crossed block, scanning
               // from innermost to outermost since `beginInstIndex` increases
               // monotonically along `scopeStack`.
-              for (auto scopeIt = scopeStack.rbegin();
-                   scopeIt != scopeStack.rend() &&
-                   scopeIt->beginInstIndex > setIndex;
-                   ++scopeIt) {
-                assert(insts[scopeIt->beginInstIndex]->isControlFlowBegin() &&
-                       insts[scopeIt->beginInstIndex]->origin->is<Block>());
-                scopeIt->paramSets.push_back({setIndex, get->type});
-                auto savedIt = std::find(scopeIt->savedValues.begin(),
-                                         scopeIt->savedValues.end(),
-                                         setIndex);
-                if (savedIt != scopeIt->savedValues.end()) {
+              for (auto& scope : std::views::reverse(scopeStack)) {
+                if (scope.beginInstIndex <= setIndex) {
+                  break;
+                }
+                assert(insts[scope.beginInstIndex]->isControlFlowBegin() &&
+                       insts[scope.beginInstIndex]->origin->is<Block>());
+                scope.paramSets.push_back({setIndex, get->type});
+                auto savedIt = std::ranges::find(scope.savedValues, setIndex);
+                if (savedIt != scope.savedValues.end()) {
                   // `setIndex` is not necessarily at the back of `savedValues`:
                   // any candidate sets pushed after `setIndex` sit above this
                   // value on the outer stack at `BlockBegin` and would be
@@ -348,8 +348,7 @@ void StackIROptimizer::local2Stack() {
                   // `setIndex` and everything above it. (`savedIt` may already
                   // have been erased if an even deeper outer set was threaded
                   // earlier in this block.)
-                  scopeIt->savedValues.erase(savedIt,
-                                             scopeIt->savedValues.end());
+                  scope.savedValues.erase(savedIt, scope.savedValues.end());
                 }
               }
               optimized = true;

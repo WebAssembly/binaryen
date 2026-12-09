@@ -173,6 +173,7 @@ public:
     using pointer = T*;
     using reference = T&;
 
+    Iterator() = default;
     Iterator(SmallVector<T, N>* parent, size_t index)
       : ParentIndexIterator<SmallVector<T, N>*, Iterator>{parent, index} {}
 
@@ -185,6 +186,7 @@ public:
     using pointer = const T*;
     using reference = const T&;
 
+    ConstIterator() = default;
     ConstIterator(const SmallVector<T, N>* parent, size_t index)
       : ParentIndexIterator<const SmallVector<T, N>*, ConstIterator>{parent,
                                                                      index} {}

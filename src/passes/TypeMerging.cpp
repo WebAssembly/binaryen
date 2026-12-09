@@ -382,10 +382,8 @@ bool TypeMerging::merge(MergeKind kind) {
     // If the type is distinguished by the module or public, we cannot merge it,
     // so create a new partition for it.
     auto chain = type.getDescriptorChain();
-    bool hasCast =
-      std::any_of(chain.begin(), chain.end(), [&](HeapType t) -> bool {
-        return castTypes.contains(t);
-      });
+    bool hasCast = std::ranges::any_of(
+      chain, [&](HeapType t) -> bool { return castTypes.contains(t); });
     if (hasCast || !privateTypes.contains(type)) {
       ensurePartition(type);
       continue;
@@ -395,8 +393,7 @@ bool TypeMerging::merge(MergeKind kind) {
       case Supertypes: {
         auto super = type.getDeclaredSuperType();
         bool superHasExactCast =
-          super &&
-          std::any_of(chain.begin(), chain.end(), [&](HeapType t) -> bool {
+          super && std::ranges::any_of(chain, [&](HeapType t) -> bool {
             auto super = t.getDeclaredSuperType();
             return super && exactCastTypes.contains(*super);
           });

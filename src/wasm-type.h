@@ -586,9 +586,8 @@ Type Type::asWrittenGivenFeatures(FeatureSet feats) const {
     // Check whether we would change anything before doing the work of
     // constructing a new tuple type.
     const auto& tuple = getTuple();
-    bool hasChange = std::any_of(tuple.begin(), tuple.end(), [&](Type t) {
-      return t.asWrittenGivenFeatures(feats) != t;
-    });
+    bool hasChange = std::ranges::any_of(
+      tuple, [&](Type t) { return t.asWrittenGivenFeatures(feats) != t; });
     if (!hasChange) {
       return *this;
     }

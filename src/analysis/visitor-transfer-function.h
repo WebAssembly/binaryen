@@ -2,6 +2,7 @@
 #define wasm_analysis_visitor_transfer_function_h
 
 #include <queue>
+#include <ranges>
 
 #include "cfg.h"
 #include "lattice.h"
@@ -44,8 +45,8 @@ public:
 
     currState = &inputState;
     if constexpr (Direction == AnalysisDirection::Backward) {
-      for (auto cfgIter = bb.rbegin(); cfgIter != bb.rend(); ++cfgIter) {
-        static_cast<SubType*>(this)->visit(*cfgIter);
+      for (auto* inst : std::views::reverse(bb)) {
+        static_cast<SubType*>(this)->visit(inst);
       }
     } else {
       for (auto* inst : bb) {
@@ -67,8 +68,8 @@ public:
     collectingResults = true;
     currState = &inputState;
     if constexpr (Direction == AnalysisDirection::Backward) {
-      for (auto it = bb.rbegin(); it != bb.rend(); ++it) {
-        static_cast<SubType*>(this)->visit(*it);
+      for (auto* inst : std::views::reverse(bb)) {
+        static_cast<SubType*>(this)->visit(inst);
       }
     } else {
       for (auto it = bb.begin(); it != bb.end(); ++it) {

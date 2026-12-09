@@ -576,7 +576,7 @@ void AndedConstraintSet::approximateAnd(const Constraint& c) {
       existing = *fused;
 
       // Sort to ensure we are in the right place.
-      std::sort(begin(), end());
+      std::ranges::sort(*this);
 
       return;
     }

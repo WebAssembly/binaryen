@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include <ranges>
+
 #include "module-utils.h"
 #include "ir/intrinsics.h"
 #include "ir/manipulation.h"
@@ -1083,9 +1085,9 @@ IndexedHeapTypes getOptimizedIndexedHeapTypes(Module& wasm,
     weights[i] = double(groupCounts[i]) / groups[i].size();
   }
   auto sorted = TopologicalSort::sort(deps);
-  for (auto it = sorted.rbegin(); it != sorted.rend(); ++it) {
-    for (auto user : deps[*it]) {
-      weights[*it] += childFactor * weights[user];
+  for (auto idx : std::views::reverse(sorted)) {
+    for (auto user : deps[idx]) {
+      weights[idx] += childFactor * weights[user];
     }
   }
 
