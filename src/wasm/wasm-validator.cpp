@@ -3149,8 +3149,10 @@ void FunctionValidator::visitRefTest(RefTest* curr) {
 }
 
 void FunctionValidator::visitRefCast(RefCast* curr) {
-  // Allows RefCast to strings when at least strings are enabled and not GC.
-  // Otherwise, RefCast requires GC to be enabled.
+  // Allow RefCast to string (and to noextern or unreachable, which casts to
+  // string can be refinalized to) when strings are enabled without GC, so
+  // lifted JS string casts validate without requiring GC. Otherwise, RefCast
+  // requires GC to be enabled.
   bool isStringCast = curr->type.isString() ||
                       curr->type == Type::unreachable ||
                       (curr->type.isRef() &&

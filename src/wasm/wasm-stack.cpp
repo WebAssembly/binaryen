@@ -2586,9 +2586,12 @@ void BinaryInstWriter::visitRefCast(RefCast* curr) {
       o << U32LEB(BinaryConsts::RefCast);
     }
   }
-  // Do not generalize the target heap type (e.g. noextern to extern when GC is
-  // disabled but strings are enabled), since generalizing a cast target
-  // changes the cast's semantics and produces an invalid cast without GC.
+  // When strings are enabled without GC, we allow ref.cast to string and
+  // noextern to represent lifted JS string casts (since casting null to string
+  // is refinalized to noextern). Do not generalize the target heap type (which
+  // would turn noextern into extern without GC), since generalizing a cast
+  // target changes the cast's semantics and produces an invalid cast without
+  // GC.
   parent.writeHeapType(
     curr->type.getHeapType(), curr->type.getExactness(), false);
 }
