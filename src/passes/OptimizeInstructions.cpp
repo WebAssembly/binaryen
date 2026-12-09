@@ -19,6 +19,7 @@
 //
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <type_traits>
 
@@ -651,7 +652,7 @@ struct OptimizeInstructions
           uint64_t right = c->value.getUnsigned();
           Index totalBits = c->type.getByteSize() * 8;
           Index numRelevantBits = totalBits - bits + 1;
-          Index setRelevantBits = Bits::popCount(right >> (bits - 1));
+          Index setRelevantBits = std::popcount(right >> (bits - 1));
           // If all the relevant bits on C are zero
           // then we can mask off the high bits instead of sign-extending x.
           // This is valid because if x is negative, then the comparison was
@@ -793,7 +794,7 @@ struct OptimizeInstructions
           curr->op = c == -1 ? EqInt32 : GeUInt32;
           return replaceCurrent(curr);
         }
-        if (Bits::isPowerOf2((uint32_t)c)) {
+        if (std::has_single_bit((uint32_t)c)) {
           switch (curr->op) {
             case MulInt32:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint32_t)c));
@@ -827,7 +828,7 @@ struct OptimizeInstructions
           return replaceCurrent(
             Builder(*getModule()).makeUnary(ExtendUInt32, curr));
         }
-        if (Bits::isPowerOf2((uint64_t)c)) {
+        if (std::has_single_bit((uint64_t)c)) {
           switch (curr->op) {
             case MulInt64:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint64_t)c));
@@ -977,7 +978,7 @@ struct OptimizeInstructions
         Binary* inner;
         if (matches(curr, unary(EqZ, binary(&inner, RemS, any(), ival(&c)))) &&
             (c->value.isSignedMin() ||
-             Bits::isPowerOf2(c->value.abs().getInteger()))) {
+             std::has_single_bit(c->value.abs().getUnsigned()))) {
           inner->op = Abstract::getBinary(c->type, And);
           if (c->value.isSignedMin()) {
             c->value = Literal::makeSignedMax(c->type);
@@ -3553,7 +3554,7 @@ private:
         // bool(i32(x) % min_s)  ==>  bool(x & max_s)
         if (auto* c = binary->right->dynCast<Const>()) {
           if (c->value.isSignedMin() ||
-              Bits::isPowerOf2(c->value.abs().geti32())) {
+              std::has_single_bit(uint32_t(c->value.abs().geti32()))) {
             binary->op = AndInt32;
             if (c->value.isSignedMin()) {
               c->value = Literal::makeSignedMax(Type::i32);
@@ -4460,7 +4461,7 @@ private:
     static_assert(std::is_same<T, uint32_t>::value ||
                     std::is_same<T, uint64_t>::value,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
+    auto shifts = std::countr_zero(c);
     binary->op = std::is_same<T, uint32_t>::value ? ShlInt32 : ShlInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
@@ -4484,7 +4485,7 @@ private:
     static_assert(std::is_same<T, uint32_t>::value ||
                     std::is_same<T, uint64_t>::value,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
+    auto shifts = std::countr_zero(c);
     binary->op = std::is_same<T, uint32_t>::value ? ShrUInt32 : ShrUInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
@@ -4597,7 +4598,7 @@ private:
           curr,
           binary(Mul, binary(&inner, Sub, ival(0), any(&left)), ival()))) {
       if (getPassOptions().shrinkLevel != 0 ||
-          !Bits::isPowerOf2(right->value.getInteger())) {
+          !std::has_single_bit(uint64_t(right->value.getInteger()))) {
         right->value = right->value.neg();
         curr->left = left;
         return curr;
@@ -4624,7 +4625,7 @@ private:
       if (matches(curr,
                   binary(Ne, binary(&inner, RemS, any(), ival(&c)), ival(0))) &&
           (c->value.isSignedMin() ||
-           Bits::isPowerOf2(c->value.abs().getInteger()))) {
+           std::has_single_bit(c->value.abs().getUnsigned()))) {
         inner->op = Abstract::getBinary(c->type, And);
         if (c->value.isSignedMin()) {
           c->value = Literal::makeSignedMax(c->type);

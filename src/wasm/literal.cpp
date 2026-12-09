@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <unordered_map>
@@ -339,10 +340,10 @@ Literal Literal::makeFromMemory(const void* p,
       return Literal(Bits::readLE<int64_t>(p));
     }
     case Type::f32: {
-      return Literal(bit_cast<float>(Bits::readLE<int32_t>(p)));
+      return Literal(std::bit_cast<float>(Bits::readLE<int32_t>(p)));
     }
     case Type::f64: {
-      return Literal(bit_cast<double>(Bits::readLE<int64_t>(p)));
+      return Literal(std::bit_cast<double>(Bits::readLE<int64_t>(p)));
     }
     case Type::v128: {
       uint8_t bytes[16];
@@ -360,9 +361,9 @@ Literal Literal::standardizeNaN(const Literal& input) {
   }
   // Pick a simple canonical payload, and positive.
   if (input.type == Type::f32) {
-    return Literal(bit_cast<float>(uint32_t(0x7fc00000u)));
+    return Literal(std::bit_cast<float>(uint32_t(0x7fc00000u)));
   } else if (input.type == Type::f64) {
-    return Literal(bit_cast<double>(uint64_t(0x7ff8000000000000ull)));
+    return Literal(std::bit_cast<double>(uint64_t(0x7ff8000000000000ull)));
   } else {
     WASM_UNREACHABLE("unexpected type");
   }
@@ -624,26 +625,27 @@ uint32_t Literal::NaNPayload(float f) {
   assert(std::isnan(f) && "expected a NaN");
   // SEEEEEEE EFFFFFFF FFFFFFFF FFFFFFFF
   // NaN has all-one exponent and non-zero fraction.
-  return ~0xff800000u & bit_cast<uint32_t>(f);
+  return ~0xff800000u & std::bit_cast<uint32_t>(f);
 }
 
 uint64_t Literal::NaNPayload(double f) {
   assert(std::isnan(f) && "expected a NaN");
   // SEEEEEEE EEEEFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
   // NaN has all-one exponent and non-zero fraction.
-  return ~0xfff0000000000000ull & bit_cast<uint64_t>(f);
+  return ~0xfff0000000000000ull & std::bit_cast<uint64_t>(f);
 }
 
 float Literal::setQuietNaN(float f) {
   assert(std::isnan(f) && "expected a NaN");
   // An SNaN is a NaN with the most significant fraction bit clear.
-  return bit_cast<float>(0x00400000u | bit_cast<uint32_t>(f));
+  return std::bit_cast<float>(0x00400000u | std::bit_cast<uint32_t>(f));
 }
 
 double Literal::setQuietNaN(double f) {
   assert(std::isnan(f) && "expected a NaN");
   // An SNaN is a NaN with the most significant fraction bit clear.
-  return bit_cast<double>(0x0008000000000000ull | bit_cast<uint64_t>(f));
+  return std::bit_cast<double>(0x0008000000000000ull |
+                               std::bit_cast<uint64_t>(f));
 }
 
 void Literal::printFloat(std::ostream& o, float f) {
@@ -914,30 +916,30 @@ std::ostream& operator<<(std::ostream& o, wasm::Literals literals) {
 
 Literal Literal::countLeadingZeroes() const {
   if (type == Type::i32) {
-    return Literal((int32_t)Bits::countLeadingZeroes(i32));
+    return Literal((int32_t)std::countl_zero(uint32_t(i32)));
   }
   if (type == Type::i64) {
-    return Literal((int64_t)Bits::countLeadingZeroes(i64));
+    return Literal((int64_t)std::countl_zero(uint64_t(i64)));
   }
   WASM_UNREACHABLE("invalid type");
 }
 
 Literal Literal::countTrailingZeroes() const {
   if (type == Type::i32) {
-    return Literal((int32_t)Bits::countTrailingZeroes(i32));
+    return Literal((int32_t)std::countr_zero(uint32_t(i32)));
   }
   if (type == Type::i64) {
-    return Literal((int64_t)Bits::countTrailingZeroes(i64));
+    return Literal((int64_t)std::countr_zero(uint64_t(i64)));
   }
   WASM_UNREACHABLE("invalid type");
 }
 
 Literal Literal::popCount() const {
   if (type == Type::i32) {
-    return Literal((int32_t)Bits::popCount(i32));
+    return Literal((int32_t)std::popcount(uint32_t(i32)));
   }
   if (type == Type::i64) {
-    return Literal((int64_t)Bits::popCount(i64));
+    return Literal((int64_t)std::popcount(uint64_t(i64)));
   }
   WASM_UNREACHABLE("invalid type");
 }
@@ -1059,17 +1061,17 @@ template<> struct AsInt<double> {
 
 template<typename F, typename I, bool (*RangeCheck)(typename AsInt<F>::type)>
 static Literal saturating_trunc(typename AsInt<F>::type val) {
-  if (std::isnan(bit_cast<F>(val))) {
+  if (std::isnan(std::bit_cast<F>(val))) {
     return Literal(I(0));
   }
   if (!RangeCheck(val)) {
-    if (std::signbit(bit_cast<F>(val))) {
+    if (std::signbit(std::bit_cast<F>(val))) {
       return Literal(std::numeric_limits<I>::min());
     } else {
       return Literal(std::numeric_limits<I>::max());
     }
   }
-  return Literal(I(std::trunc(bit_cast<F>(val))));
+  return Literal(I(std::trunc(std::bit_cast<F>(val))));
 }
 
 Literal Literal::truncSatToSI16() const {
@@ -1282,9 +1284,11 @@ Literal Literal::demote() const {
 Literal Literal::add(const Literal& other) const {
   switch (type.getBasic()) {
     case Type::i32:
-      return Literal(bit_cast<uint32_t>(i32) + bit_cast<uint32_t>(other.i32));
+      return Literal(std::bit_cast<uint32_t>(i32) +
+                     std::bit_cast<uint32_t>(other.i32));
     case Type::i64:
-      return Literal(bit_cast<uint64_t>(i64) + bit_cast<uint64_t>(other.i64));
+      return Literal(std::bit_cast<uint64_t>(i64) +
+                     std::bit_cast<uint64_t>(other.i64));
     case Type::f32:
       return standardizeNaN(Literal(getf32() + other.getf32()));
     case Type::f64:
@@ -1608,9 +1612,9 @@ Literal Literal::shrU(const Literal& other) const {
 Literal Literal::rotL(const Literal& other) const {
   switch (type.getBasic()) {
     case Type::i32:
-      return Literal(Bits::rotateLeft(uint32_t(i32), uint32_t(other.i32)));
+      return Literal(std::rotl(uint32_t(i32), other.i32 & 31));
     case Type::i64:
-      return Literal(Bits::rotateLeft(uint64_t(i64), uint64_t(other.i64)));
+      return Literal(std::rotl(uint64_t(i64), int(other.i64 & 63)));
     default:
       WASM_UNREACHABLE("unexpected type");
   }
@@ -1619,9 +1623,9 @@ Literal Literal::rotL(const Literal& other) const {
 Literal Literal::rotR(const Literal& other) const {
   switch (type.getBasic()) {
     case Type::i32:
-      return Literal(Bits::rotateRight(uint32_t(i32), uint32_t(other.i32)));
+      return Literal(std::rotr(uint32_t(i32), other.i32 & 31));
     case Type::i64:
-      return Literal(Bits::rotateRight(uint64_t(i64), uint64_t(other.i64)));
+      return Literal(std::rotr(uint64_t(i64), int(other.i64 & 63)));
     default:
       WASM_UNREACHABLE("unexpected type");
   }

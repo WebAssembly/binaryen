@@ -17,6 +17,7 @@
 #ifndef wasm_ir_bits_h
 #define wasm_ir_bits_h
 
+#include <bit>
 #include <cassert>
 #include <cstdint>
 
@@ -67,7 +68,7 @@ inline uint32_t getMaskedBits(uint32_t mask) {
     return 0;
   }
   // this is indeed a mask
-  return 32 - countLeadingZeroes(mask);
+  return 32 - std::countl_zero(mask);
 }
 
 // gets the number of effective shifts a shift operation does. In
