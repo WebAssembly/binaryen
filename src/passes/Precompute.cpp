@@ -151,31 +151,15 @@ public:
     if (curr->ref->type == Type::unreachable || curr->ref->type.isBottomRef()) {
       return Flow(NONCONSTANT_FLOW);
     }
-    switch (curr->order) {
-      case MemoryOrder::Unordered:
-        // This can always be precomputed.
-        break;
-      case MemoryOrder::SeqCst:
-        // This can never be precomputed away because it synchronizes with other
-        // threads.
-        // TODO: Unify with other memory orderings below.
-        return Flow(NONCONSTANT_FLOW);
-      case MemoryOrder::AcqRel:
-      case MemoryOrder::Relaxed:
-        // This synchronizes only with writes to the same data, so it can still
-        // be precomputed if the data is not shared with other threads.
-        if (curr->ref->type.getHeapType().isShared()) {
-          return Flow(NONCONSTANT_FLOW);
-        }
-        break;
-    }
     // If this field is immutable then we may be able to precompute this, as
     // if we also created the data in this function (or it was created in an
-    // immutable global) then we know the value in the field. If it is
-    // immutable, call the super method which will do the rest here. That
-    // includes checking for the data being properly created, as if it was
-    // not then we will not have a constant value for it, which means the
-    // local.get of that value will stop us.
+    // immutable global) then we know the value in the field. Because the field
+    // is immutable, there can never be any writes to synchronize with, even if
+    // the struct is shared and the get is atomic. If it is immutable, call the
+    // super method which will do the rest here. That includes checking for the
+    // data being properly created, as if it was not then we will not have a
+    // constant value for it, which means the local.get of that value will stop
+    // us.
     auto& field = curr->ref->type.getHeapType().getStruct().fields[curr->index];
     if (field.mutable_ == Mutable) {
       return Flow(NONCONSTANT_FLOW);
@@ -196,25 +180,7 @@ public:
     if (curr->ref->type == Type::unreachable || curr->ref->type.isBottomRef()) {
       return Flow(NONCONSTANT_FLOW);
     }
-    switch (curr->order) {
-      case MemoryOrder::Unordered:
-        // This can always be precomputed.
-        break;
-      case MemoryOrder::SeqCst:
-        // This can never be precomputed away because it synchronizes with other
-        // threads.
-        // TODO: Unify with other memory orderings below.
-        return Flow(NONCONSTANT_FLOW);
-      case MemoryOrder::AcqRel:
-      case MemoryOrder::Relaxed:
-        // This synchronizes only with writes to the same data, so it can still
-        // be precomputed if the data is not shared with other threads.
-        if (curr->ref->type.getHeapType().isShared()) {
-          return Flow(NONCONSTANT_FLOW);
-        }
-        break;
-    }
-    // See above with struct.get
+    // See above with struct.get.
     auto element = curr->ref->type.getHeapType().getArray().element;
     if (element.mutable_ == Immutable) {
       return Super::visitArrayGet(curr);

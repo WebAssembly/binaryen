@@ -39,9 +39,9 @@
 #include "wasm.h"
 
 #include "ir/child-typer.h"
-#include "ir/find_all.h"
 #include "ir/intrinsics.h"
 #include "ir/module-utils.h"
+#include "ir/properties.h"
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "support/graph_traversal.h"
@@ -95,20 +95,39 @@ bool isSignatureRewritable(Function* func,
   // 'referenced' (i.e. they may be the target of a call_ref even if they never
   // appear in a ref.func), so no need to check that a second time.
   //
-  // Checking jsCalledFuncs here is usually redundant, since the annotion is
+  // Checking jsCalledFuncs here is usually redundant, since the annotation is
   // only meaningful if a reference to the function can escape somehow which is
   // already covered by `referencedFuncs`.
   return !func->imported() && !referencedFuncs.contains(func) &&
          !jsCalledFuncs.contains(func);
 }
 
-[[nodiscard]] bool makeNullable(Type& t) {
+[[nodiscard]] bool makeSingleNullable(Type& t) {
+  assert(!t.isTuple());
   if (t.isNonNullableRef()) {
     t = t.with(Nullability::Nullable);
     return true;
   }
 
   return false;
+}
+
+[[nodiscard]] bool makeNullable(Type& t) {
+  if (!t.isTuple()) {
+    return makeSingleNullable(t);
+  }
+
+  Tuple newType;
+  bool changed = false;
+  for (Type element : t.getTuple()) {
+    changed |= makeNullable(element);
+    newType.push_back(element);
+  }
+
+  if (changed) {
+    t = newType;
+  }
+  return changed;
 }
 
 void insertRefAsNonNull(Expression** curr, Builder& builder) {
@@ -119,56 +138,181 @@ void insertRefAsNonNull(Expression** curr, Builder& builder) {
   *curr = builder.makeRefAs(RefAsOp::RefAsNonNull, *curr);
 }
 
-void fixupReturn(Expression** returnVal, Module* module, Function* func) {
-  auto results = func->getResults();
-  if (results.size() > 1) {
-    Fatal() << "TODO: Tuples not supported yet";
-    return;
-  }
-  if (results.size() == 1 && results[0].isNonNullableRef()) {
-    Builder builder(*module);
-    insertRefAsNonNull(returnVal, builder);
-  }
-}
-
 struct InsertRefAsNonNull
   : PostWalker<InsertRefAsNonNull,
                UnifiedExpressionVisitor<InsertRefAsNonNull>> {
+  using Super = PostWalker<InsertRefAsNonNull,
+                           UnifiedExpressionVisitor<InsertRefAsNonNull>>;
   struct Typer : ChildTyper<Typer> {
     using Super = ChildTyper<Typer>;
     using Super::note;
 
-    Typer(Module& module, Function* func) : ChildTyper(module, func) {}
+    const PassOptions& passOptions;
 
+    Typer(const PassOptions& passOptions, Module& module, Function* func)
+      : ChildTyper(module, func), passOptions(passOptions) {}
+
+    Expression** getFallthroughPtr(Expression** currp) {
+      while (true) {
+        // Try's type is the LUB of its body and catch bodies, so fixing the
+        // body alone does not necessarily make the try non-null.
+        if ((*currp)->is<Try>()) {
+          return currp;
+        }
+        Expression** nextp = Properties::getImmediateFallthroughPtr(
+          currp, passOptions, wasm, Properties::FallthroughBehavior::NoTeeBrIf);
+        if (nextp == currp) {
+          return currp;
+        }
+        currp = nextp;
+      }
+    }
+
+    // Insert ref.as_non_null as needed when an expression's parent demands it.
+    // Most of the complexity here is for handling tuple-typed expressions.
+    // For single (non-tuple) types, we just insert ref.as_non_null when the
+    // child is nullable and the parent is not e.g.
+    //
+    //   (global $g (ref any))
+    //   ;; $nullable was relaxed, requires ref.as_non_null
+    //   (global.set $g (local.get $nullable))
+    //
+    // For tuple constraints, it's more complicated since we can't wrap tuple
+    // expressions in ref.as_non_null. Instead we need to rebuild the tuple
+    // with the correct nullability of its arguments.
+    // In general this requires us to create a scratch local and rebuild the
+    // tuple:
+    //
+    //   ;; e.g. element 1 must be non-null here.
+    //   (local $scratch)
+    //   (local.set $scratch (.. some tuple expr ..))
+    //   (tuple.make 2
+    //     (tuple.extract 0 (local.get $scratch)))
+    //     (tuple.extract 1 (ref.as_non_null (local.get $scratch))))
+    //
+    // We also implement some special-casing. When the expression is already
+    // a tuple.make, we don't use a scratch local and insert ref.as_non_null
+    // directly to its arguments. When the expression is a local.get or
+    // local.tee, we re-use it as our scratch local and still rebuild with
+    // tuple.make.
     void note(Expression** currp, Constraints constraints) {
-      if (constraints.size() > 1) {
-        Fatal() << "TODO: Tuples not supported yet";
+      assert(!constraints.empty());
+      if ((*currp)->type == Type::unreachable) {
         return;
       }
 
-      std::visit(
-        overloaded{
-          [&](const Type& type) {
-            if (type.isNonNullableRef() && (*currp)->type.isNullableRef()) {
-              *currp = Builder(wasm).makeRefAs(RefAsOp::RefAsNonNull, *currp);
-            }
-          },
-          [](Index) { /* no nullability constraint */ },
-          [&](const VarRef& var) {
-            std::visit(overloaded{
-                         [](Index) { /* no nullability constraint */ },
-                         [&](Nullability nullability) {
-                           // A polymorphic expression demanded a non-null. This
-                           // can't actually happen today.
-                           if (nullability == Nullability::NonNullable) {
-                             *currp = Builder(wasm).makeRefAs(
-                               RefAsOp::RefAsNonNull, *currp);
-                           }
-                         },
-                       },
-                       var.null);
-          }},
-        constraints[0]);
+      // Semantically bools, using uint8_t because SmallVector doesn't allow
+      // bool.
+      SmallVector<uint8_t, 5> demandsNonNull(constraints.size());
+      for (size_t i = 0; i < demandsNonNull.size(); i++) {
+        demandsNonNull[i] = std::visit(
+          overloaded{[](const Type& type) { return type.isNonNullableRef(); },
+                     [](Index) { return false; },
+                     [](const VarRef& var) {
+                       return std::visit(overloaded{
+                                           [](Index) { return false; },
+                                           [](Nullability nullability) {
+                                             // A polymorphic expression
+                                             // demanded a non-null. This can't
+                                             // actually happen today.
+                                             return nullability ==
+                                                    Nullability::NonNullable;
+                                           },
+                                         },
+                                         var.null);
+                     }},
+          constraints[i]);
+      }
+
+      Builder builder(wasm);
+      if (constraints.size() == 1) {
+        // `insertRefAsNonNull` doesn't insert a ref.as_non_null if the
+        // fallthrough is non-nullable. However we need to check the type of
+        // currp as well since e.g. br_on_null is a fallthrough and we'd
+        // otherwise insert a ref.as_non_null which would cause a trap rather
+        // than branching as intended.
+        if (demandsNonNull[0] && (*currp)->type.isNullableRef()) {
+          currp = getFallthroughPtr(currp);
+          insertRefAsNonNull(currp, builder);
+        }
+
+        return;
+      }
+
+      assert(constraints.size() > 1);
+      assert((*currp)->type.isTuple());
+
+      bool requiresFixup = false;
+      const Tuple& currType = (*currp)->type.getTuple();
+      for (size_t i = 0; i < currType.size(); i++) {
+        if (demandsNonNull[i] && currType[i].isNullableRef()) {
+          requiresFixup = true;
+          break;
+        }
+      }
+      if (!requiresFixup) {
+        return;
+      }
+
+      currp = getFallthroughPtr(currp);
+
+      if (auto* tupleMake = (*currp)->dynCast<TupleMake>(); tupleMake) {
+        // Add ref.as_non_null as needed for tuple.make args
+        for (size_t i = 0; i < tupleMake->operands.size(); ++i) {
+          if (demandsNonNull[i]) {
+            insertRefAsNonNull(&tupleMake->operands[i], builder);
+          }
+        }
+
+        tupleMake->finalize();
+        return;
+      }
+      // This is a tuple expression, but not a tuple.make. Introduce a scratch
+      // local and rebuild the tuple with tuple.make + tuple.extract, with
+      // ref.as_non_null inserted as needed.
+      //
+      // If this is already a local.get/local.tee of a tuple, avoid introducing
+      // a duplicate scratch local.
+      Index scratch;
+      Type scratchType = (*currp)->type;
+      LocalSet* setScratch = nullptr;
+      if (auto* localGet = (*currp)->dynCast<LocalGet>(); localGet) {
+        scratch = localGet->index;
+      } else if (auto* localSet = (*currp)->dynCast<LocalSet>();
+                 localSet && localSet->isTee()) {
+        scratch = localSet->index;
+        localSet->makeSet();
+        setScratch = localSet;
+      } else {
+        // In the former 2 cases, scratchType must already be nullable because
+        // it's an existing local and all locals are relaxed without exception.
+        // Here we introduce a new local, and (*currp)->type is not necessarily
+        // nullable. Force scratchType to be nullable to match our treatment of
+        // other locals.
+        std::ignore = makeNullable(scratchType);
+        scratch = builder.addVar(func, scratchType);
+
+        setScratch = builder.makeLocalSet(scratch, *currp);
+      }
+
+      std::vector<Expression*> tupleArgs;
+      for (size_t i = 0; i < constraints.size(); i++) {
+        Expression* extract = builder.makeTupleExtract(
+          builder.makeLocalGet(scratch, scratchType), i);
+        if (demandsNonNull[i]) {
+          insertRefAsNonNull(&extract, builder);
+        }
+
+        tupleArgs.push_back(extract);
+      }
+
+      auto* tupleMake = builder.makeTupleMake(tupleArgs);
+
+      if (setScratch) {
+        *currp = builder.makeBlock({setScratch, tupleMake});
+      } else {
+        *currp = tupleMake;
+      }
     }
 
     void noteUnknown() {
@@ -186,7 +330,7 @@ struct InsertRefAsNonNull
       // so its params were relaxed regardless of what the underlying function
       // being called demands. We don't need to note anything for the call to
       // call.without.effects but we do need to note the demanded type for the
-      // underlying function's params seperately. Do that here.
+      // underlying function's params separately. Do that here.
       if (Intrinsics(wasm).isCallWithoutEffects(curr)) {
         if (curr->operands.back()->type.isSignature()) {
           const auto& params =
@@ -204,7 +348,17 @@ struct InsertRefAsNonNull
     }
   } typer;
 
-  InsertRefAsNonNull(Module& module, Function* func) : typer(module, func) {}
+  InsertRefAsNonNull(const PassOptions& passOptions,
+                     Module& module,
+                     Function* func)
+    : typer(passOptions, module, func) {}
+
+  void doWalkFunction(Function* func) {
+    Super::doWalkFunction(func);
+
+    // Handle the implicit return.
+    typer.note(&func->body, func->getResults());
+  }
 
   void visitExpression(Expression* curr) {
     // Types for labeled blocks will be handled by ReFinalize. Skip these
@@ -243,6 +397,8 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
 
   bool isFunctionParallel() override { return true; }
 
+  bool requiresNonNullableLocalFixups() override { return false; }
+
   bool runsOnFunction(Function* func) const override {
     return func->vars.size() > 0 || funcsWithRelaxedSignature.contains(func);
   }
@@ -251,9 +407,8 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
   // 2. Refinalize to fixup block types
   // 3. Insert ref.as_non_null where a parent demands it, e.g. return values,
   //    calls to unrelaxed imports, unrelaxed struct.set.
-  //
-  // Refinalize is not needed after step 3 because a block never demands a
-  // non-null and thus step 3 makes no difference to block types.
+  // 4. Refinalize to update types of blocks and other fallthrough expressions
+  //    whose inner values were modified in step 3.
   void doWalkFunction(Function* func) {
     signatureWasRelaxed = funcsWithRelaxedSignature.contains(func);
 
@@ -271,9 +426,9 @@ struct LocalsToNullable : WalkerPass<PostWalker<LocalsToNullable>> {
       return;
     }
     ReFinalize().walkFunctionInModule(func, getModule());
-    InsertRefAsNonNull(*getModule(), func)
+    InsertRefAsNonNull(getPassOptions(), *getModule(), func)
       .walkFunctionInModule(func, getModule());
-    fixupReturn(&func->body, getModule(), func);
+    ReFinalize().walkFunctionInModule(func, getModule());
   }
 
   void visitLocalGet(LocalGet* curr) {

@@ -1253,7 +1253,39 @@ struct OptimizeInstructions
           return replaceCurrent(ret);
         }
       }
-      optimizeTernary(curr);
+      if (optimizeTernary(curr)) {
+        return;
+      }
+
+      // GC if-else patterns
+      if (curr->type != Type::unreachable) {
+        using namespace Match;
+
+        // Testing for null, then testing a type, can be folded into a single
+        // test with the appropriate nullability:
+        //
+        //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
+        //     ref.test_(ref $T)(x)
+        //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
+        //     ref.test_(ref null $T)(x)
+        //
+        bool nullResult;
+        Expression *x, *y;
+        RefTest* test;
+        if (matches(curr,
+                    if_(refIsNull(any(&x)),
+                        bval(&nullResult),
+                        refTest(&test, any(&y))))) {
+          if (curr->condition->type != Type::unreachable &&
+              test->type != Type::unreachable && x->type.isRef() &&
+              y->type.isRef() && areConsecutiveInputsEqualAndFoldable(x, y)) {
+            test->ref = x;
+            test->castType =
+              test->castType.with(nullResult ? Nullable : NonNullable);
+            return replaceCurrent(test);
+          }
+        }
+      }
     }
   }
 
@@ -2014,13 +2046,17 @@ struct OptimizeInstructions
 
   void visitStructGet(StructGet* curr) {
     skipNonNullCast(curr->ref, curr);
-    trapOnNull(curr, curr->ref);
-    // Relax acquire loads of unshared fields to unordered because they cannot
-    // synchronize with other threads.
-    // TODO: Relax all other memory orderings as well.
-    if (curr->order == MemoryOrder::AcqRel && curr->ref->type.isRef() &&
-        !curr->ref->type.getHeapType().isShared()) {
-      curr->order = MemoryOrder::Unordered;
+    if (trapOnNull(curr, curr->ref)) {
+      return;
+    }
+    // Relax atomic loads of unshared or immutable fields to unordered because
+    // they cannot synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isStruct()) {
+      auto heapType = curr->ref->type.getHeapType();
+      if (!heapType.isShared() ||
+          heapType.getStruct().fields[curr->index].mutable_ == Immutable) {
+        curr->order = MemoryOrder::Unordered;
+      }
     }
   }
 
@@ -2039,10 +2075,9 @@ struct OptimizeInstructions
       }
     }
 
-    // Relax release stores of unshared fields to unordered because they cannot
+    // Relax atomic stores of unshared fields to unordered because they cannot
     // synchronize with other threads.
-    // TODO: Relax all other memory orderings as well.
-    if (curr->order == MemoryOrder::AcqRel && curr->ref->type.isRef() &&
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isStruct() &&
         !curr->ref->type.getHeapType().isShared()) {
       curr->order = MemoryOrder::Unordered;
     }
@@ -2068,17 +2103,17 @@ struct OptimizeInstructions
 
     Builder builder(*getModule());
 
-    // This RMW is either to non-shared memory or has acquire-release ordering.
-    // In the former case, it trivially does not synchronize with other threads
-    // and we can optimize to our heart's content. In the latter case, if we
-    // know the RMW does not change the value in memory, then we can consider
-    // all subsequent reads as reading from the previous write rather than from
-    // this RMW op, which means this RMW does not synchronize with later reads
-    // and we can optimize out the write part. This optimization wouldn't be
-    // valid for sequentially consistent RMW ops because the next reads from
-    // this location in the total order of seqcst ops would have to be
-    // considered to be reading from this RMW and therefore would synchronize
-    // with it.
+    // This RMW is either to non-shared memory or has acquire-release or
+    // relaxed ordering. In the former case, it trivially does not synchronize
+    // with other threads and we can optimize to our heart's content. In the
+    // latter case, if we know the RMW does not change the value in memory, then
+    // we can consider all subsequent reads as reading from the previous write
+    // rather than from this RMW op, which means this RMW does not synchronize
+    // with later reads and we can optimize out the write part. This
+    // optimization wouldn't be valid for sequentially consistent RMW ops
+    // because the next reads from this location in the total order of seqcst
+    // ops would have to be considered to be reading from this RMW and therefore
+    // would synchronize with it.
     auto* value = getFallthrough(curr->value);
     if (Properties::isSingleConstantExpression(value)) {
       auto val = Properties::getLiteral(value);
@@ -2098,10 +2133,13 @@ struct OptimizeInstructions
           break;
       }
       if (canOptimize) {
+        auto order = curr->ref->type.getHeapType().isShared()
+                       ? curr->order
+                       : MemoryOrder::Unordered;
         replaceCurrent(builder.makeStructGet(
           curr->index,
           getResultOfFirst(curr->ref, builder.makeDrop(curr->value)),
-          curr->order,
+          order,
           curr->type));
         return;
       }
@@ -2194,17 +2232,20 @@ struct OptimizeInstructions
       return;
     }
 
-    // Just like other RMW operations, unshared or release-acquire cmpxchg can
-    // be optimized to just a read if it is known not to change the in-memory
-    // value. This is the case when `expected` and `replacement` are known to be
-    // the same.
+    // Just like other RMW operations, unshared, acquire-release, or relaxed
+    // cmpxchg can be optimized to just a read if it is known not to change the
+    // in-memory value. This is the case when `expected` and `replacement` are
+    // known to be the same.
     if (areConsecutiveInputsEqual(curr->expected, curr->replacement)) {
       auto* ref = getResultOfFirst(
         curr->ref,
         builder.makeSequence(builder.makeDrop(curr->expected),
                              builder.makeDrop(curr->replacement)));
+      auto order = curr->ref->type.getHeapType().isShared()
+                     ? curr->order
+                     : MemoryOrder::Unordered;
       replaceCurrent(
-        builder.makeStructGet(curr->index, ref, curr->order, curr->type));
+        builder.makeStructGet(curr->index, ref, order, curr->type));
       return;
     }
 
@@ -2469,7 +2510,18 @@ struct OptimizeInstructions
 
   void visitArrayGet(ArrayGet* curr) {
     skipNonNullCast(curr->ref, curr);
-    trapOnNull(curr, curr->ref);
+    if (trapOnNull(curr, curr->ref)) {
+      return;
+    }
+    // Relax atomic loads of unshared or immutable elements to unordered because
+    // they cannot synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isArray()) {
+      auto heapType = curr->ref->type.getHeapType();
+      if (!heapType.isShared() ||
+          heapType.getArray().element.mutable_ == Immutable) {
+        curr->order = MemoryOrder::Unordered;
+      }
+    }
   }
 
   void visitArraySet(ArraySet* curr) {
@@ -2482,6 +2534,13 @@ struct OptimizeInstructions
       if (auto field = GCTypeUtils::getField(curr->ref->type)) {
         optimizeStoredValue(curr->value, field->getByteSize());
       }
+    }
+
+    // Relax atomic stores of unshared elements to unordered because they cannot
+    // synchronize with other threads.
+    if (curr->order != MemoryOrder::Unordered && curr->ref->type.isArray() &&
+        !curr->ref->type.getHeapType().isShared()) {
+      curr->order = MemoryOrder::Unordered;
     }
   }
 
@@ -3134,6 +3193,12 @@ private:
     // time, it is the expressions that execute before, not after, the
     // fallthrough that can affect its value.
     while (true) {
+      if (right->is<Loop>()) {
+        // Inside a loop, expressions after the fallthrough can execute in prior
+        // iterations and affect the fallthrough value. For simplicity, give up
+        // rather than tracking those effects.
+        return false;
+      }
       auto* next = Properties::getImmediateFallthrough(
         right, getPassOptions(), *getModule());
       if (next == right) {
@@ -5585,6 +5650,12 @@ private:
     // memory.copy(dst, src, C)  ==>  store(dst, load(src))
     if (auto* csize = memCopy->size->dynCast<Const>()) {
       auto bytes = csize->value.getInteger();
+      if (options.targetJS && bytes > 1) {
+        // Multi-byte loads and stores emitted below have align=1 (and i64 or
+        // v128 types for 8 or 16 bytes), which require lowering passes that
+        // have already run when targeting JS.
+        return nullptr;
+      }
       Builder builder(*getModule());
 
       switch (bytes) {
@@ -5677,6 +5748,13 @@ private:
       // memory.fill(d, v, 0)  ==>  { drop(d), drop(v) }
       return builder.makeBlock(
         {builder.makeDrop(memFill->dest), builder.makeDrop(memFill->value)});
+    }
+
+    if (options.targetJS && bytes > 1) {
+      // Multi-byte stores emitted below have align=1 (and i64 or v128 types for
+      // 8 or 16 bytes), which require lowering passes that have already run
+      // when targeting JS.
+      return nullptr;
     }
 
     const uint32_t offset = 0, align = 1;
@@ -6043,8 +6121,8 @@ private:
   }
 
   // Optimize an if-else or a select, something with a condition and two
-  // arms with outputs.
-  template<typename T> void optimizeTernary(T* curr) {
+  // arms with outputs. Returns true if curr was replaced.
+  template<typename T> bool optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
     Builder builder(*getModule());
@@ -6068,6 +6146,7 @@ private:
     //
     // Ignore unreachable code here; leave that for DCE.
     if (curr->type != Type::unreachable &&
+        curr->condition->type != Type::unreachable &&
         curr->ifTrue->type != Type::unreachable &&
         curr->ifFalse->type != Type::unreachable) {
       Unary* un;
@@ -6096,8 +6175,13 @@ private:
         curr->ifTrue = updateArm(curr->ifTrue);
         curr->ifFalse = updateArm(curr->ifFalse);
         un->value = curr;
+        // Both curr and un have type i32 here, so the outer type does not
+        // change, but curr is reused as un->value and its arms may now be i64
+        // (for i64.eqz). Finalize curr before replaceCurrent() re-visits un.
+        assert(curr->type == Type::i32 && un->type == Type::i32);
         curr->finalize();
-        return replaceCurrent(un);
+        replaceCurrent(un);
+        return true;
       }
     }
 
@@ -6120,6 +6204,7 @@ private:
       //
       // Continue doing this while we can, noting the chain of moved expressions
       // as we go, then do a single replaceCurrent() at the end.
+      Type originalType = curr->type;
       SmallVector<Expression*, 1> chain;
       while (1) {
         // Ignore control flow structures (which are handled in MergeBlocks).
@@ -6171,7 +6256,8 @@ private:
             ChildIterator ifFalseChildren(curr->ifFalse);
             auto* ifTrueChild = *ifTrueChildren.begin();
             auto* ifFalseChild = *ifFalseChildren.begin();
-            bool validTypes = ifTrueChild->type == ifFalseChild->type;
+            bool validTypes = ifTrueChild->type == ifFalseChild->type &&
+                              ifTrueChild->type != Type::unreachable;
 
             // If the expression we are about to move outside has side effects,
             // then we cannot do so in general with a select: we'd be reducing
@@ -6213,10 +6299,17 @@ private:
         break;
       }
       if (!chain.empty()) {
-        // The beginning of the chain is the new top parent.
-        return replaceCurrent(chain[0]);
+        // The beginning of the chain is the new top parent. Because we called
+        // curr->finalize() in-place above, replaceCurrent() may not see that
+        // the expression's type changed from originalType.
+        if (chain[0]->type != originalType) {
+          refinalize = true;
+        }
+        replaceCurrent(chain[0]);
+        return true;
       }
     }
+    return false;
   }
 };
 
