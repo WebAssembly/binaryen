@@ -3364,7 +3364,14 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
   printCodeAnnotations(curr->funcAnnotations);
   handleSignature(curr, true);
   incIndent();
+  StackIR* stackIR = nullptr;
+  if (moduleStackIR) {
+    stackIR = moduleStackIR->getStackIROrNull(curr);
+  }
   for (size_t i = curr->getVarIndexBase(); i < curr->getNumLocals(); i++) {
+    if (stackIR && !moduleStackIR->isLocalUsed(curr, i)) {
+      continue;
+    }
     doIndent(o, indent);
     o << '(';
     printMinor(o, "local ");
@@ -3373,10 +3380,6 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
     o << maybeNewLine;
   }
   // Print the body.
-  StackIR* stackIR = nullptr;
-  if (moduleStackIR) {
-    stackIR = moduleStackIR->getStackIROrNull(curr);
-  }
   if (stackIR) {
     printStackIR(stackIR, *this);
   } else {

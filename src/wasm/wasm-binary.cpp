@@ -1103,7 +1103,7 @@ void WasmBinaryWriter::writeNames() {
     auto check = [&](Function* curr) {
       auto numLocals = curr->getNumLocals();
       for (Index i = 0; i < numLocals; ++i) {
-        if (curr->hasLocalName(i)) {
+        if (curr->hasLocalName(i) && isLocalUsed(curr, i)) {
           functionsWithLocalNames.push_back({checked, curr});
           break;
         }
@@ -1124,7 +1124,8 @@ void WasmBinaryWriter::writeNames() {
         std::vector<std::pair<Index, Name>> localsWithNames;
         auto numLocals = func->getNumLocals();
         for (Index indexInFunc = 0; indexInFunc < numLocals; ++indexInFunc) {
-          if (func->hasLocalName(indexInFunc)) {
+          if (func->hasLocalName(indexInFunc) &&
+              isLocalUsed(func, indexInFunc)) {
             Index indexInBinary;
             auto iter = funcMappedLocals.find(func->name);
             if (iter != funcMappedLocals.end()) {
@@ -1993,6 +1994,10 @@ void WasmBinaryWriter::writeInlineString(std::string_view name) {
 void WasmBinaryWriter::writeInlineBuffer(const char* data, size_t size) {
   o << U32LEB(size);
   writeData(data, size);
+}
+
+bool WasmBinaryWriter::isLocalUsed(Function* func, Index local) const {
+  return !moduleStackIR || moduleStackIR->isLocalUsed(func, local);
 }
 
 void WasmBinaryWriter::writeType(Type type) {
@@ -5427,7 +5432,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
       auto num = getU32LEB();
@@ -5464,7 +5470,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
     }

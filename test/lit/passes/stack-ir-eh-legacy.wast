@@ -60,7 +60,6 @@
   )
 
   ;; CHECK:      (func $concrete-delegate (type $2) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  try (result i32)
   ;; CHECK-NEXT:   i32.const 42
   ;; CHECK-NEXT:  delegate 0
