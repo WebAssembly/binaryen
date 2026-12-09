@@ -3257,7 +3257,7 @@ void PrintSExpression::visitExport(Export* curr) {
   printMedium(o, "export ");
   std::stringstream escaped;
   String::printEscaped(escaped, curr->name.view());
-  printText(o, escaped.str(), false) << " (";
+  printText(o, escaped.view(), false) << " (";
   switch (curr->kind) {
     case ExternalKind::Function:
       o << "func";
@@ -3287,8 +3287,8 @@ void PrintSExpression::emitImportHeader(Importable* curr) {
   std::stringstream escapedModule, escapedBase;
   String::printEscaped(escapedModule, curr->module.view());
   String::printEscaped(escapedBase, curr->base.view());
-  printText(o, escapedModule.str(), false) << ' ';
-  printText(o, escapedBase.str(), false) << ' ';
+  printText(o, escapedModule.view(), false) << ' ';
+  printText(o, escapedBase.view(), false) << ' ';
 }
 
 void PrintSExpression::visitGlobal(Global* curr) {

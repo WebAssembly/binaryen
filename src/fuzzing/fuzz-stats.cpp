@@ -212,9 +212,9 @@ void saveStats(bool hasModuleStats,
             << std::setw(12) << data.occurrences << std::setw(14) << std::fixed
             << std::setprecision(4) << perMod << std::setw(14) << std::fixed
             << std::setprecision(4) << perFunc << std::setw(10)
-            << data.inModules << std::setw(12) << pctModStream.str()
+            << data.inModules << std::setw(12) << pctModStream.view()
             << std::setw(12) << data.inFunctions << std::setw(14)
-            << pctFuncStream.str() << "\n";
+            << pctFuncStream.view() << "\n";
       }
     }
 
@@ -233,7 +233,7 @@ void saveStats(bool hasModuleStats,
           pctStream << std::fixed << std::setprecision(2) << pct << "%";
           out << "    " << std::left << std::setw(8)
               << (std::to_string(outcome) + ":") << std::right << std::setw(12)
-              << count << " (" << std::setw(7) << pctStream.str() << ")\n";
+              << count << " (" << std::setw(7) << pctStream.view() << ")\n";
         }
       }
     }
