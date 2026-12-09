@@ -2178,7 +2178,12 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $br-on-cast-desc-eq-fail (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
     ;; br_on_cast_desc_eq_fail also traps on null desc before branching.
@@ -2197,8 +2202,13 @@
         )
       )
     )
-    (ref.is_null
-      (local.get $d)
+    (i32.add
+      (ref.is_null
+        (local.get $r)
+      )
+      (ref.is_null
+        (local.get $d)
+      )
     )
   )
 
