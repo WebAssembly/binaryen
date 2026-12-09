@@ -338,7 +338,7 @@ template<class Kind, class... Matchers> struct Matcher {
 
   matched_t<Kind>* binder;
   [[no_unique_address]] data_t<Kind> data{};
-  std::tuple<Matchers...> submatchers;
+  [[no_unique_address]] std::tuple<Matchers...> submatchers;
 
   Matcher(matched_t<Kind>* binder, Matchers... submatchers)
     requires std::same_as<data_t<Kind>, unused_t>
