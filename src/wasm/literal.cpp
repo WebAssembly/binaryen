@@ -1320,7 +1320,7 @@ Literal Literal::sub(const Literal& other) const {
 }
 
 template<typename T> static T add_sat_s(T a, T b) {
-  static_assert(std::is_signed<T>::value,
+  static_assert(std::is_signed_v<T>,
                 "Trying to instantiate add_sat_s with unsigned type");
   using UT = typename std::make_unsigned<T>::type;
   UT ua = static_cast<UT>(a);
@@ -1335,7 +1335,7 @@ template<typename T> static T add_sat_s(T a, T b) {
 }
 
 template<typename T> static T sub_sat_s(T a, T b) {
-  static_assert(std::is_signed<T>::value,
+  static_assert(std::is_signed_v<T>,
                 "Trying to instantiate sub_sat_s with unsigned type");
   using UT = typename std::make_unsigned<T>::type;
   UT ua = static_cast<UT>(a);
@@ -1350,7 +1350,7 @@ template<typename T> static T sub_sat_s(T a, T b) {
 }
 
 template<typename T> static T add_sat_u(T a, T b) {
-  static_assert(std::is_unsigned<T>::value,
+  static_assert(std::is_unsigned_v<T>,
                 "Trying to instantiate add_sat_u with signed type");
   T res = a + b;
   // overflow if result is less than arguments
@@ -1358,7 +1358,7 @@ template<typename T> static T add_sat_u(T a, T b) {
 }
 
 template<typename T> static T sub_sat_u(T a, T b) {
-  static_assert(std::is_unsigned<T>::value,
+  static_assert(std::is_unsigned_v<T>,
                 "Trying to instantiate sub_sat_u with signed type");
   T res = a - b;
   // overflow if result is greater than a
