@@ -19,6 +19,8 @@
 // PassOptions structure; see more details there.
 //
 
+#include <ranges>
+
 #include "ir/effects.h"
 #include "ir/module-utils.h"
 #include "ir/subtypes.h"
@@ -276,26 +278,26 @@ void propagateEffects(
   // We only care about Functions that are roots, not types.
   // A type would be a root if a function exists with that type, but no-one
   // indirect calls the type.
-  std::vector<CallGraphNode> funcNodes;
-  for (const auto& [node, _] : callGraph) {
-    if (std::holds_alternative<Function*>(node)) {
-      funcNodes.push_back(node);
-    }
-  }
+  auto funcNodes = std::views::keys(callGraph) |
+                   std::views::filter([](auto node) {
+                     return std::holds_alternative<Function*>(node);
+                   }) |
+                   std::views::common;
+  using funcNodesType = decltype(funcNodes);
 
   struct CallGraphSCCs
-    : SCCs<std::vector<CallGraphNode>::iterator, CallGraphSCCs> {
+    : SCCs<std::ranges::iterator_t<funcNodesType>, CallGraphSCCs> {
 
     const std::map<Function*, FuncInfo>& funcInfos;
     const CallGraph& callGraph;
     const Module& module;
 
-    CallGraphSCCs(std::vector<CallGraphNode>& nodes,
+    CallGraphSCCs(funcNodesType&& nodes,
                   const std::map<Function*, FuncInfo>& funcInfos,
                   const CallGraph& callGraph,
                   const Module& module)
-      : SCCs<std::vector<CallGraphNode>::iterator, CallGraphSCCs>(nodes.begin(),
-                                                                  nodes.end()),
+      : SCCs<std::ranges::iterator_t<funcNodesType>, CallGraphSCCs>(
+          std::ranges::begin(nodes), std::ranges::end(nodes)),
         funcInfos(funcInfos), callGraph(callGraph), module(module) {}
 
     void pushChildren(CallGraphNode node) {
@@ -304,7 +306,7 @@ void propagateEffects(
       }
     }
   };
-  CallGraphSCCs sccs(funcNodes, funcInfos, callGraph, module);
+  CallGraphSCCs sccs(std::move(funcNodes), funcInfos, callGraph, module);
 
   std::vector<std::shared_ptr<EffectAnalyzer>> componentEffects;
   // Points to an index in componentEffects

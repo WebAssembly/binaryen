@@ -63,46 +63,36 @@ public:
   StackInst(MixedArena&) {}
 
   enum Op {
-    Basic,         // an instruction directly corresponding to a
-                   // non-control-flow Binaryen IR node
-    BlockBegin,    // the beginning of a block
-    BlockEnd,      // the ending of a block
-    IfBegin,       // the beginning of a if
-    IfElse,        // the else of a if
-    IfEnd,         // the ending of a if
-    LoopBegin,     // the beginning of a loop
-    LoopEnd,       // the ending of a loop
-    TryBegin,      // the beginning of a try
-    Catch,         // the catch within a try
-    CatchAll,      // the catch_all within a try
-    Delegate,      // the delegate within a try
-    TryEnd,        // the ending of a try
-    TryTableBegin, // the beginning of a try_table
-    TryTableEnd    // the ending of a try_table
+    // An instruction directly corresponding to a non-control-flow Binaryen IR
+    // node.
+    Basic,
+    // The beginning of a control-flow construct.
+    ControlFlowBegin,
+    // The ending of a control-flow construct.
+    ControlFlowEnd,
+    // The else marker within an If.
+    IfElse,
+    // A typed catch clause within a legacy Try.
+    Catch,
+    // A catch_all clause within a legacy Try.
+    CatchAll,
+    // A delegate marker ending a legacy Try.
+    Delegate
   } op;
 
   Expression* origin; // the expression this originates from
 
-  // the type - usually identical to the origin type, but e.g. wasm has no
-  // unreachable blocks, they must be none
-  Type type;
-
-  // For control-flow begin instructions (BlockBegin, IfBegin, LoopBegin,
-  // TryBegin, TryTableBegin), the input parameter types of the control-flow
-  // block signature.
+  // For control-flow begin instructions (ControlFlowBegin), the input
+  // parameter types of the control-flow block signature.
   Type params = Type::none;
 
-  bool isControlFlowBegin() const {
-    switch (op) {
-      case BlockBegin:
-      case IfBegin:
-      case LoopBegin:
-      case TryBegin:
-      case TryTableBegin:
-        return true;
-      default:
-        return false;
-    }
+  bool isControlFlow() const { return op != Basic; }
+  bool isControlFlowBegin() const { return op == ControlFlowBegin; }
+  bool isControlFlowEnd() const {
+    return op == ControlFlowEnd || op == Delegate;
+  }
+  bool isControlFlowBarrier() const {
+    return op != Basic && op != ControlFlowBegin;
   }
 };
 
@@ -678,11 +668,8 @@ private:
   void dce();
   void vacuum();
   void local2Stack();
+  void optimizeTupleTees(LazyLocalGraph& localGraph);
   void removeUnneededBlocks();
-  bool isControlFlowBarrier(StackInst* inst);
-  bool isControlFlowBegin(StackInst* inst);
-  bool isControlFlowEnd(StackInst* inst);
-  bool isControlFlow(StackInst* inst);
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
   bool isSingleUseSetGetPair(Index setIndex,

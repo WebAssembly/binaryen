@@ -1546,8 +1546,7 @@ private:
   //
   // A null DebugLocations* indicates we have no debug information for that
   // location.
-  std::vector<std::pair<size_t, const Function::DebugLocations*>>
-    sourceMapLocations;
+  SourceMapLocations sourceMapLocations;
   size_t sourceMapLocationsSizeAtSectionStart;
   std::vector<size_t> functionEndOffsets;
   Function::DebugLocations lastDebugLocation;

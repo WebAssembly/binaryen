@@ -67,3 +67,42 @@ def which(program):
 V8 = os.environ.get('V8') or which('v8') or which('d8')
 if V8:
     config.substitutions.append(('v8', V8))
+
+# Detect Puppeteer (either full `puppeteer` or `puppeteer-core` with a system
+# Chrome) so browser DevTools lit tests run when available and are skipped
+# otherwise.
+def has_puppeteer():
+    if not which('node'):
+        return False
+    search_dirs = [
+        p for p in os.environ.get('NODE_PATH', '').split(os.pathsep) if p
+    ]
+    cur = config.binaryen_src_root
+    while True:
+        search_dirs.append(os.path.join(cur, 'node_modules'))
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    for d in search_dirs:
+        if os.path.isdir(os.path.join(d, 'puppeteer')):
+            return True
+        if os.path.isdir(os.path.join(d, 'puppeteer-core')):
+            chrome = (
+                os.environ.get('CHROME_PATH')
+                or which('google-chrome-stable')
+                or which('google-chrome')
+                or which('chromium')
+                or which('chromium-browser')
+            )
+            if chrome:
+                return True
+    return False
+
+if has_puppeteer():
+    config.available_features.add('puppeteer')
+elif os.environ.get('BINARYEN_REQUIRE_PUPPETEER'):
+    lit_config.fatal(
+        'BINARYEN_REQUIRE_PUPPETEER is set, but Puppeteer was not found '
+        '(check NODE_PATH / CHROME_PATH).'
+    )

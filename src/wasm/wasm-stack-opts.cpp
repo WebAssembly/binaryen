@@ -61,13 +61,14 @@ void StackIROptimizer::dce() {
     }
     if (inUnreachableCode) {
       // Does the unreachable code end here?
-      if (isControlFlowBarrier(inst)) {
+      if (inst->isControlFlowBarrier()) {
         inUnreachableCode = false;
       } else {
         // We can remove this.
         removeAt(i);
       }
-    } else if (inst->type == Type::unreachable) {
+    } else if (inst->op == StackInst::Basic &&
+               inst->origin->type == Type::unreachable) {
       inUnreachableCode = true;
     }
   }
@@ -178,7 +179,7 @@ void StackIROptimizer::local2Stack() {
   std::vector<Index> values;
   // We also maintain a stack of active control-flow scopes, saving the outer
   // value stack as we enter and restoring it when we exit, while recording any
-  // LocalSet values threaded across BlockBegin boundaries as block input
+  // LocalSet values threaded across Block entry boundaries as block input
   // parameters.
   struct BlockScope {
     // An outer LocalSet value threaded into this block as an input parameter.
@@ -234,16 +235,16 @@ void StackIROptimizer::local2Stack() {
     }
     // After consuming, we can see what to do with this. First, handle
     // control flow.
-    if (isControlFlowBegin(inst)) {
+    if (inst->isControlFlowBegin()) {
       assert(inst->params == Type::none);
       std::vector<Index> innerValues;
-      if (features.hasMultivalue() && inst->op == StackInst::BlockBegin) {
+      if (features.hasMultivalue() && inst->origin->is<Block>()) {
         // Initialize `innerValues` with the contiguous suffix of candidate
         // LocalSets at the top of the outer stack so inner LocalGets can thread
-        // them across `BlockBegin` as block input parameters. Stop at the first
+        // them across Block entry as input parameters. Stop at the first
         // `null` (which represents an actual unnamed value already on the Wasm
         // value stack) because block parameters are popped from the top of the
-        // stack at `BlockBegin` and cannot reach underneath an unconsumed stack
+        // stack at Block entry and cannot reach underneath an unconsumed stack
         // value.
         size_t start = values.size();
         while (start > 0 && values[start - 1] != null) {
@@ -253,14 +254,14 @@ void StackIROptimizer::local2Stack() {
       }
       scopeStack.push_back({instIndex, std::move(values), {}});
       values = std::move(innerValues);
-    } else if (isControlFlowEnd(inst)) {
+    } else if (inst->isControlFlowEnd()) {
       assert(!scopeStack.empty());
       auto scope = std::move(scopeStack.back());
       scopeStack.pop_back();
       if (!scope.paramSets.empty()) {
         // Inner LocalGets can be optimized in reverse stack order when consumed
         // by a symmetric operation, so sort by `setIndex` to match the order
-        // the parameter values were pushed before `BlockBegin`.
+        // the parameter values were pushed before Block entry.
         std::sort(scope.paramSets.begin(),
                   scope.paramSets.end(),
                   [](const auto& lhs, const auto& rhs) {
@@ -274,18 +275,19 @@ void StackIROptimizer::local2Stack() {
         insts[scope.beginInstIndex]->params = Type(paramTypes);
       }
       values = std::move(scope.savedValues);
-    } else if (isControlFlow(inst)) {
+    } else if (inst->isControlFlow()) {
       // Otherwise, in the middle of control flow, just clear it
       values.clear();
     }
     // This is something we should handle, look into it.
-    if (inst->type.isConcrete()) {
+    if ((inst->op == StackInst::Basic || inst->isControlFlowEnd()) &&
+        inst->origin->type.isConcrete()) {
       bool optimized = false;
       // Do not optimize multivalue locals, since those will be better
       // optimized when they are visited in the binary writer and this
       // optimization would interfere with that one.
       if (auto* get = inst->origin->dynCast<LocalGet>();
-          get && inst->type.isSingle() && !deferredGets.contains(get)) {
+          get && get->type.isSingle() && !deferredGets.contains(get)) {
         // Use another local to clarify what instIndex means in this scope.
         auto getIndex = instIndex;
 
@@ -337,8 +339,8 @@ void StackIROptimizer::local2Stack() {
                    scopeIt != scopeStack.rend() &&
                    scopeIt->beginInstIndex > setIndex;
                    ++scopeIt) {
-                assert(insts[scopeIt->beginInstIndex]->op ==
-                       StackInst::BlockBegin);
+                assert(insts[scopeIt->beginInstIndex]->isControlFlowBegin() &&
+                       insts[scopeIt->beginInstIndex]->origin->is<Block>());
                 scopeIt->paramSets.push_back({setIndex, get->type});
                 auto savedIt = std::find(scopeIt->savedValues.begin(),
                                          scopeIt->savedValues.end(),
@@ -370,12 +372,17 @@ void StackIROptimizer::local2Stack() {
         // This is an actual regular value on the value stack.
         values.push_back(null);
       }
-    } else if (inst->origin->is<LocalSet>() && inst->type == Type::none) {
+    } else if (inst->origin->is<LocalSet>() &&
+               inst->origin->type == Type::none) {
       // This set is potentially optimizable later, add to stack.
       values.push_back(instIndex);
     }
   }
 
+  optimizeTupleTees(localGraph);
+}
+
+void StackIROptimizer::optimizeTupleTees(LazyLocalGraph& localGraph) {
   // Optimize the simple case of a multivalue tee and extract. If an expression
   // returns a tuple, and that tuple is immediately consumed, we end up with
   // something like this:
@@ -479,60 +486,13 @@ void StackIROptimizer::removeUnneededBlocks() {
   }
 }
 
-// A control flow "barrier" - a point where stack machine
-// unreachability ends.
-bool StackIROptimizer::isControlFlowBarrier(StackInst* inst) {
-  switch (inst->op) {
-    case StackInst::BlockEnd:
-    case StackInst::IfElse:
-    case StackInst::IfEnd:
-    case StackInst::LoopEnd:
-    case StackInst::Catch:
-    case StackInst::CatchAll:
-    case StackInst::Delegate:
-    case StackInst::TryEnd:
-    case StackInst::TryTableEnd: {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-// A control flow beginning.
-bool StackIROptimizer::isControlFlowBegin(StackInst* inst) {
-  return inst->isControlFlowBegin();
-}
-
-// A control flow ending.
-bool StackIROptimizer::isControlFlowEnd(StackInst* inst) {
-  switch (inst->op) {
-    case StackInst::BlockEnd:
-    case StackInst::IfEnd:
-    case StackInst::LoopEnd:
-    case StackInst::TryEnd:
-    case StackInst::Delegate:
-    case StackInst::TryTableEnd: {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-bool StackIROptimizer::isControlFlow(StackInst* inst) {
-  return inst->op != StackInst::Basic;
-}
-
 // Remove the instruction at index i. If the instruction
 // is control flow, and so has been expanded to multiple
 // instructions, remove them as well.
 void StackIROptimizer::removeAt(Index i) {
   auto* inst = insts[i];
   insts[i] = nullptr;
-  if (inst->op == StackInst::Basic) {
+  if (!inst->isControlFlow()) {
     return; // that was it
   }
   auto* origin = inst->origin;
@@ -541,20 +501,17 @@ void StackIROptimizer::removeAt(Index i) {
     assert(i < insts.size());
     inst = insts[i];
     insts[i] = nullptr;
-    if (inst && inst->origin == origin && isControlFlowEnd(inst)) {
+    if (inst && inst->origin == origin && inst->isControlFlowEnd()) {
       return; // that's it, we removed it all
     }
   }
 }
 
 Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
-  if (isControlFlow(inst)) {
-    // If consumes 1 (condition) plus any input parameters.
-    if (inst->op == StackInst::IfBegin) {
-      return 1 + inst->params.size();
-    }
-    if (isControlFlowBegin(inst)) {
-      return inst->params.size();
+  if (inst->isControlFlow()) {
+    // Control flow begin consumes input parameters (plus the condition for If).
+    if (inst->isControlFlowBegin()) {
+      return (inst->origin->is<If>() ? 1 : 0) + inst->params.size();
     }
     return 0;
   }
@@ -649,11 +606,11 @@ bool StackIROptimizer::canRemoveSet(Index setIndex,
     if (!inst) {
       continue;
     }
-    if (isControlFlowBegin(inst)) {
+    if (inst->isControlFlowBegin()) {
       // A new scope begins.
       currDepth++;
       coverStack.push_back(false);
-    } else if (isControlFlowEnd(inst)) {
+    } else if (inst->isControlFlowEnd()) {
       if (currDepth == 0) {
         // Less deep than the start, so we found no problem.
         return true;
@@ -665,7 +622,7 @@ bool StackIROptimizer::canRemoveSet(Index setIndex,
         covers--;
       }
       coverStack.pop_back();
-    } else if (isControlFlowBarrier(inst)) {
+    } else if (inst->isControlFlowBarrier()) {
       // A barrier, like the else in an if-else, not only ends a scope but
       // opens a new one.
       if (currDepth == 0) {

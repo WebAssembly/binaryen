@@ -1891,3 +1891,66 @@
     )
   )
 )
+
+(module
+  (rec
+    ;; CHECK:      (rec
+    ;; CHECK-NEXT:  (type $s (sub (descriptor $d) (struct)))
+    (type $s (sub (descriptor $d) (struct)))
+    ;; CHECK:       (type $d (sub (describes $s) (struct)))
+    (type $d (sub (describes $s) (struct)))
+  )
+
+  ;; CHECK:      (type $2 (func (param i32) (result (ref $s))))
+
+  ;; CHECK:      (func $ref-cast-exact-inexact-bot (type $2) (param $0 i32) (result (ref $s))
+  ;; CHECK-NEXT:  (local $dead (ref null $d))
+  ;; CHECK-NEXT:  (local.set $dead
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block ;; (replaces unreachable RefCast we can't emit)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (block (result nullref)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (if (result (ref null $d))
+  ;; CHECK-NEXT:       (local.get $0)
+  ;; CHECK-NEXT:       (then
+  ;; CHECK-NEXT:        (local.get $dead)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (else
+  ;; CHECK-NEXT:        (ref.null none)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-exact-inexact-bot (param $0 i32) (result (ref $s))
+    (local $dead (ref null $d))
+    ;; An exact ref.cast over an inexact Bot merge must not elide the cast and
+    ;; lose exactness on ref.cast_desc_eq's descriptor.
+    (local.set $dead
+      (ref.null none)
+    )
+    (ref.cast_desc_eq (ref (exact $s))
+      (unreachable)
+      (ref.cast (ref (exact $d))
+        (if (result (ref null $d))
+          (local.get $0)
+          (then
+            (local.get $dead)
+          )
+          (else
+            (struct.new_default $d)
+          )
+        )
+      )
+    )
+  )
+)

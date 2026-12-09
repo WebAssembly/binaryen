@@ -51,8 +51,6 @@ jobs:
       matrix:
         # Test on the oldest support Ubuntu version in addition to `latest`.
         # Build using the oldest macOS runner available on GitHub Actions.
-        # emsdk CI currently uses Xcode 15.4 (macOS 14), which is unavailable
-        # here, so we also test Clang 15 + libc++ in `build-clang-15`.
         os: [ubuntu-22.04, ubuntu-latest, macos-15, windows-latest, windows-11-arm]
     steps:
     - uses: actions/setup-python@v5
@@ -85,6 +83,13 @@ jobs:
       run: |
         npm install jsvu -g
         jsvu --os=default --engines=v8
+
+    - name: install puppeteer
+      if: matrix.os == 'ubuntu-latest'
+      run: |
+        mkdir -p "$RUNNER_TEMP/puppeteer"
+        npm install --prefix "$RUNNER_TEMP/puppeteer" puppeteer
+        echo "NODE_PATH=$RUNNER_TEMP/puppeteer/node_modules${NODE_PATH:+:$NODE_PATH}" >> "$GITHUB_ENV"
 
     - name: mkdir
       run: mkdir -p out
@@ -122,6 +127,11 @@ jobs:
       run: python out/bin/binaryen-lit -vv test/lit/parse-error.wast
 
     - name: test
+      env:
+        # Require puppeteer on CI, so that the test cannot silently be skipped
+        # due to puppeteer installation issues etc. (locally, if it is not
+        # installed then lit just reports "unsupported")
+        BINARYEN_REQUIRE_PUPPETEER: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
       run: python check.py --binaryen-bin=out/bin
 
   build-clang:
@@ -440,11 +450,10 @@ jobs:
     - name: build
       run: cmake --build out -v
 
-  # Ensures compatibility with Clang 15 and libc++ 15 (matching Xcode 15.4 in
-  # emsdk CI, which uses Apple Clang 15).
-  build-clang-15:
-    name: clang-15 (libc++)
-    runs-on: ubuntu-22.04
+  # Ensures compatibility with Clang 17 and libc++ 17.
+  build-clang-17:
+    name: clang-17 (libc++)
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/setup-python@v5
       with:
@@ -455,11 +464,11 @@ jobs:
     - name: install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y ninja-build clang-15 lld libc++-15-dev libc++abi-15-dev
+        sudo apt-get install -y ninja-build clang-17 lld libc++-17-dev libc++abi-17-dev
     - name: cmake
       run: |
         mkdir -p out
-        cmake -S . -B out -G Ninja -DCMAKE_INSTALL_PREFIX=out/install -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 -DCMAKE_CXX_FLAGS="-stdlib=libc++"
+        cmake -S . -B out -G Ninja -DCMAKE_INSTALL_PREFIX=out/install -DCMAKE_C_COMPILER=clang-17 -DCMAKE_CXX_COMPILER=clang++-17 -DCMAKE_CXX_FLAGS="-stdlib=libc++"
     - name: build
       run: cmake --build out -v
     - name: unittest

@@ -54,9 +54,7 @@ public:
   }
 
   Element getTop() const noexcept
-#if defined(__cpp_lib_concepts)
     requires FullLattice<L>
-#endif
   {
     return getTopImpl(std::make_index_sequence<N>());
   }
@@ -101,9 +99,7 @@ public:
 
   // Pairwise meet on the elements.
   bool meet(Element& meetee, const Element& meeter) const noexcept
-#if defined(__cpp_lib_concepts)
     requires FullLattice<L>
-#endif
   {
     bool result = false;
     for (size_t i = 0; i < N; ++i) {
@@ -113,10 +109,8 @@ public:
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<Array<Bool, 1>>);
 static_assert(Lattice<Array<Flat<bool>, 1>>);
-#endif
 
 } // namespace wasm::analysis
 

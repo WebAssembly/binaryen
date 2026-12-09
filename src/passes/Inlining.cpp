@@ -511,6 +511,8 @@ static void doCodeInlining(Module* module,
                            const InliningAction& action,
                            PassOptions& options) {
   Function* from = action.contents;
+  // Callers wrap into->body in a block so hoisting cannot move callSite.
+  assert(action.callSite != &into->body);
   auto* call = (*action.callSite)->cast<Call>();
 
   // Works for return_call, too
@@ -763,9 +765,32 @@ static void updateAfterInlining(Module* module, Function* into) {
 
 static void doInlining(Module* module,
                        Function* into,
-                       const InliningAction& action,
+                       std::vector<InliningAction>& actions,
                        PassOptions& options) {
-  doCodeInlining(module, into, action, options);
+  // If an action targets into->body directly, wrap into->body in a temporary
+  // block so hoisting a return_call (which wraps into->body) cannot move or
+  // clobber that call site.
+  Block* wrapper = nullptr;
+  for (auto& action : actions) {
+    if (action.callSite == &into->body) {
+      wrapper = Builder(*module).makeBlock(into->body);
+      into->body = wrapper;
+      action.callSite = &wrapper->list[0];
+      break;
+    }
+  }
+
+  // Inline all the code first, then update func once at the end (which saves
+  // e.g. running ReFinalize after each action, of which there might be many).
+  for (const auto& action : actions) {
+    doCodeInlining(module, into, action, options);
+  }
+
+  // Unwrap the temporary block if no hoisted return_call wrapped into->body.
+  if (wrapper && into->body == wrapper) {
+    into->body = wrapper->list[0];
+  }
+
   updateAfterInlining(module, into);
 }
 
@@ -785,26 +810,20 @@ struct DoInlining : public Pass {
     return std::make_unique<DoInlining>(chosenActions);
   }
 
-  DoInlining(const ChosenActions& chosenActions)
-    : chosenActions(chosenActions) {}
+  DoInlining(ChosenActions& chosenActions) : chosenActions(chosenActions) {}
 
   void runOnFunction(Module* module, Function* func) override {
     auto iter = chosenActions.find(func->name);
     // We must be called on a function that we actually want to inline into.
     assert(iter != chosenActions.end());
-    const auto& actions = iter->second;
+    auto& actions = iter->second;
     assert(!actions.empty());
 
-    // Inline all the code first, then update func once at the end (which saves
-    // e.g. running ReFinalize after each action, of which there might be many).
-    for (auto action : actions) {
-      doCodeInlining(module, func, action, getPassOptions());
-    }
-    updateAfterInlining(module, func);
+    doInlining(module, func, actions, getPassOptions());
   }
 
 private:
-  const ChosenActions& chosenActions;
+  ChosenActions& chosenActions;
 };
 
 //
@@ -1051,16 +1070,19 @@ struct FunctionSplitter {
     }
     // This has the general shape we seek. Check each if: it must be in the
     // form mentioned above (simple condition, no returns in body). We must also
-    // have no sets of locals that the final item notices, as then we could
-    // have this:
+    // have no sets of locals in an if that a subsequent if or the final item
+    // reads, as then we could have this:
     //
     //  if (A) {
     //    x = 10;
     //  }
+    //  if (x) {
+    //    ..
+    //  }
     //  return x;
     //
-    // We cannot split out the if in such a case because of the local
-    // dependency.
+    // We cannot split out the if in such a case because the mutation to x in
+    // the outlined helper is lost on return and not observed by later code.
     std::unordered_set<Index> writtenLocals;
     for (Index i = 0; i < numIfs; i++) {
       auto* iff = getIf(body, i);
@@ -1078,14 +1100,26 @@ struct FunctionSplitter {
         // unreachable, and we ruled out none before.
         assert(iff->ifTrue->type == Type::unreachable);
       }
-      if (finalItem) {
-        for (auto* set : FindAll<LocalSet>(iff).list) {
+      // Check reads in this if (both condition and body) against locals written
+      // by earlier fall-through ifs.
+      if (!writtenLocals.empty()) {
+        for (auto* get : FindAll<LocalGet>(iff).list) {
+          if (writtenLocals.contains(get->index)) {
+            return InliningMode::Uninlineable;
+          }
+        }
+      }
+      // Record writes from fall-through ifs so subsequent ifs and the final
+      // item check for interference. Unreachable if bodies never fall through,
+      // because doSplit returns after calling them.
+      if (iff->ifTrue->type == Type::none && (finalItem || i + 1 < numIfs)) {
+        for (auto* set : FindAll<LocalSet>(iff->ifTrue).list) {
           writtenLocals.insert(set->index);
         }
       }
     }
-    // Finish the locals check mentioned above.
-    if (finalItem) {
+    // Finish checking the optional final item against locals written by ifs.
+    if (finalItem && !writtenLocals.empty()) {
       for (auto* get : FindAll<LocalGet>(finalItem).list) {
         if (writtenLocals.contains(get->index)) {
           return InliningMode::Uninlineable;
@@ -1228,14 +1262,22 @@ private:
 
       // The outlined function either returns the same results as the original
       // one, or nothing, depending on if a value is returned here.
-      auto valueReturned =
-        func->getResults() != Type::none && outlined->body->type != Type::none;
+      auto unreachableBody = outlined->body->type == Type::unreachable;
+      auto valueReturned = func->getResults() != Type::none && unreachableBody;
       outlined->setResults(valueReturned ? func->getResults() : Type::none);
       inlineableIf->ifTrue = builder.makeCall(outlined->name,
                                               getForwardedArgs(func, builder),
                                               outlined->getResults());
-      if (valueReturned) {
-        inlineableIf->ifTrue = builder.makeReturn(inlineableIf->ifTrue);
+      if (unreachableBody) {
+        // An unreachable if body never falls through in the original function,
+        // so return after the outlined call to prevent falling through into
+        // subsequent ifs.
+        if (valueReturned) {
+          inlineableIf->ifTrue = builder.makeReturn(inlineableIf->ifTrue);
+        } else {
+          inlineableIf->ifTrue =
+            builder.makeSequence(inlineableIf->ifTrue, builder.makeReturn());
+        }
       }
     }
 
@@ -1652,10 +1694,9 @@ struct InlineMainPass : public Pass {
       // No call at all.
       return;
     }
-    doInlining(module,
-               main,
-               InliningAction(callSite, originalMain, true),
-               getPassOptions());
+    std::vector<InliningAction> actions = {
+      InliningAction(callSite, originalMain, true)};
+    doInlining(module, main, actions, getPassOptions());
   }
 };
 
