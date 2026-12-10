@@ -241,22 +241,17 @@
   )
 
   ;; CHECK:      (func $string.encode.null-array (type $9) (param $ref stringref) (param $start i32) (result i32)
-  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:  (string.encode_wtf16_array
   ;; CHECK-NEXT:   (local.get $ref)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (ref.null none)
   ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.get $start)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $string.encode.null-array (param $ref stringref) (param $start i32) (result i32)
-    ;; A null array reference has no array type and is replaced with
-    ;; unreachable.
+    ;; A null array reference is still emitted directly rather than replaced
+    ;; with unreachable.
     (string.encode_wtf16_array
       (local.get $ref)
       (ref.as_non_null
