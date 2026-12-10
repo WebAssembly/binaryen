@@ -665,7 +665,8 @@ struct ConstraintAnalysis
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
       }
-      auto isCastValue = set->value->is<RefCast>() ||
+      // TODO: Handle RefCast with a descriptor.
+      auto isCastValue = (set->value->is<RefCast>() && !set->value->cast<RefCast>()->desc) ||
                          (set->value->is<BrOn>() &&
                           set->value->cast<BrOn>()->op == BrOnCastFail);
       if (isCastValue && set->value->type.isRef() &&
