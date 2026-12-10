@@ -552,7 +552,6 @@ struct ConstraintAnalysis
     }
 
     if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
-      assert(!brOn->desc);
       auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
                   ? Abstract::NotRefTest
                   : Abstract::RefTest;
