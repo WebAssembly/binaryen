@@ -513,7 +513,7 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'relaxed_laneselect.wast',    # i8x16.relaxed_laneselect instruction not supported
     'simd_const.wast',            # Hex float constant not recognized as out of range
     'token.wast',                 # Lexer should require spaces between strings and non-paren tokens
-    'array_init_elem.wast',       # Missing validation that array.init_elem destination is mutable
+    'array_init_elem.wast',       # Incorrect element index in array.init_elem (expected 3, got 0)
     'custom/branch_hint.wast',    # Requires assert_malformed_custom wast command support
     'custom/custom_annot.wast',   # Requires assert_malformed_custom wast command support
     'custom/name_annot.wast',     # Requires assert_malformed_custom wast command support
@@ -537,8 +537,8 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'simd_store16_lane.wast',     # Malformed memarg/lane ordering accepted
     'simd_store32_lane.wast',     # Malformed memarg/lane ordering accepted
     'simd_store64_lane.wast',     # Malformed memarg/lane ordering accepted
-    'table_init.wast',            # Invalid table.init size operand type handling
-    'table_init64.wast',          # Invalid table.init size operand type handling
+    'table_init.wast',            # Element segments re-evaluated on every table.init
+    'table_init64.wast',          # Element segments re-evaluated on every table.init
     'type-subtyping.wast',        # Hangs on invalid self-referential supertype
 ]
 
