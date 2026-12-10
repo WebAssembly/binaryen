@@ -552,9 +552,6 @@ struct ConstraintAnalysis
 
     if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
       assert(!brOn->desc);
-      if (!brOn->castType.isRef()) {
-        return {};
-      }
       auto local = getLocal(brOn->ref);
       if (!local) {
         return {};

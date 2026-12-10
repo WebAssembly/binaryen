@@ -1052,14 +1052,12 @@ localConstraintParseInternal(Expression* curr,
   }
 
   if (auto* refTest = curr->dynCast<RefTest>()) {
-    if (refTest->type != Type::unreachable && refTest->castType.isRef()) {
-      if (auto local = LocalOperations::getLocal(refTest->ref)) {
-        localOperations.parse(refTest->ref);
-        return ParsedLocalConstraint{
-          LocalConstraint{*local,
-                          Constraint{Abstract::RefTest, {refTest->castType}}},
-          ParsedLocalConstraint::Exact};
-      }
+    if (auto local = LocalOperations::getLocal(refTest->ref)) {
+      localOperations.parse(refTest->ref);
+      return ParsedLocalConstraint{
+        LocalConstraint{*local,
+                        Constraint{Abstract::RefTest, {refTest->castType}}},
+        ParsedLocalConstraint::Exact};
     }
     return {};
   }
