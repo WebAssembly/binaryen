@@ -137,10 +137,8 @@ public:
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<Tuple<>>);
 static_assert(FullLattice<Tuple<Bool>>);
-#endif
 
 } // namespace wasm::analysis
 

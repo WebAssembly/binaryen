@@ -20,11 +20,8 @@
 #include <variant>
 
 #include "../lattice.h"
-#include "support/utilities.h"
-
-#if defined(__cpp_lib_concepts)
 #include "analysis/lattices/bool.h"
-#endif
+#include "support/utilities.h"
 
 #ifndef wasm_analysis_lattices_abstraction_h
 #define wasm_analysis_lattices_abstraction_h
@@ -218,9 +215,7 @@ private:
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Abstraction<Bool, Bool, Bool>>);
-#endif
 
 } // namespace wasm::analysis
 

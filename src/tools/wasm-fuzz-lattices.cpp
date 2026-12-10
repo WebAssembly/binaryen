@@ -148,10 +148,8 @@ struct RandomLattice {
   bool join(Element& a, const Element& b) const noexcept;
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<RandomFullLattice>);
 static_assert(Lattice<RandomLattice>);
-#endif
 
 using ArrayFullLattice = analysis::Array<RandomFullLattice, 2>;
 using ArrayLattice = analysis::Array<RandomLattice, 2>;
@@ -672,7 +670,7 @@ void checkLatticeProperties(Random& rand, bool verbose) {
 
 // Utility class which provides methods to check properties of the transfer
 // function and lattice of an analysis.
-template<Lattice L, TransferFunction TxFn> struct AnalysisChecker {
+template<Lattice L, TransferFunction<L> TxFn> struct AnalysisChecker {
   L& lattice;
   TxFn& txfn;
   std::string latticeName;
@@ -886,18 +884,15 @@ RandomFullLattice::Element RandomFullLattice::getTop() const noexcept {
     (const FullLatticeVariant&)*lattice);
 }
 
-// TODO: use std::remove_cvref_t from C++20 instead.
-template<typename T> using bare = std::remove_cv_t<std::remove_reference_t<T>>;
-
 LatticeComparison RandomFullLattice::compare(const Element& a,
                                              const Element& b) const noexcept {
   return std::visit(
     [](const auto& l,
        const auto& elemA,
        const auto& elemB) -> LatticeComparison {
-      using ElemT = typename bare<decltype(l)>::Element;
-      using A = bare<decltype(elemA)>;
-      using B = bare<decltype(elemB)>;
+      using ElemT = typename std::remove_cvref_t<decltype(l)>::Element;
+      using A = std::remove_cvref_t<decltype(elemA)>;
+      using B = std::remove_cvref_t<decltype(elemB)>;
       if constexpr (std::is_same_v<ElemT, A> && std::is_same_v<ElemT, B>) {
         return l.compare(elemA, elemB);
       }
@@ -911,9 +906,9 @@ LatticeComparison RandomFullLattice::compare(const Element& a,
 bool RandomFullLattice::join(Element& a, const Element& b) const noexcept {
   return std::visit(
     [](const auto& l, auto& elemA, const auto& elemB) -> bool {
-      using ElemT = typename bare<decltype(l)>::Element;
-      using A = bare<decltype(elemA)>;
-      using B = bare<decltype(elemB)>;
+      using ElemT = typename std::remove_cvref_t<decltype(l)>::Element;
+      using A = std::remove_cvref_t<decltype(elemA)>;
+      using B = std::remove_cvref_t<decltype(elemB)>;
       if constexpr (std::is_same_v<ElemT, A> && std::is_same_v<ElemT, B>) {
         return l.join(elemA, elemB);
       }
@@ -927,9 +922,9 @@ bool RandomFullLattice::join(Element& a, const Element& b) const noexcept {
 bool RandomFullLattice::meet(Element& a, const Element& b) const noexcept {
   return std::visit(
     [](const auto& l, auto& elemA, const auto& elemB) -> bool {
-      using ElemT = typename bare<decltype(l)>::Element;
-      using A = bare<decltype(elemA)>;
-      using B = bare<decltype(elemB)>;
+      using ElemT = typename std::remove_cvref_t<decltype(l)>::Element;
+      using A = std::remove_cvref_t<decltype(elemA)>;
+      using B = std::remove_cvref_t<decltype(elemB)>;
       if constexpr (std::is_same_v<ElemT, A> && std::is_same_v<ElemT, B>) {
         return l.meet(elemA, elemB);
       }
@@ -952,9 +947,9 @@ LatticeComparison RandomLattice::compare(const Element& a,
     [](const auto& l,
        const auto& elemA,
        const auto& elemB) -> LatticeComparison {
-      using ElemT = typename bare<decltype(l)>::Element;
-      using A = bare<decltype(elemA)>;
-      using B = bare<decltype(elemB)>;
+      using ElemT = typename std::remove_cvref_t<decltype(l)>::Element;
+      using A = std::remove_cvref_t<decltype(elemA)>;
+      using B = std::remove_cvref_t<decltype(elemB)>;
       if constexpr (std::is_same_v<ElemT, A> && std::is_same_v<ElemT, B>) {
         return l.compare(elemA, elemB);
       }
@@ -968,9 +963,9 @@ LatticeComparison RandomLattice::compare(const Element& a,
 bool RandomLattice::join(Element& a, const Element& b) const noexcept {
   return std::visit(
     [](const auto& l, auto& elemA, const auto& elemB) -> bool {
-      using ElemT = typename bare<decltype(l)>::Element;
-      using A = bare<decltype(elemA)>;
-      using B = bare<decltype(elemB)>;
+      using ElemT = typename std::remove_cvref_t<decltype(l)>::Element;
+      using A = std::remove_cvref_t<decltype(elemA)>;
+      using B = std::remove_cvref_t<decltype(elemB)>;
       if constexpr (std::is_same_v<ElemT, A> && std::is_same_v<ElemT, B>) {
         return l.join(elemA, elemB);
       }

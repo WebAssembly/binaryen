@@ -121,9 +121,7 @@ template<Lattice L> struct SharedPath {
 // Deduction guide.
 template<typename L> SharedPath(L&&) -> SharedPath<L>;
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<SharedPath<Bool>>);
-#endif // defined(__cpp_lib_concepts)
 
 } // namespace wasm::analysis
 

@@ -74,8 +74,7 @@ struct StringLifting : public Pass {
         if (!valid) {
           Fatal() << "Bad string to lift: " << wtf8;
         }
-        // TODO: Use wtf16.view() once we have C++20.
-        importedStrings[global->name] = wtf16.str();
+        importedStrings[global->name] = wtf16.view();
         found = true;
       }
     }
@@ -276,6 +275,11 @@ struct StringLifting : public Pass {
                            .makeStringSliceWTF(curr->operands[0],
                                                curr->operands[1],
                                                curr->operands[2]));
+        }
+
+        // Preserve tail-call control flow if we replaced a return_call.
+        if (getCurrent() != curr && curr->isReturn) {
+          replaceCurrent(Builder(*getModule()).makeReturn(getCurrent()));
         }
       }
 

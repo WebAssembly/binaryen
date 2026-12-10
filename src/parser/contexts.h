@@ -2990,8 +2990,7 @@ struct ParseDefsCtx : TypeParserCtx<ParseDefsCtx>, AnnotationParserCtx {
     if (!String::convertWTF8ToWTF16(wtf16, str)) {
       return in.err(pos, "invalid string constant");
     }
-    // TODO: Use wtf16.view() once we have C++20.
-    return withLoc(pos, irBuilder.makeStringConst(wtf16.str()));
+    return withLoc(pos, irBuilder.makeStringConst(wtf16.view()));
   }
 
   Result<> makeStringMeasure(Index pos,

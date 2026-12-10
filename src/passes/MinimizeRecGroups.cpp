@@ -672,7 +672,7 @@ struct MinimizeRecGroups : Pass {
     for (const auto& order : dfsOrders) {
       ComparableRecGroupShape shape(
         order, features, [this](HeapType a, HeapType b) {
-          return this->typeIndices.at(a) < this->typeIndices.at(b);
+          return this->typeIndices.at(a) <=> this->typeIndices.at(b);
         });
       typeClasses[shape].push_back(order[0]);
     }

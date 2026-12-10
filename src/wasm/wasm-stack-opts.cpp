@@ -165,11 +165,6 @@ void StackIROptimizer::local2Stack() {
   // We use a lazy graph here as we only query in the rare case when we find a
   // set/get pair that looks optimizable.
   LazyLocalGraph localGraph(func);
-  // The binary writing of StringWTF16Get and StringSliceWTF is optimized to use
-  // fewer scratch locals when their operands are already LocalGets. To avoid
-  // interfering with that optimization, we have to avoid removing such
-  // LocalGets.
-  auto deferredGets = findStringViewDeferredGets();
 
   // We maintain a stack of relevant values. This contains:
   //  * a null for each actual value that the value stack would have
@@ -287,7 +282,7 @@ void StackIROptimizer::local2Stack() {
       // optimized when they are visited in the binary writer and this
       // optimization would interfere with that one.
       if (auto* get = inst->origin->dynCast<LocalGet>();
-          get && get->type.isSingle() && !deferredGets.contains(get)) {
+          get && get->type.isSingle()) {
         // Use another local to clarify what instIndex means in this scope.
         auto getIndex = instIndex;
 
@@ -663,25 +658,40 @@ bool StackIROptimizer::canRemoveSet(Index setIndex,
   return true;
 }
 
-std::unordered_set<LocalGet*> StackIROptimizer::findStringViewDeferredGets() {
-  std::unordered_set<LocalGet*> deferred;
-  auto note = [&](Expression* e) {
-    if (auto* get = e->dynCast<LocalGet>()) {
-      deferred.insert(get);
-    }
-  };
+// Identify which locals still have surviving LocalGet or LocalSet uses in
+// StackIR. Returns an empty vector when local pruning is disabled or when all
+// non-parameter locals remain used.
+std::vector<bool> StackIROptimizer::getUsedLocals() {
+  if ((passOptions.optimizeLevel < 3 && passOptions.shrinkLevel < 1) ||
+      func->vars.empty()) {
+    return {};
+  }
+
+  Index numParams = func->getVarIndexBase();
+  Index numLocals = func->getNumLocals();
+  std::vector<bool> used(numLocals, false);
+  for (Index i = 0; i < numParams; ++i) {
+    used[i] = true;
+  }
   for (auto* inst : insts) {
     if (!inst) {
       continue;
     }
-    if (auto* curr = inst->origin->dynCast<StringWTF16Get>()) {
-      note(curr->pos);
-    } else if (auto* curr = inst->origin->dynCast<StringSliceWTF>()) {
-      note(curr->start);
-      note(curr->end);
+    assert(inst->origin);
+    if (auto* get = inst->origin->dynCast<LocalGet>()) {
+      assert(get->index < numLocals);
+      used[get->index] = true;
+    } else if (auto* set = inst->origin->dynCast<LocalSet>()) {
+      assert(set->index < numLocals);
+      used[set->index] = true;
     }
   }
-  return deferred;
+  for (Index i = numParams; i < numLocals; ++i) {
+    if (!used[i]) {
+      return used;
+    }
+  }
+  return {};
 }
 
 } // namespace wasm

@@ -28,6 +28,7 @@
 #ifndef wasm_ir_constraint_h
 #define wasm_ir_constraint_h
 
+#include <compare>
 #include <variant>
 
 #include "ir/abstract.h"
@@ -42,16 +43,7 @@ namespace wasm::constraint {
 
 // A term in a constraint, either a local index or literal value.
 struct Term : public std::variant<Index, Literal> {
-  bool operator==(const Term&) const = default;
-  bool operator<(const Term& other) const {
-    if (index() != other.index()) {
-      return index() < other.index();
-    }
-    if (index() == 0) {
-      return std::get<Index>(*this) < std::get<Index>(other);
-    }
-    return std::get<Literal>(*this) < std::get<Literal>(other);
-  }
+  auto operator<=>(const Term&) const = default;
 };
 
 // A constraint: some operation and some value, like "is equal to 17" or "is
@@ -60,13 +52,7 @@ struct Constraint {
   Abstract::Op op;
   Term term;
 
-  bool operator==(const Constraint&) const = default;
-  bool operator<(const Constraint& other) const {
-    if (op != other.op) {
-      return op < other.op;
-    }
-    return term < other.term;
-  }
+  auto operator<=>(const Constraint&) const = default;
 
   Constraint negate() const {
     return Constraint{Abstract::negateRelational(op), term};
@@ -382,13 +368,13 @@ private:
     Index index;
     T value;
 
-    bool operator<(const Indexed& other) const { return index < other.index; }
-    bool operator<(Index otherIndex) const { return index < otherIndex; }
-    bool operator==(const Indexed& other) const {
-      return index == other.index && value == other.value;
+    bool operator==(const Indexed&) const = default;
+    bool operator==(Index otherIndex) const { return index == otherIndex; }
+    std::weak_ordering operator<=>(const Indexed& other) const {
+      return index <=> other.index;
     }
-    bool operator==(const Index& otherIndex) const {
-      return index == otherIndex;
+    std::strong_ordering operator<=>(Index otherIndex) const {
+      return index <=> otherIndex;
     }
   };
 

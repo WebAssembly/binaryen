@@ -218,11 +218,6 @@ private:
   // extracted index.
   std::unordered_map<Expression*, Index> extractedGets;
 
-  // As an optimization, we do not need to use scratch locals for StringWTF16Get
-  // and StringSliceWTF if their non-string operands are already LocalGets.
-  // Record those LocalGets here.
-  std::unordered_set<LocalGet*> deferredGets;
-
   // Track which br_ifs need handling of their output values, which is the case
   // when they have a value that is more refined than the wasm type system
   // allows atm (and they are not dropped, in which case the type would not
@@ -604,7 +599,13 @@ private:
 // StackIR in parallel, and then allows querying for the StackIR of individual
 // functions.
 class ModuleStackIR {
-  ModuleUtils::ParallelFunctionAnalysis<StackIR> analysis;
+  struct FuncInfo {
+    StackIR stackIR;
+    // Empty when all locals are retained; otherwise indexed by Binaryen IR
+    // local index, marking parameters and vars that still have uses.
+    std::vector<bool> usedLocals;
+  };
+  ModuleUtils::ParallelFunctionAnalysis<FuncInfo> analysis;
 
 public:
   ModuleStackIR(Module& wasm, const PassOptions& options);
@@ -612,11 +613,22 @@ public:
   // Get StackIR for a function, if it exists. (This allows some functions to
   // have it and others not, if we add such capability in the future.)
   StackIR* getStackIROrNull(Function* func) {
-    return find_or_null(analysis.map, func);
+    auto* info = find_or_null(analysis.map, func);
+    return info ? &info->stackIR : nullptr;
   }
 
   const StackIR* getStackIROrNull(Function* func) const {
-    return find_or_null(analysis.map, func);
+    auto* info = find_or_null(analysis.map, func);
+    return info ? &info->stackIR : nullptr;
+  }
+
+  bool isLocalUsed(Function* func, Index local) const {
+    auto* info = find_or_null(analysis.map, func);
+    if (!info || info->usedLocals.empty()) {
+      return true;
+    }
+    assert(local < info->usedLocals.size());
+    return info->usedLocals[local];
   }
 };
 
@@ -663,6 +675,7 @@ public:
                    FeatureSet features);
 
   void run();
+  std::vector<bool> getUsedLocals();
 
 private:
   void dce();
@@ -677,7 +690,6 @@ private:
                              LazyLocalGraph& localGraph);
   bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
   bool isConsumedBySymmetricOp(Index getIndex);
-  std::unordered_set<LocalGet*> findStringViewDeferredGets();
 };
 
 // Generate and emit StackIR.

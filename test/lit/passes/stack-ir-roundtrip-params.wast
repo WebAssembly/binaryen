@@ -14,6 +14,8 @@
 
   ;; STACK-IR:      (type $struct (struct))
   ;; RTRIP-IR:      (type $struct (struct))
+  ;; RTRIP-STACK-IR:      (type $0 (func (param i32 i32) (result i32)))
+
   ;; RTRIP-STACK-IR:      (type $struct (struct))
   (type $struct (struct))
   ;; STACK-IR:      (type $2 (func (param i32) (result i32)))
@@ -33,7 +35,6 @@
   ;; STACK-IR:      (type $9 (func (param i32 f32) (result i32)))
 
   ;; STACK-IR:      (func $single-block-param (type $2) (param $a i32) (result i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -57,7 +58,6 @@
   ;; RTRIP-IR:      (type $5 (func (param i32 i64 f32) (result i32)))
 
   ;; RTRIP-IR:      (func $single-block-param (type $2) (param $a i32) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (i32.add
@@ -79,8 +79,6 @@
   ;; RTRIP-IR-NEXT:   (i32.const 20)
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
-  ;; RTRIP-STACK-IR:      (type $1 (func (param i32 i32) (result i32)))
-
   ;; RTRIP-STACK-IR:      (type $2 (func (param i32) (result i32)))
 
   ;; RTRIP-STACK-IR:      (type $3 (func (param i32 i64) (result i32)))
@@ -98,8 +96,6 @@
   ;; RTRIP-STACK-IR:      (type $9 (func (param i32 f32) (result i32)))
 
   ;; RTRIP-STACK-IR:      (func $single-block-param (type $2) (param $a i32) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add
@@ -138,8 +134,6 @@
   )
 
   ;; STACK-IR:      (func $nested-blocks-tunnel-two-params (type $3) (param $a i32) (param $b i64) (result i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
-  ;; STACK-IR-NEXT:  (local $y i64)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -161,17 +155,15 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $nested-blocks-tunnel-two-params (type $3) (param $a i32) (param $b i64) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
-  ;; RTRIP-IR-NEXT:  (local $y i64)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-IR-NEXT:  (local $scratch_5 i64)
+  ;; RTRIP-IR-NEXT:  (local $scratch_3 i64)
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $a)
   ;; RTRIP-IR-NEXT:    (i32.const 1)
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
-  ;; RTRIP-IR-NEXT:  (local.set $scratch_5
+  ;; RTRIP-IR-NEXT:  (local.set $scratch_3
   ;; RTRIP-IR-NEXT:   (i64.add
   ;; RTRIP-IR-NEXT:    (local.get $b)
   ;; RTRIP-IR-NEXT:    (i64.const 2)
@@ -184,7 +176,7 @@
   ;; RTRIP-IR-NEXT:      (i32.add
   ;; RTRIP-IR-NEXT:       (local.get $scratch)
   ;; RTRIP-IR-NEXT:       (i32.wrap_i64
-  ;; RTRIP-IR-NEXT:        (local.get $scratch_5)
+  ;; RTRIP-IR-NEXT:        (local.get $scratch_3)
   ;; RTRIP-IR-NEXT:       )
   ;; RTRIP-IR-NEXT:      )
   ;; RTRIP-IR-NEXT:     )
@@ -198,10 +190,6 @@
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
   ;; RTRIP-STACK-IR:      (func $nested-blocks-tunnel-two-params (type $3) (param $a i32) (param $b i64) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $y i64)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_5 i64)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add
@@ -262,8 +250,6 @@
   )
 
   ;; STACK-IR:      (func $nested-blocks-hoist-across-none (type $0) (param $a i32) (param $b i32) (result i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
-  ;; STACK-IR-NEXT:  (local $y i32)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -295,17 +281,15 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $nested-blocks-hoist-across-none (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
-  ;; RTRIP-IR-NEXT:  (local $y i32)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-IR-NEXT:  (local $scratch_5 i32)
+  ;; RTRIP-IR-NEXT:  (local $scratch_3 i32)
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $a)
   ;; RTRIP-IR-NEXT:    (i32.const 1)
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
-  ;; RTRIP-IR-NEXT:  (local.set $scratch_5
+  ;; RTRIP-IR-NEXT:  (local.set $scratch_3
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $b)
   ;; RTRIP-IR-NEXT:    (i32.const 2)
@@ -342,36 +326,32 @@
   ;; RTRIP-IR-NEXT:     )
   ;; RTRIP-IR-NEXT:     (i32.add
   ;; RTRIP-IR-NEXT:      (local.get $scratch)
-  ;; RTRIP-IR-NEXT:      (local.get $scratch_5)
+  ;; RTRIP-IR-NEXT:      (local.get $scratch_3)
   ;; RTRIP-IR-NEXT:     )
   ;; RTRIP-IR-NEXT:    )
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
-  ;; RTRIP-STACK-IR:      (func $nested-blocks-hoist-across-none (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $y i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_5 i32)
+  ;; RTRIP-STACK-IR:      (func $nested-blocks-hoist-across-none (type $0) (param $a i32) (param $b i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add
   ;; RTRIP-STACK-IR-NEXT:  local.get $b
   ;; RTRIP-STACK-IR-NEXT:  i32.const 2
   ;; RTRIP-STACK-IR-NEXT:  i32.add
-  ;; RTRIP-STACK-IR-NEXT:  block $b1 (type $1) (param i32 i32) (result i32)
+  ;; RTRIP-STACK-IR-NEXT:  block $b1 (type $0) (param i32 i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:   local.get $a
   ;; RTRIP-STACK-IR-NEXT:   if
   ;; RTRIP-STACK-IR-NEXT:    i32.const 10
   ;; RTRIP-STACK-IR-NEXT:    br $b1
   ;; RTRIP-STACK-IR-NEXT:   end
-  ;; RTRIP-STACK-IR-NEXT:   block $b2 (type $1) (param i32 i32) (result i32)
+  ;; RTRIP-STACK-IR-NEXT:   block $b2 (type $0) (param i32 i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:    local.get $b
   ;; RTRIP-STACK-IR-NEXT:    if
   ;; RTRIP-STACK-IR-NEXT:     i32.const 20
   ;; RTRIP-STACK-IR-NEXT:     br $b2
   ;; RTRIP-STACK-IR-NEXT:    end
-  ;; RTRIP-STACK-IR-NEXT:    block $b3 (type $1) (param i32 i32) (result i32)
+  ;; RTRIP-STACK-IR-NEXT:    block $b3 (type $0) (param i32 i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:     local.get $a
   ;; RTRIP-STACK-IR-NEXT:     i32.eqz
   ;; RTRIP-STACK-IR-NEXT:     if
@@ -440,8 +420,6 @@
   )
 
   ;; STACK-IR:      (func $nested-blocks-partial-tunnel (type $0) (param $a i32) (param $b i32) (result i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
-  ;; STACK-IR-NEXT:  (local $y i32)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -463,17 +441,15 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $nested-blocks-partial-tunnel (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
-  ;; RTRIP-IR-NEXT:  (local $y i32)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-IR-NEXT:  (local $scratch_5 i32)
+  ;; RTRIP-IR-NEXT:  (local $scratch_3 i32)
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $a)
   ;; RTRIP-IR-NEXT:    (i32.const 1)
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
-  ;; RTRIP-IR-NEXT:  (local.set $scratch_5
+  ;; RTRIP-IR-NEXT:  (local.set $scratch_3
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $b)
   ;; RTRIP-IR-NEXT:    (i32.const 2)
@@ -481,7 +457,7 @@
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT:  (block $b1 (result i32)
   ;; RTRIP-IR-NEXT:   (if
-  ;; RTRIP-IR-NEXT:    (local.get $scratch_5)
+  ;; RTRIP-IR-NEXT:    (local.get $scratch_3)
   ;; RTRIP-IR-NEXT:    (then
   ;; RTRIP-IR-NEXT:     (br $b1
   ;; RTRIP-IR-NEXT:      (i32.const 10)
@@ -501,18 +477,14 @@
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
-  ;; RTRIP-STACK-IR:      (func $nested-blocks-partial-tunnel (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $y i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_5 i32)
+  ;; RTRIP-STACK-IR:      (func $nested-blocks-partial-tunnel (type $0) (param $a i32) (param $b i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add
   ;; RTRIP-STACK-IR-NEXT:  local.get $b
   ;; RTRIP-STACK-IR-NEXT:  i32.const 2
   ;; RTRIP-STACK-IR-NEXT:  i32.add
-  ;; RTRIP-STACK-IR-NEXT:  block $b1 (type $1) (param i32 i32) (result i32)
+  ;; RTRIP-STACK-IR-NEXT:  block $b1 (type $0) (param i32 i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:   if
   ;; RTRIP-STACK-IR-NEXT:    i32.const 10
   ;; RTRIP-STACK-IR-NEXT:    br $b1
@@ -568,8 +540,6 @@
   )
 
   ;; STACK-IR:      (func $outer-stack-survives (type $0) (param $a i32) (param $b i32) (result i32)
-  ;; STACK-IR-NEXT:  (local $z i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -581,11 +551,9 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $outer-stack-survives (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $z i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-IR-NEXT:  (local $scratch_5 i32)
-  ;; RTRIP-IR-NEXT:  (local.set $scratch_5
+  ;; RTRIP-IR-NEXT:  (local $scratch_3 i32)
+  ;; RTRIP-IR-NEXT:  (local.set $scratch_3
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $a)
   ;; RTRIP-IR-NEXT:    (i32.const 1)
@@ -602,13 +570,9 @@
   ;; RTRIP-IR-NEXT:    (local.get $scratch)
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
-  ;; RTRIP-IR-NEXT:  (local.get $scratch_5)
+  ;; RTRIP-IR-NEXT:  (local.get $scratch_3)
   ;; RTRIP-IR-NEXT: )
-  ;; RTRIP-STACK-IR:      (func $outer-stack-survives (type $1) (param $a i32) (param $b i32) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $z i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_5 i32)
+  ;; RTRIP-STACK-IR:      (func $outer-stack-survives (type $0) (param $a i32) (param $b i32) (result i32)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add
@@ -645,7 +609,6 @@
   )
 
   ;; STACK-IR:      (func $non-nullable-ref-param (type $5) (param $a (ref $struct)) (param $c i32) (result (ref $struct))
-  ;; STACK-IR-NEXT:  (local $x (ref $struct))
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  block $b (type $8) (param (ref $struct)) (result (ref $struct))
   ;; STACK-IR-NEXT:   local.get $c
@@ -656,7 +619,6 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $non-nullable-ref-param (type $4) (param $a (ref $struct)) (param $c i32) (result (ref $struct))
-  ;; RTRIP-IR-NEXT:  (local $x (ref $struct))
   ;; RTRIP-IR-NEXT:  (local $scratch (ref $struct))
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (local.get $a)
@@ -674,8 +636,6 @@
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
   ;; RTRIP-STACK-IR:      (func $non-nullable-ref-param (type $5) (param $a (ref $struct)) (param $c i32) (result (ref $struct))
-  ;; RTRIP-STACK-IR-NEXT:  (local $x (ref $struct))
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch (ref $struct))
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  block $b (type $8) (param (ref $struct)) (result (ref $struct))
   ;; RTRIP-STACK-IR-NEXT:   local.get $c
@@ -706,9 +666,6 @@
   )
 
   ;; STACK-IR:      (func $nested-blocks-varying-params (type $6) (param $a i32) (param $b i64) (param $c f32) (result i32)
-  ;; STACK-IR-NEXT:  (local $x i32)
-  ;; STACK-IR-NEXT:  (local $y i64)
-  ;; STACK-IR-NEXT:  (local $z f32)
   ;; STACK-IR-NEXT:  local.get $a
   ;; STACK-IR-NEXT:  i32.const 1
   ;; STACK-IR-NEXT:  i32.add
@@ -742,12 +699,9 @@
   ;; STACK-IR-NEXT:  end
   ;; STACK-IR-NEXT: )
   ;; RTRIP-IR:      (func $nested-blocks-varying-params (type $5) (param $a i32) (param $b i64) (param $c f32) (result i32)
-  ;; RTRIP-IR-NEXT:  (local $x i32)
-  ;; RTRIP-IR-NEXT:  (local $y i64)
-  ;; RTRIP-IR-NEXT:  (local $z f32)
   ;; RTRIP-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-IR-NEXT:  (local $scratch_7 i64)
-  ;; RTRIP-IR-NEXT:  (local $scratch_8 f32)
+  ;; RTRIP-IR-NEXT:  (local $scratch_4 i64)
+  ;; RTRIP-IR-NEXT:  (local $scratch_5 f32)
   ;; RTRIP-IR-NEXT:  (local.set $scratch
   ;; RTRIP-IR-NEXT:   (i32.add
   ;; RTRIP-IR-NEXT:    (local.get $a)
@@ -755,18 +709,18 @@
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT:  (block $b1 (result i32)
-  ;; RTRIP-IR-NEXT:   (local.set $scratch_7
+  ;; RTRIP-IR-NEXT:   (local.set $scratch_4
   ;; RTRIP-IR-NEXT:    (i64.add
   ;; RTRIP-IR-NEXT:     (local.get $b)
   ;; RTRIP-IR-NEXT:     (i64.const 2)
   ;; RTRIP-IR-NEXT:    )
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:   (block $b2 (result i32)
-  ;; RTRIP-IR-NEXT:    (local.set $scratch_8
+  ;; RTRIP-IR-NEXT:    (local.set $scratch_5
   ;; RTRIP-IR-NEXT:     (block (result f32)
   ;; RTRIP-IR-NEXT:      (if
   ;; RTRIP-IR-NEXT:       (i32.wrap_i64
-  ;; RTRIP-IR-NEXT:        (local.get $scratch_7)
+  ;; RTRIP-IR-NEXT:        (local.get $scratch_4)
   ;; RTRIP-IR-NEXT:       )
   ;; RTRIP-IR-NEXT:       (then
   ;; RTRIP-IR-NEXT:        (br $b2
@@ -783,7 +737,7 @@
   ;; RTRIP-IR-NEXT:    (block $b3 (result i32)
   ;; RTRIP-IR-NEXT:     (if
   ;; RTRIP-IR-NEXT:      (f32.gt
-  ;; RTRIP-IR-NEXT:       (local.get $scratch_8)
+  ;; RTRIP-IR-NEXT:       (local.get $scratch_5)
   ;; RTRIP-IR-NEXT:       (f32.const 0)
   ;; RTRIP-IR-NEXT:      )
   ;; RTRIP-IR-NEXT:      (then
@@ -806,12 +760,6 @@
   ;; RTRIP-IR-NEXT:  )
   ;; RTRIP-IR-NEXT: )
   ;; RTRIP-STACK-IR:      (func $nested-blocks-varying-params (type $6) (param $a i32) (param $b i64) (param $c f32) (result i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $x i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $y i64)
-  ;; RTRIP-STACK-IR-NEXT:  (local $z f32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch i32)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_7 i64)
-  ;; RTRIP-STACK-IR-NEXT:  (local $scratch_8 f32)
   ;; RTRIP-STACK-IR-NEXT:  local.get $a
   ;; RTRIP-STACK-IR-NEXT:  i32.const 1
   ;; RTRIP-STACK-IR-NEXT:  i32.add

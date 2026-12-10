@@ -1262,14 +1262,14 @@ enum ASTNodes {
   StringMeasureWTF16 = 0x85,
   StringConcat = 0x88,
   StringEq = 0x89,
-  StringIsUSV = 0x8a,
   StringTest = 0x8b,
+  // Accepted and ignored when reading binaries; never emitted.
   StringAsWTF16 = 0x98,
-  StringViewWTF16GetCodePoint = 0x9a,
-  StringViewWTF16Slice = 0x9c,
+  // Emitted directly on stringref without StringAsWTF16.
+  StringWTF16Get = 0x9a,
+  StringSliceWTF = 0x9c,
   StringCompare = 0xa8,
   StringFromCodePoint = 0xa9,
-  StringHash = 0xaa,
   StringNewWTF16Array = 0xb1,
   StringEncodeWTF16Array = 0xb3,
   StringNewLossyUTF8Array = 0xb4,
@@ -1502,6 +1502,7 @@ public:
   };
 
   Module* getModule() { return wasm; }
+  bool isLocalUsed(Function* func, Index local) const;
   bool getDebugInfo() const { return debugInfo; }
 
   void writeType(Type type);
