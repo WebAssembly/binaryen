@@ -18,7 +18,7 @@
     (type $Desc (sub (describes $Described) (struct)))
   )
 
-  ;; CHECK:      (import "a" "get-any" (func $get-any (type $7) (result anyref)))
+  ;; CHECK:      (import "a" "get-any" (func $get-any (type $8) (result anyref)))
   (import "a" "get-any" (func $get-any (result anyref)))
 
   ;; CHECK:      (func $early-return-eqz-ref-test (type $1) (param $x anyref) (result i32)
@@ -346,7 +346,7 @@
     )
   )
 
-  ;; CHECK:      (func $ref-test-after-ref-cast-set-from-call (type $8) (result i32)
+  ;; CHECK:      (func $ref-test-after-ref-cast-set-from-call (type $7) (result i32)
   ;; CHECK-NEXT:  (local $x anyref)
   ;; CHECK-NEXT:  (local.set $x
   ;; CHECK-NEXT:   (ref.cast (ref $Super)
@@ -545,5 +545,240 @@
     )
     (drop (ref.test (ref $Super) (local.get $x)))
     (drop (ref.test (ref $Sub) (local.get $x)))
+  )
+
+  ;; CHECK:      (func $br-on-cast (type $1) (param $x anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $match (result (ref $Super))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast $match anyref (ref $Super)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: )
+  (func $br-on-cast (param $x anyref) (result i32)
+    (drop
+      (block $match (result (ref $Super))
+        (drop
+          (br_on_cast $match anyref (ref $Super)
+            (local.get $x)
+          )
+        )
+        ;; Fallthrough knows the cast failed.
+        (return
+          (ref.test (ref $Super)
+            (local.get $x)
+          )
+        )
+      )
+    )
+    ;; Taken branch knows the cast succeeded.
+    (ref.test (ref $Super)
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-fail (type $1) (param $x anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $fail (result anyref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast_fail $fail anyref (ref $Super)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-fail (param $x anyref) (result i32)
+    (drop
+      (block $fail (result anyref)
+        (drop
+          (br_on_cast_fail $fail anyref (ref $Super)
+            (local.get $x)
+          )
+        )
+        ;; Fallthrough knows the cast succeeded.
+        (return
+          (ref.test (ref $Super)
+            (local.get $x)
+          )
+        )
+      )
+    )
+    ;; Taken branch knows the cast failed.
+    (ref.test (ref $Super)
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-fail-tee (type $1) (param $x anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $fail (result anyref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast_fail $fail anyref (ref $Super)
+  ;; CHECK-NEXT:      (local.tee $x
+  ;; CHECK-NEXT:       (call $get-any)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-fail-tee (param $x anyref) (result i32)
+    (drop
+      (block $fail (result anyref)
+        (drop
+          (br_on_cast_fail $fail anyref (ref $Super)
+            (local.tee $x
+              (call $get-any)
+            )
+          )
+        )
+        (return
+          (ref.test (ref $Super)
+            (local.get $x)
+          )
+        )
+      )
+    )
+    (ref.test (ref $Super)
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-fail-set-from-call (type $7) (result i32)
+  ;; CHECK-NEXT:  (local $x anyref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $fail (result anyref)
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (br_on_cast_fail $fail anyref (ref $Super)
+  ;; CHECK-NEXT:      (call $get-any)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-fail-set-from-call (result i32)
+    (local $x anyref)
+    (drop
+      (block $fail (result anyref)
+        (local.set $x
+          (br_on_cast_fail $fail anyref (ref $Super)
+            (call $get-any)
+          )
+        )
+        (return
+          (ref.test (ref $Super)
+            (local.get $x)
+          )
+        )
+      )
+    )
+    (i32.const 0)
+  )
+
+  ;; CHECK:      (func $br-on-cast-nullable (type $2) (param $x anyref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $match (result (ref null $Super))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast $match anyref (ref null $Super)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $Super)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-nullable (param $x anyref)
+    (drop
+      (block $match (result (ref null $Super))
+        (drop
+          (br_on_cast $match anyref (ref null $Super)
+            (local.get $x)
+          )
+        )
+        ;; Failed nullable cast rules out both nullable and non-nullable.
+        (drop (ref.test (ref null $Super) (local.get $x)))
+        (drop (ref.test (ref $Super) (local.get $x)))
+        (return)
+      )
+    )
+    ;; Taken branch proves nullable, not non-nullable.
+    (drop (ref.test (ref null $Super) (local.get $x)))
+    (drop (ref.test (ref $Super) (local.get $x)))
+  )
+
+  ;; CHECK:      (func $br-on-cast-known-true (type $2) (param $x anyref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast (ref $Super)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $match (result (ref $Super))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast $match anyref (ref $Super)
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-known-true (param $x anyref)
+    (drop
+      (ref.cast (ref $Super)
+        (local.get $x)
+      )
+    )
+    (drop
+      (block $match (result (ref $Super))
+        (drop
+          (br_on_cast $match anyref (ref $Super)
+            (local.get $x)
+          )
+        )
+        (drop (ref.test (ref $Super) (local.get $x)))
+        (return)
+      )
+    )
   )
 )

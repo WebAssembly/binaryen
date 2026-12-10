@@ -95,6 +95,19 @@ using namespace wasm::constraint;
 
 namespace {
 
+// Return the local index if |curr| is a local.get or reachable local.tee.
+std::optional<Index> getLocal(Expression* curr) {
+  if (auto* get = curr->dynCast<LocalGet>()) {
+    return get->index;
+  }
+  if (auto* tee = curr->dynCast<LocalSet>();
+      tee && tee->type != Type::unreachable) {
+    assert(tee->isTee());
+    return tee->index;
+  }
+  return {};
+}
+
 // Information in a basic block.
 struct Info {
   // For WTOWorklist
@@ -525,20 +538,35 @@ struct ConstraintAnalysis
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
                                                 bool physicalSuccessor) {
     // The constraint on that local depends on the op.
-    // TODO: Handle BrOnCast* etc using subtyping operations.
-    if (brOn->op != BrOnNull && brOn->op != BrOnNonNull) {
-      return {};
+    if (brOn->op == BrOnNull || brOn->op == BrOnNonNull) {
+      // parseCondition can parse more things than a local.get, which is all we
+      // handle here, but there is no other valid IR that can appear there, so
+      // we can reuse it.
+      auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
+      // Negate depending on the op and (similar to Break) the successor.
+      if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
+        parsed.negate();
+      }
+      return parsed;
     }
 
-    // parseCondition can parse more things than a local.get, which is all we
-    // handle here, but there is no other valid IR that can appear there, so we
-    // can reuse it.
-    auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
-    // Negate depending on the op and (similar to Break) the successor.
-    if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
-      parsed.negate();
+    if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
+      assert(!brOn->desc);
+      if (!brOn->castType.isRef()) {
+        return {};
+      }
+      auto local = getLocal(brOn->ref);
+      if (!local) {
+        return {};
+      }
+      auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
+                  ? Abstract::NotRefTest
+                  : Abstract::RefTest;
+      return {LocalConstraint{*local, Constraint{op, {brOn->castType}}}};
     }
-    return parsed;
+
+    // TODO: Handle BrOnCastDescEq*.
+    return {};
   }
 
   // When applying constraints for a binary operation like x = y + 1, we may
@@ -645,29 +673,23 @@ struct ConstraintAnalysis
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
       }
-      if (auto* cast = set->value->dynCast<RefCast>();
-          cast && cast->type.isRef() && cast->type != localType) {
-        constraints.approximateAnd(set->index,
-                                   Constraint{Abstract::RefTest, {cast->type}});
+      auto isCastValue = set->value->is<RefCast>() ||
+                         (set->value->is<BrOn>() &&
+                          set->value->cast<BrOn>()->op == BrOnCastFail);
+      if (isCastValue && set->value->type.isRef() &&
+          set->value->type != localType) {
+        constraints.approximateAnd(
+          set->index, Constraint{Abstract::RefTest, {set->value->type}});
       }
     } else if (auto* cast = curr->dynCast<RefCast>()) {
       if (cast->type.isRef()) {
-        Index local;
-        if (auto* get = cast->ref->dynCast<LocalGet>()) {
-          local = get->index;
-        } else if (auto* tee = cast->ref->dynCast<LocalSet>();
-                   tee && tee->type != Type::unreachable) {
-          assert(tee->isTee());
-          local = tee->index;
-        } else {
-          return;
-        }
-        if (relevantLocals[local] &&
+        if (auto local = getLocal(cast->ref);
+            local && relevantLocals[*local] &&
             (!cast->desc ||
              !EffectAnalyzer(getPassOptions(), *getModule(), cast->desc)
-                .localsWritten.contains(local))) {
+                .localsWritten.contains(*local))) {
           constraints.approximateAnd(
-            local, Constraint{Abstract::RefTest, {cast->type}});
+            *local, Constraint{Abstract::RefTest, {cast->type}});
         }
       }
     }
