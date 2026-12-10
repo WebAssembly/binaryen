@@ -48,3 +48,48 @@
    (call $cwe-relaxed (local.get $ref) (ref.func $relaxed))
   )
 )
+
+;; call.without.effects with an unrelaxable signature (shared with a tag)
+;; calling a relaxed target function.
+(module
+  (rec
+    ;; CHECK:       (type $relaxed (func (param anyref)))
+    (type $relaxed (func (param (ref any))))
+    (type $brand (struct))
+  )
+  ;; CHECK:       (type $cwe-sig (func (param (ref any) (ref $relaxed))))
+  (type $cwe-sig (func (param (ref any) (ref $relaxed))))
+
+  (import "binaryen-intrinsics" "call.without.effects"
+    (func $cwe (type $cwe-sig)))
+
+  ;; CHECK:      (tag $tag (type $cwe-sig) (param (ref any) (ref $relaxed)))
+  (tag $tag (type $cwe-sig))
+
+  ;; CHECK:      (func $relaxed (type $relaxed) (param $x anyref)
+  ;; CHECK-NEXT: )
+  (func $relaxed (type $relaxed) (param $x (ref any)))
+
+  ;; CHECK:      (func $caller (type $0) (param $ref anyref)
+  ;; CHECK-NEXT:  (local $f (ref null $relaxed))
+  ;; CHECK-NEXT:  (local.set $f
+  ;; CHECK-NEXT:   (ref.func $relaxed)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $cwe
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $ref)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $f)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $caller (param $ref (ref any))
+    (local $f (ref $relaxed))
+    (local.set $f (ref.func $relaxed))
+    ;; Even though $relaxed was relaxed, $cwe itself still requires non-null
+    ;; parameters on both operands. Even though $cwe's signature is private, it
+    ;; was not relaxed because it shares a signature with $tag.
+    (call $cwe (local.get $ref) (local.get $f))
+  )
+)

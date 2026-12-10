@@ -738,9 +738,7 @@ void FunctionValidator::visitBlock(Block* curr) {
     breakTypes.erase(iter);
     // Check the tags of resume handlers that target this block as well.
     if (auto it = resumeInfos.find(curr->name); it != resumeInfos.end()) {
-      for (const auto& [resume, tag_, contResult] : it->second) {
-        // TODO: Captured structured references are a C++20 extension.
-        const auto& tag = tag_;
+      for (const auto& [resume, tag, contResult] : it->second) {
         // The tag's params must match the block results, except for the last
         // result, which must be a continuation type whose parameters match the
         // tag's results and whose results must be matched by the resumed

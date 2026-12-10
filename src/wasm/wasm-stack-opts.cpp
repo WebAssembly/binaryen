@@ -684,4 +684,40 @@ std::unordered_set<LocalGet*> StackIROptimizer::findStringViewDeferredGets() {
   return deferred;
 }
 
+// Identify which locals still have surviving LocalGet or LocalSet uses in
+// StackIR. Returns an empty vector when local pruning is disabled or when all
+// non-parameter locals remain used.
+std::vector<bool> StackIROptimizer::getUsedLocals() {
+  if ((passOptions.optimizeLevel < 3 && passOptions.shrinkLevel < 1) ||
+      func->vars.empty()) {
+    return {};
+  }
+
+  Index numParams = func->getVarIndexBase();
+  Index numLocals = func->getNumLocals();
+  std::vector<bool> used(numLocals, false);
+  for (Index i = 0; i < numParams; ++i) {
+    used[i] = true;
+  }
+  for (auto* inst : insts) {
+    if (!inst) {
+      continue;
+    }
+    assert(inst->origin);
+    if (auto* get = inst->origin->dynCast<LocalGet>()) {
+      assert(get->index < numLocals);
+      used[get->index] = true;
+    } else if (auto* set = inst->origin->dynCast<LocalSet>()) {
+      assert(set->index < numLocals);
+      used[set->index] = true;
+    }
+  }
+  for (Index i = numParams; i < numLocals; ++i) {
+    if (!used[i]) {
+      return used;
+    }
+  }
+  return {};
+}
+
 } // namespace wasm

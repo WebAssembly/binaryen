@@ -557,12 +557,12 @@ void Fuzzer::checkRecGroupShapes() {
     }
   }
 
-  auto less = [&typeIndices](HeapType a, HeapType b) {
-    return typeIndices.at(a) < typeIndices.at(b);
+  auto compare = [&typeIndices](HeapType a, HeapType b) {
+    return typeIndices.at(a) <=> typeIndices.at(b);
   };
 
   for (size_t i = 0; i < groups.size(); ++i) {
-    ComparableRecGroupShape shape(groups[i], FeatureSet::All, less);
+    ComparableRecGroupShape shape(groups[i], FeatureSet::All, compare);
     // A rec group should compare equal to itself.
     if (shape != shape) {
       Fatal() << "Rec group shape " << i << " not equal to itself";
@@ -576,7 +576,7 @@ void Fuzzer::checkRecGroupShapes() {
 
     // Check how it compares to other groups.
     for (size_t j = i + 1; j < groups.size(); ++j) {
-      ComparableRecGroupShape other(groups[j], FeatureSet::All, less);
+      ComparableRecGroupShape other(groups[j], FeatureSet::All, compare);
       bool isLess = shape < other;
       bool isEq = shape == other;
       bool isGreater = shape > other;

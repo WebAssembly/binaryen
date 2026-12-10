@@ -2612,8 +2612,7 @@ struct PrintExpressionContents
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, curr->string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    String::printEscaped(o, wtf8.str());
+    String::printEscaped(o, wtf8.view());
   }
   void visitStringMeasure(StringMeasure* curr) {
     switch (curr->op) {
@@ -3365,7 +3364,14 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
   printCodeAnnotations(curr->funcAnnotations);
   handleSignature(curr, true);
   incIndent();
+  StackIR* stackIR = nullptr;
+  if (moduleStackIR) {
+    stackIR = moduleStackIR->getStackIROrNull(curr);
+  }
   for (size_t i = curr->getVarIndexBase(); i < curr->getNumLocals(); i++) {
+    if (stackIR && !moduleStackIR->isLocalUsed(curr, i)) {
+      continue;
+    }
     doIndent(o, indent);
     o << '(';
     printMinor(o, "local ");
@@ -3374,10 +3380,6 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
     o << maybeNewLine;
   }
   // Print the body.
-  StackIR* stackIR = nullptr;
-  if (moduleStackIR) {
-    stackIR = moduleStackIR->getStackIROrNull(curr);
-  }
   if (stackIR) {
     printStackIR(stackIR, *this);
   } else {

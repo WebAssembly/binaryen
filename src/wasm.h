@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <compare>
 #include <limits>
 #include <map>
 #include <optional>
@@ -2468,28 +2469,7 @@ public:
                    lineNumber = BinaryLocation(-1),
                    columnNumber = BinaryLocation(-1);
     std::optional<BinaryLocation> symbolNameIndex;
-    DebugLocation() = default;
-    DebugLocation(BinaryLocation fileIndex,
-                  BinaryLocation lineNumber,
-                  BinaryLocation columnNumber,
-                  std::optional<BinaryLocation> symbolNameIndex = std::nullopt)
-      : fileIndex(fileIndex), lineNumber(lineNumber),
-        columnNumber(columnNumber), symbolNameIndex(symbolNameIndex) {}
-    bool operator==(const DebugLocation& other) const {
-      return fileIndex == other.fileIndex && lineNumber == other.lineNumber &&
-             columnNumber == other.columnNumber &&
-             symbolNameIndex == other.symbolNameIndex;
-    }
-    bool operator!=(const DebugLocation& other) const {
-      return !(*this == other);
-    }
-    bool operator<(const DebugLocation& other) const {
-      return fileIndex != other.fileIndex     ? fileIndex < other.fileIndex
-             : lineNumber != other.lineNumber ? lineNumber < other.lineNumber
-             : columnNumber != other.columnNumber
-               ? columnNumber < other.columnNumber
-               : symbolNameIndex < other.symbolNameIndex;
-    }
+    auto operator<=>(const DebugLocation& other) const = default;
     void dump() const {
       std::cerr << (symbolNameIndex ? symbolNameIndex.value() : -1) << " @ "
                 << fileIndex << ":" << lineNumber << ":" << columnNumber

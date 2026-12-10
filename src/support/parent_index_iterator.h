@@ -17,6 +17,8 @@
 #ifndef wasm_support_parent_index_iterator_h
 #define wasm_support_parent_index_iterator_h
 
+#include <cassert>
+#include <compare>
 #include <cstddef>
 #include <iterator>
 
@@ -52,24 +54,9 @@ template<typename Parent, typename Iterator> struct ParentIndexIterator {
   bool operator==(const ParentIndexIterator& other) const {
     return index == other.index && parent == other.parent;
   }
-  bool operator!=(const ParentIndexIterator& other) const {
-    return !(*this == other);
-  }
-  bool operator<(const ParentIndexIterator& other) const {
+  std::strong_ordering operator<=>(const ParentIndexIterator& other) const {
     assert(parent == other.parent);
-    return index < other.index;
-  }
-  bool operator<=(const ParentIndexIterator& other) const {
-    assert(parent == other.parent);
-    return index <= other.index;
-  }
-  bool operator>(const ParentIndexIterator& other) const {
-    assert(parent == other.parent);
-    return index > other.index;
-  }
-  bool operator>=(const ParentIndexIterator& other) const {
-    assert(parent == other.parent);
-    return index >= other.index;
+    return index <=> other.index;
   }
   Iterator& operator++() {
     ++index;
