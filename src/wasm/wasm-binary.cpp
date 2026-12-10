@@ -847,7 +847,7 @@ void WasmBinaryWriter::writeDataSegments() {
       writeExpression(segment->offset);
       o << int8_t(BinaryConsts::End);
     }
-    writeInlineBuffer(segment->data.data(), segment->data.size());
+    writeInlineBuffer(segment->data);
   }
   finishSection(start);
 }
@@ -1701,7 +1701,7 @@ void WasmBinaryWriter::writeDylinkSection() {
     finishSubsection(substart);
   }
 
-  writeData(wasm->dylinkSection->tail.data(), wasm->dylinkSection->tail.size());
+  writeData(wasm->dylinkSection->tail);
   finishSection(start);
 }
 
@@ -1981,9 +1981,9 @@ WasmBinaryWriter::getNoReturnHintsBuffer() {
   WRITE_BOOLEAN_HINT(Annotations::NoReturnHint, noReturn);
 }
 
-void WasmBinaryWriter::writeData(const char* data, size_t size) {
-  for (size_t i = 0; i < size; i++) {
-    o << int8_t(data[i]);
+void WasmBinaryWriter::writeData(std::span<const char> data) {
+  for (char c : data) {
+    o << int8_t(c);
   }
 }
 
@@ -1991,9 +1991,9 @@ void WasmBinaryWriter::writeInlineString(std::string_view name) {
   o.writeInlineString(name);
 }
 
-void WasmBinaryWriter::writeInlineBuffer(const char* data, size_t size) {
-  o << U32LEB(size);
-  writeData(data, size);
+void WasmBinaryWriter::writeInlineBuffer(std::span<const char> data) {
+  o << U32LEB(data.size());
+  writeData(data);
 }
 
 bool WasmBinaryWriter::isLocalUsed(Function* func, Index local) const {
