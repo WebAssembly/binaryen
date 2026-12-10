@@ -9,19 +9,19 @@
 
 namespace wasm::analysis {
 
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline MonotoneCFGAnalyzer<L, TxFn>::MonotoneCFGAnalyzer(L& lattice,
                                                          TxFn& txfn,
                                                          CFG& cfg)
   : lattice(lattice), txfn(txfn), cfg(cfg),
     states(cfg.size(), lattice.getBottom()) {}
 
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline void
 MonotoneCFGAnalyzer<L, TxFn>::evaluateFunctionEntry(Function* func) {
   txfn.evaluateFunctionEntry(func, states[0]);
 }
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline void MonotoneCFGAnalyzer<L, TxFn>::evaluateFunctionExit(Function* func) {
   for (size_t i = 0; i < cfg.size(); i++) {
     if (cfg[i].isExit()) {
@@ -31,7 +31,7 @@ inline void MonotoneCFGAnalyzer<L, TxFn>::evaluateFunctionExit(Function* func) {
   }
 }
 
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline void MonotoneCFGAnalyzer<L, TxFn>::evaluate() {
   UniqueDeferredQueue<Index> worklist;
 
@@ -58,7 +58,7 @@ inline void MonotoneCFGAnalyzer<L, TxFn>::evaluate() {
   }
 }
 
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline void MonotoneCFGAnalyzer<L, TxFn>::collectResults() {
   for (Index i = 0, size = cfg.size(); i < size; ++i) {
     // The transfer function generates the final set of states and uses it to
@@ -71,7 +71,7 @@ inline void MonotoneCFGAnalyzer<L, TxFn>::collectResults() {
 
 // Currently prints both the basic information and intermediate states of each
 // BlockState.
-template<Lattice L, TransferFunction TxFn>
+template<Lattice L, TransferFunction<L> TxFn>
 inline void MonotoneCFGAnalyzer<L, TxFn>::print(std::ostream& os) {
   os << "CFG Analyzer" << std::endl;
   for (Index i = 0, size = cfg.size(); i < size; ++i) {

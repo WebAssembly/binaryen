@@ -75,9 +75,7 @@ struct Bool {
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Bool>);
-#endif // defined(__cpp_lib_concepts)
 
 } // namespace wasm::analysis
 

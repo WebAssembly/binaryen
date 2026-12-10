@@ -19,7 +19,9 @@
 #ifndef wasm_support_intervals_h
 #define wasm_support_intervals_h
 
+#include <compare>
 #include <set>
+#include <tuple>
 #include <vector>
 
 namespace wasm {
@@ -33,14 +35,11 @@ struct Interval {
   Interval(unsigned start, unsigned end, unsigned weight)
     : start(start), end(end), weight(weight) {}
 
-  bool operator<(const Interval& other) const {
-    return start != other.start     ? start < other.start
-           : weight != other.weight ? weight < other.weight
-                                    : end < other.end;
-  }
-
-  bool operator==(const Interval& other) const {
-    return start == other.start && end == other.end && weight == other.weight;
+  bool operator==(const Interval& other) const = default;
+  std::strong_ordering operator<=>(const Interval& other) const {
+    // Order by (start, weight, end) rather than member declaration order.
+    return std::tie(start, weight, end) <=>
+           std::tie(other.start, other.weight, other.end);
   }
 };
 

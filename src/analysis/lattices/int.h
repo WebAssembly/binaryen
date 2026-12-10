@@ -26,12 +26,7 @@ namespace wasm::analysis {
 
 // The lattice of integers of the given type `T`, ordered by <. The min integer
 // is the bottom element and the max integer is the top element.
-#if defined(__cpp_lib_concepts)
-template<std::integral T>
-#else
-template<typename T>
-#endif
-struct Integer {
+template<std::integral T> struct Integer {
   using Element = T;
   Element getBottom() const noexcept { return std::numeric_limits<T>::min(); }
   Element getTop() const noexcept { return std::numeric_limits<T>::max(); }
@@ -59,12 +54,10 @@ using UInt32 = Integer<uint32_t>;
 using Int64 = Integer<int64_t>;
 using UInt64 = Integer<uint64_t>;
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<Int32>);
 static_assert(FullLattice<Int64>);
 static_assert(FullLattice<UInt32>);
 static_assert(FullLattice<UInt64>);
-#endif // defined(__cpp_lib_concepts)
 
 } // namespace wasm::analysis
 

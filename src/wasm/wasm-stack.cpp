@@ -17,6 +17,7 @@
 #include "wasm-stack.h"
 #include "ir/properties.h"
 #include "wasm-binary.h"
+#include "wasm-debug.h"
 
 namespace wasm {
 
@@ -3287,9 +3288,12 @@ void BinaryInstWriter::mapLocalsAndEmitHeader() {
     return;
   }
 
-  for (auto type : func->vars) {
-    for (const auto& t : type) {
-      noteLocalType(t);
+  Index varBase = func->getVarIndexBase();
+  for (Index i = 0; i < func->vars.size(); i++) {
+    if (parent.isLocalUsed(func, varBase + i)) {
+      for (const auto& t : func->vars[i]) {
+        noteLocalType(t);
+      }
     }
   }
 
@@ -3323,17 +3327,19 @@ void BinaryInstWriter::mapLocalsAndEmitHeader() {
   // locals are grouped by type, start by calculating the base indices for each
   // type.
   TypeIndexMap nextFreeIndex(parent.getModule()->features);
-  Index baseIndex = func->getVarIndexBase();
+  Index baseIndex = varBase;
   for (auto& type : localTypes) {
     nextFreeIndex[type] = baseIndex;
     baseIndex += numLocalsByType[type];
   }
 
   // Map the IR index pairs to indices.
-  for (Index i = func->getVarIndexBase(); i < func->getNumLocals(); i++) {
-    Index j = 0;
-    for (const auto& type : func->getLocalType(i)) {
-      mappedLocals[{i, j++}] = nextFreeIndex[type]++;
+  for (Index i = varBase; i < func->getNumLocals(); i++) {
+    if (parent.isLocalUsed(func, i)) {
+      Index j = 0;
+      for (const auto& type : func->getLocalType(i)) {
+        mappedLocals[{i, j++}] = nextFreeIndex[type]++;
+      }
     }
   }
 
@@ -3672,20 +3678,29 @@ StackInst* StackIRGenerator::makeStackInst(StackInst::Op op,
 }
 
 ModuleStackIR::ModuleStackIR(Module& wasm, const PassOptions& options)
-  : analysis(wasm, [&](Function* func, StackIR& stackIR) {
-      if (func->imported()) {
-        return;
-      }
+  : analysis(wasm,
+             [&, DWARF = Debug::hasDWARFSections(wasm)](Function* func,
+                                                        FuncInfo& info) {
+               if (func->imported()) {
+                 return;
+               }
 
-      StackIRGenerator stackIRGen(wasm, func);
-      stackIRGen.write();
-      stackIR = std::move(stackIRGen.getStackIR());
+               StackIRGenerator stackIRGen(wasm, func);
+               stackIRGen.write();
+               info.stackIR = std::move(stackIRGen.getStackIR());
 
-      if (options.optimizeStackIR) {
-        StackIROptimizer optimizer(func, stackIR, options, wasm.features);
-        optimizer.run();
-      }
-    }) {}
+               if (options.optimizeStackIR) {
+                 StackIROptimizer optimizer(
+                   func, info.stackIR, options, wasm.features);
+                 optimizer.run();
+                 // Keep all locals when DWARF sections are present so local
+                 // indices stay unchanged for DWARF debug info, matching
+                 // BinaryInstWriter::mapLocalsAndEmitHeader().
+                 if (!DWARF) {
+                   info.usedLocals = optimizer.getUsedLocals();
+                 }
+               }
+             }) {}
 
 void StackIRToBinaryWriter::write() {
   if (!func->prologLocation.empty()) {

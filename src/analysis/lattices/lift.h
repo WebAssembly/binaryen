@@ -77,9 +77,7 @@ template<Lattice L> struct Lift {
 // Deduction guide.
 template<typename L> Lift(L&&) -> Lift<L>;
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Lift<Bool>>);
-#endif
 
 } // namespace wasm::analysis
 

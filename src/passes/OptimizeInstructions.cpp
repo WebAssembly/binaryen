@@ -859,6 +859,36 @@ struct OptimizeInstructions
         return replaceCurrent(ret);
       }
     }
+
+    // GC patterns, which we run before conditionalizing (as turning an Or into
+    // a conditional If can prevent these GC opts from running later).
+    {
+      // Testing for null, then testing a type, can be folded into a single
+      // test (see similar code in optimizeTernary):
+      //
+      //   is_null(x) | ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      // And the same with the is_null and ref.test flipped (order does not
+      // matter).
+      //
+      using namespace Abstract;
+      using namespace Match;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr,
+                  binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) ||
+          matches(curr,
+                  binary(Or, refTest(&test, any(&x)), refIsNull(any(&y))))) {
+        if (areConsecutiveInputsEqualAndFoldable(x, y)) {
+          test->ref = x;
+          test->castType = test->castType.with(Nullable);
+          replaceCurrent(test);
+          return;
+        }
+      }
+    }
+
     if (curr->op == AndInt32 || curr->op == OrInt32) {
       if (curr->op == AndInt32) {
         if (auto* ret = combineAnd(curr)) {
@@ -896,8 +926,9 @@ struct OptimizeInstructions
     if (auto* ret = replaceZeroBitsWithZero(curr)) {
       return replaceCurrent(ret);
     }
-    // finally, try more expensive operations on the curr in
-    // the case that they have no side effects
+
+    // Finally, try more expensive operations on the curr in the case that they
+    // have no side effects.
     if (!effects(curr->left).hasSideEffects()) {
       if (ExpressionAnalyzer::equal(curr->left, curr->right)) {
         if (auto* ret = optimizeBinaryWithEqualEffectlessChildren(curr)) {
@@ -1253,39 +1284,7 @@ struct OptimizeInstructions
           return replaceCurrent(ret);
         }
       }
-      if (optimizeTernary(curr)) {
-        return;
-      }
-
-      // GC if-else patterns
-      if (curr->type != Type::unreachable) {
-        using namespace Match;
-
-        // Testing for null, then testing a type, can be folded into a single
-        // test with the appropriate nullability:
-        //
-        //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref $T)(x)
-        //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref null $T)(x)
-        //
-        bool nullResult;
-        Expression *x, *y;
-        RefTest* test;
-        if (matches(curr,
-                    if_(refIsNull(any(&x)),
-                        bval(&nullResult),
-                        refTest(&test, any(&y))))) {
-          if (curr->condition->type != Type::unreachable &&
-              test->type != Type::unreachable && x->type.isRef() &&
-              y->type.isRef() && areConsecutiveInputsEqualAndFoldable(x, y)) {
-            test->ref = x;
-            test->castType =
-              test->castType.with(nullResult ? Nullable : NonNullable);
-            return replaceCurrent(test);
-          }
-        }
-      }
+      optimizeTernary(curr);
     }
   }
 
@@ -6121,8 +6120,8 @@ private:
   }
 
   // Optimize an if-else or a select, something with a condition and two
-  // arms with outputs. Returns true if curr was replaced.
-  template<typename T> bool optimizeTernary(T* curr) {
+  // arms with outputs.
+  template<typename T> void optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
     Builder builder(*getModule());
@@ -6181,7 +6180,7 @@ private:
         assert(curr->type == Type::i32 && un->type == Type::i32);
         curr->finalize();
         replaceCurrent(un);
-        return true;
+        return;
       }
     }
 
@@ -6306,10 +6305,44 @@ private:
           refinalize = true;
         }
         replaceCurrent(chain[0]);
-        return true;
+        return;
       }
     }
-    return false;
+
+    // GC patterns
+    if (curr->type != Type::unreachable) {
+      // Testing for null, then testing a type, can be folded into a single
+      // test with the appropriate nullability:
+      //
+      //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref $T)(x)
+      //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      bool nullResult;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr->condition, refIsNull(any(&x))) &&
+          matches(curr->ifTrue, bval(&nullResult)) &&
+          matches(curr->ifFalse, refTest(&test, any(&y)))) {
+        if (curr->condition->type != Type::unreachable &&
+            test->type != Type::unreachable && x->type.isRef() &&
+            y->type.isRef()) {
+          // Ifs have their condition first, and selects have them later, so we
+          // must consider x and y differently depending on curr.
+          constexpr bool isIf = std::same_as<T, If>;
+          auto* first = isIf ? x : y;
+          auto* second = isIf ? y : x;
+          if (areConsecutiveInputsEqualAndFoldable(first, second)) {
+            test->ref = first;
+            test->castType =
+              test->castType.with(nullResult ? Nullable : NonNullable);
+            replaceCurrent(test);
+            return;
+          }
+        }
+      }
+    }
   }
 };
 

@@ -17,20 +17,15 @@
 #ifndef wasm_analysis_lattices_flat_h
 #define wasm_analysis_lattices_flat_h
 
+#include <concepts>
 #include <tuple>
 #include <type_traits>
 #include <variant>
-
-#if __has_include(<concepts>)
-#include <concepts>
-#endif
 
 #include "analysis/lattice.h"
 #include "support/utilities.h"
 
 namespace wasm::analysis {
-
-#if defined(__cpp_lib_concepts)
 
 template<typename T>
 concept Flattenable = std::copyable<T> && std::equality_comparable<T>;
@@ -38,11 +33,7 @@ concept Flattenable = std::copyable<T> && std::equality_comparable<T>;
 // Given types Ts..., Flat<T...> is the lattice where none of the values of any
 // T are comparable except with themselves, but they are all greater than a
 // common bottom element and less than a common top element.
-template<Flattenable T, Flattenable... Ts>
-#else
-template<typename T, typename... Ts>
-#endif
-struct Flat {
+template<Flattenable T, Flattenable... Ts> struct Flat {
 private:
   struct Bot : std::monostate {};
   struct Top : std::monostate {};
@@ -118,9 +109,7 @@ public:
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Flat<int>>);
-#endif
 
 } // namespace wasm::analysis
 

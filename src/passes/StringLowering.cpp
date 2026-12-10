@@ -156,11 +156,10 @@ struct StringGathering : public Pass {
         String::convertWTF16ToWTF8(wtf8, string.view());
       assert(valid);
       // Then escape it because identifiers must be valid UTF-8.
-      // TODO: Use wtf8.view() and escaped.view() once we have C++20.
       std::stringstream escaped;
-      String::printEscaped(escaped, wtf8.str());
+      String::printEscaped(escaped, wtf8.view());
       auto name = Names::getValidGlobalName(
-        *module, std::string("string.const_") + std::string(escaped.str()));
+        *module, std::string("string.const_").append(escaped.view()));
       globalName = name;
       definingNames.insert(name);
       auto* stringConst = builder.makeStringConst(string);

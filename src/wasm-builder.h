@@ -1534,8 +1534,7 @@ public:
         wtf16 << uint8_t(u & 0xFF);
         wtf16 << uint8_t(u >> 8);
       }
-      // TODO: Use wtf16.view() once we have C++20.
-      return makeStringConst(wtf16.str());
+      return makeStringConst(wtf16.view());
     }
     if (type.isRef() && type.getHeapType().isMaybeShared(HeapType::ext)) {
       return makeRefAs(ExternConvertAny,
@@ -1618,9 +1617,10 @@ public:
     return blockify(blockify(any, append), args...);
   }
 
-  // ensure a node is a block, if it isn't already, and optionally append to the
-  // block this variant sets a name for the block, so it will not reuse a block
-  // already named
+  // Ensure a node is a block, if it isn't already, and optionally append to the
+  // block. This variant sets a name for the block, so it will not reuse a block
+  // already named or one whose trailing element cannot supply the requested
+  // concrete type.
   Block* blockifyWithName(Expression* any,
                           Name name,
                           Expression* append = nullptr,
@@ -1629,7 +1629,15 @@ public:
     if (any) {
       block = any->dynCast<Block>();
     }
-    if (!block || block->name.is()) {
+    bool canReuse = block && !block->name.is();
+    if (canReuse && !append && type && type->isConcrete()) {
+      // A block with a concrete type must end in an expression of a compatible
+      // type (or unreachable). An unnamed unreachable block can end in a dead
+      // none-typed instruction, so wrap it instead of reusing it.
+      canReuse = !block->list.empty() &&
+                 Type::isSubType(block->list.back()->type, *type);
+    }
+    if (!canReuse) {
       block = makeBlock(name, any);
     } else {
       block->name = name;
