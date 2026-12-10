@@ -18,6 +18,7 @@
 
 #include "ir/constraint.h"
 #include "ir/find_all.h"
+#include "ir/gc-type-utils.h"
 #include "ir/properties.h"
 #include "wasm.h"
 
@@ -221,7 +222,7 @@ provesTypePair(Abstract::Op aOp, Type aType, Abstract::Op bOp, Type bType) {
     }
     auto glb = Type::getGreatestLowerBound(aType, bType);
     if (glb == Type::unreachable ||
-        (glb.isNonNullableRef() && glb.isBottomRef())) {
+        GCTypeUtils::isTriviallyUninhabitable(glb)) {
       return False;
     }
   } else {
