@@ -17,6 +17,13 @@
 //
 // Optimize combinations of instructions
 //
+// If called with
+//
+//   --pass-arg=optimize-instructions-assume-small-arrays
+//
+// then no array is assumed to have 2^31 or more elements, which lets more
+// signed range checks against an array length become a single unsigned one.
+//
 
 #include <algorithm>
 #include <cmath>
@@ -83,27 +90,35 @@ struct LocalInfo {
 
   Index maxBits = -1;
   Index signExtKeptBits = 0;
+  bool nonNegativeWithSmallArrays = false;
 };
 
 struct LocalScanner : PostWalker<LocalScanner> {
   std::vector<LocalInfo>& localInfo;
   const PassOptions& passOptions;
+  bool assumeSmallArrays;
 
   LocalScanner(std::vector<LocalInfo>& localInfo,
-               const PassOptions& passOptions)
-    : localInfo(localInfo), passOptions(passOptions) {}
+               const PassOptions& passOptions,
+               bool assumeSmallArrays)
+    : localInfo(localInfo), passOptions(passOptions),
+      assumeSmallArrays(assumeSmallArrays) {}
 
   void doWalkFunction(Function* func) {
     // prepare
     localInfo.resize(func->getNumLocals());
     for (Index i = 0; i < func->getNumLocals(); i++) {
       auto& info = localInfo[i];
+      auto type = func->getLocalType(i);
       if (func->isParam(i)) {
-        info.maxBits = getBitsForType(func->getLocalType(i)); // worst-case
+        info.maxBits = getBitsForType(type); // worst-case
         // We will never know anything.
         info.signExtKeptBits = LocalInfo::kUnknown;
+        info.nonNegativeWithSmallArrays = false;
       } else {
         info.maxBits = info.signExtKeptBits = 0; // we are open to learning
+        info.nonNegativeWithSmallArrays =
+          assumeSmallArrays && type == Type::i32;
       }
     }
     // walk
@@ -130,8 +145,14 @@ struct LocalScanner : PostWalker<LocalScanner> {
     auto* value =
       Properties::getFallthrough(curr->value, passOptions, *getModule());
     auto& info = localInfo[curr->index];
-    info.maxBits = std::max(info.maxBits, Bits::getMaxBits(value));
-    info.maxBits = std::min(info.maxBits, getBitsForType(type));
+    auto maxBits = Bits::getMaxBits(value);
+    auto typeBits = getBitsForType(type);
+    info.maxBits = std::min(std::max(info.maxBits, maxBits), typeBits);
+    // In opt-in mode, a zero-initialized i32 local stays nonnegative if all
+    // assignments are either array lengths or independently nonnegative.
+    info.nonNegativeWithSmallArrays =
+      info.nonNegativeWithSmallArrays &&
+      (maxBits < typeBits || value->is<ArrayLen>());
     auto keptBits = Bits::getSignExtKeptBits(value);
     if (keptBits == 0) {
       keptBits = LocalInfo::kUnknown;
@@ -233,6 +254,9 @@ struct OptimizeInstructions
   // execute, and it could be wrong.
   bool neverReorder;
 
+  // See optimize-instructions-assume-small-arrays above.
+  bool assumeSmallArrays;
+
   // In rare cases we make a change to a type, and will do a refinalize.
   bool refinalize = false;
 
@@ -240,10 +264,12 @@ struct OptimizeInstructions
     fastMath = getPassOptions().fastMath;
     neverFold = neverReorder =
       hasArgument("optimize-instructions-never-fold-or-reorder");
+    assumeSmallArrays =
+      hasArgument("optimize-instructions-assume-small-arrays");
 
     // First, scan locals.
     {
-      LocalScanner scanner(localInfo, getPassOptions());
+      LocalScanner scanner(localInfo, getPassOptions(), assumeSmallArrays);
       scanner.setModule(getModule());
       scanner.walkFunction(func);
     }
@@ -4162,8 +4188,16 @@ private:
       auto* bound = xOnLeft ? upper->right : upper->left;
 
       // The bound must be known to be non-negative, that is, its sign bit must
-      // be zero.
-      if (bits.getMaxBits(bound) >= getBitsForType(type)) {
+      // be zero. An array length is, if we may assume small arrays.
+      bool boundIsNonNegative = bits.getMaxBits(bound) < getBitsForType(type);
+      if (!boundIsNonNegative && assumeSmallArrays) {
+        auto* value = getFallthrough(bound);
+        auto* get = value->dynCast<LocalGet>();
+        boundIsNonNegative = value->is<ArrayLen>() ||
+                             (get && get->index < localInfo.size() &&
+                              localInfo[get->index].nonNegativeWithSmallArrays);
+      }
+      if (!boundIsNonNegative) {
         continue;
       }
 
