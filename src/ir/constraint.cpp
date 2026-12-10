@@ -19,6 +19,7 @@
 #include "ir/constraint.h"
 #include "ir/find_all.h"
 #include "ir/gc-type-utils.h"
+#include "ir/local-utils.h"
 #include "ir/properties.h"
 #include "wasm.h"
 
@@ -833,26 +834,6 @@ namespace {
 struct LocalOperations {
   SmallVector<Expression*, 10> vec;
 
-  // Check if an Expression returns a local's value (a get or reachable tee),
-  // without recording anything in |vec|.
-  static std::optional<Index> getLocal(Expression* curr) {
-    if (auto* get = curr->dynCast<LocalGet>()) {
-      return get->index;
-    }
-    if (auto* set = curr->dynCast<LocalSet>()) {
-      // We are parsing expressions in a tree, not none-typed items in a block.
-      assert(set->isTee());
-
-      // Ignore unreachable code, so the callers don't need to handle it.
-      if (set->type == Type::unreachable) {
-        return {};
-      }
-
-      return set->index;
-    }
-    return {};
-  }
-
   // Record all local operations in |curr| in execution order: a direct get or
   // tee, or any nested sets in an arbitrary expression.
   void parse(Expression* curr) {
@@ -945,7 +926,7 @@ localConstraintParseInternal(Expression* curr,
       return ParsedLocalConstraint{parsed->constraint.negate(),
                                    ParsedLocalConstraint::Exact};
     }
-    if (auto local = LocalOperations::getLocal(value)) {
+    if (auto local = LocalUtils::getLocal(value)) {
       localOperations.parse(value);
       // Canonicalize EqZ to Eq of 0.
       auto zero = Literal::makeZero(value->type);
@@ -972,8 +953,8 @@ localConstraintParseInternal(Expression* curr,
     [&](Abstract::Op op,
         Expression* left,
         Expression* right) -> std::optional<ParsedLocalConstraint> {
-    auto leftLocal = LocalOperations::getLocal(left);
-    auto rightLocal = LocalOperations::getLocal(right);
+    auto leftLocal = LocalUtils::getLocal(left);
+    auto rightLocal = LocalUtils::getLocal(right);
     std::optional<ParsedLocalConstraint> result;
     if (leftLocal) {
       // For an exact constraint, the left must be a get or a tee, and the right
@@ -1052,7 +1033,7 @@ localConstraintParseInternal(Expression* curr,
   }
 
   if (auto* refTest = curr->dynCast<RefTest>()) {
-    if (auto local = LocalOperations::getLocal(refTest->ref)) {
+    if (auto local = LocalUtils::getLocal(refTest->ref)) {
       localOperations.parse(refTest->ref);
       return ParsedLocalConstraint{
         LocalConstraint{*local,
@@ -1136,7 +1117,7 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
 ParsedAndedConstraints
 ParsedAndedConstraints::parseCondition(Expression* curr) {
   // A get or tee by itself is a check for not being null.
-  if (auto local = LocalOperations::getLocal(curr)) {
+  if (auto local = LocalUtils::getLocal(curr)) {
     auto value = Literal::makeZero(curr->type);
     return {LocalConstraint{*local, Constraint{Abstract::Ne, {value}}}};
   }

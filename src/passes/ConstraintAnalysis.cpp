@@ -76,6 +76,7 @@
 #include "ir/find_all.h"
 #include "ir/literal-utils.h"
 #include "ir/local-graph.h"
+#include "ir/local-utils.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
 #include "pass.h"
@@ -95,19 +96,6 @@ namespace wasm {
 using namespace wasm::constraint;
 
 namespace {
-
-// Return the local index if |curr| is a local.get or reachable local.tee.
-std::optional<Index> getLocal(Expression* curr) {
-  if (auto* get = curr->dynCast<LocalGet>()) {
-    return get->index;
-  }
-  if (auto* tee = curr->dynCast<LocalSet>();
-      tee && tee->type != Type::unreachable) {
-    assert(tee->isTee());
-    return tee->index;
-  }
-  return {};
-}
 
 // An action is either a general expression, or an index of a local we know is
 // non-null at this point (e.g. after an instruction that traps on null).
@@ -700,7 +688,7 @@ struct ConstraintAnalysis
 
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
                                                 bool physicalSuccessor) {
-    auto local = getLocal(brOn->ref);
+    auto local = LocalUtils::getLocal(brOn->ref);
     if (!local) {
       return {};
     }
@@ -856,7 +844,8 @@ struct ConstraintAnalysis
     if (auto* cast = curr->dynCast<RefCast>()) {
       // TODO: Handle RefCast with a descriptor.
       if (cast->type.isRef() && !cast->desc) {
-        if (auto local = getLocal(cast->ref); local && relevantLocals[*local]) {
+        if (auto local = LocalUtils::getLocal(cast->ref);
+            local && relevantLocals[*local]) {
           constraints.approximateAnd(
             *local, Constraint{Abstract::RefTest, {cast->type}});
         }

@@ -17,6 +17,8 @@
 #ifndef wasm_ir_local_utils_h
 #define wasm_ir_local_utils_h
 
+#include <optional>
+
 #include <ir/effects.h>
 #include <ir/manipulation.h>
 #include <ir/utils.h>
@@ -117,5 +119,29 @@ struct UnneededSetRemover : public PostWalker<UnneededSetRemover> {
 };
 
 } // namespace wasm
+
+namespace wasm::LocalUtils {
+
+// Check if a value-producing expression returns a local's value directly (a
+// local.get or reachable local.tee).
+inline std::optional<Index> getLocal(Expression* curr) {
+  if (auto* get = curr->dynCast<LocalGet>()) {
+    return get->index;
+  }
+  if (auto* set = curr->dynCast<LocalSet>()) {
+    // Expect expressions in a value position, not none-typed items in a block.
+    assert(set->isTee());
+
+    // Ignore unreachable code, so callers don't need to handle it.
+    if (set->type == Type::unreachable) {
+      return {};
+    }
+
+    return set->index;
+  }
+  return {};
+}
+
+} // namespace wasm::LocalUtils
 
 #endif // wasm_ir_local_utils_h
