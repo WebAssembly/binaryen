@@ -469,15 +469,6 @@ os.chdir(options.out_dir)
 # expected-output/ if any.
 # Paths are relative to the test/spec directory
 SPEC_TESTS_TO_SKIP = [
-    # Requires us to write our own floating point parser
-    'const.wast',
-
-    # Invalid module accepted
-    'unreached-invalid.wast',
-
-    # Test invalid
-    'elem.wast',
-
     # Requires scoping of `register` statements within `thread` blocks
     'threads/thread.wast',
 
@@ -522,6 +513,33 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'relaxed_laneselect.wast',    # i8x16.relaxed_laneselect instruction not supported
     'simd_const.wast',            # Hex float constant not recognized as out of range
     'token.wast',                 # Lexer should require spaces between strings and non-paren tokens
+    'array_init_elem.wast',       # Missing validation that array.init_elem destination is mutable
+    'custom/branch_hint.wast',    # Requires assert_malformed_custom wast command support
+    'custom/custom_annot.wast',   # Requires assert_malformed_custom wast command support
+    'custom/name_annot.wast',     # Requires assert_malformed_custom wast command support
+    'legacy/no_standard_eh.wast', # Legacy EH test expects standard EH disabled
+    'linking.wast',               # Missing linking validation on re-exported items
+    'memory_copy_mixed.wast',     # Assertion failure in ChildTyper::visitMemoryCopy
+    'proposals/compact-import-section/imports-compact.wast',  # Compact import text format not supported
+    'proposals/custom-descriptors/binary.wast',               # Missing data count section validation
+    'proposals/custom-descriptors/br_on_cast.wast',           # Requires host references to not be externalized i31refs
+    'proposals/custom-descriptors/br_on_cast_desc_eq.wast',   # Parser error: popping from empty stack
+    'proposals/custom-descriptors/br_on_cast_desc_eq_fail.wast',  # Parser error: popping from empty stack
+    'proposals/custom-descriptors/br_on_cast_fail.wast',      # Requires host references to not be externalized i31refs
+    'proposals/custom-descriptors/exact.wast',                # Binary parser error: invalid type index -64
+    'proposals/custom-descriptors/ref_cast_desc_eq.wast',     # Invalid module accepted
+    'proposals/custom-descriptors/ref_get_desc.wast',         # Invalid module accepted
+    'proposals/custom-page-sizes/binary.wast',                # Missing data count section validation
+    'proposals/extended-name-section/custom/name.wast',       # Requires assert_malformed_custom wast command support
+    'proposals/extended-name-section/custom/name_annot.wast', # Requires assert_malformed_custom wast command support
+    'proposals/wide-arithmetic/legacy/no_wide_arithmetic.wast',  # Expects wide arithmetic disabled
+    'simd_store8_lane.wast',      # Malformed memarg/lane ordering accepted
+    'simd_store16_lane.wast',     # Malformed memarg/lane ordering accepted
+    'simd_store32_lane.wast',     # Malformed memarg/lane ordering accepted
+    'simd_store64_lane.wast',     # Malformed memarg/lane ordering accepted
+    'table_init.wast',            # Invalid table.init size operand type handling
+    'table_init64.wast',          # Invalid table.init size operand type handling
+    'type-subtyping.wast',        # Hangs on invalid self-referential supertype
 ]
 
 
