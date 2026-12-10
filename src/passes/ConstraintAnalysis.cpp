@@ -666,9 +666,10 @@ struct ConstraintAnalysis
         constraints.approximateAnd(set->index, c);
       }
       // TODO: Handle RefCast with a descriptor.
-      auto isCastValue = (set->value->is<RefCast>() && !set->value->cast<RefCast>()->desc) ||
-                         (set->value->is<BrOn>() &&
-                          set->value->cast<BrOn>()->op == BrOnCastFail);
+      auto isCastValue =
+        (set->value->is<RefCast>() && !set->value->cast<RefCast>()->desc) ||
+        (set->value->is<BrOn>() &&
+         set->value->cast<BrOn>()->op == BrOnCastFail);
       if (isCastValue && set->value->type.isRef() &&
           set->value->type != localType) {
         constraints.approximateAnd(
