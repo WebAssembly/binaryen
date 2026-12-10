@@ -296,6 +296,7 @@
   ;; CHECK-NEXT:  (i32.const 1)
   ;; CHECK-NEXT: )
   (func $ref-test-after-ref-cast-tee (param $x anyref) (result i32)
+    ;; As above but with a tee.
     (drop
       (ref.cast (ref $Super)
         (local.tee $x
@@ -317,6 +318,7 @@
   ;; CHECK-NEXT:  (i32.const 1)
   ;; CHECK-NEXT: )
   (func $ref-test-after-ref-cast-self-set (param $x anyref) (result i32)
+    ;; $x is modified, but we write the cast value, so the test is again 1.
     (local.set $x
       (ref.cast (ref $Super)
         (local.get $x)
@@ -338,6 +340,8 @@
   ;; CHECK-NEXT: )
   (func $ref-test-after-ref-cast-set-from-call (result i32)
     (local $x anyref)
+    ;; Now we can only infer from the result of the ref.cast, not the input,
+    ;; but that is enough.
     (local.set $x
       (ref.cast (ref $Super)
         (call $get-any)
@@ -364,6 +368,7 @@
   ;; CHECK-NEXT: )
   (func $ref-test-after-ref-cast-copy (param $x anyref)
     (local $y anyref)
+    ;; Both x and y can be inferred about.
     (local.set $y
       (ref.cast (ref $Super)
         (local.get $x)
@@ -392,6 +397,7 @@
         (local.get $x)
       )
     )
+    ;; x is overwritten, so we can infer nothing below.
     (local.set $x
       (call $get-any)
     )
@@ -419,11 +425,14 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (ref.test (ref $Described)
+  ;; CHECK-NEXT:    (local.get $y)
+  ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $ref-cast-desc-eq-interference (param $x anyref) (param $other anyref) (param $desc (ref $Desc))
     (local $y anyref)
+    ;; TODO: optimize ref.cast_desc_eq
     (local.set $y
       (ref.cast_desc_eq (ref $Described)
         (local.get $x)
@@ -477,6 +486,8 @@
             (local.get $x)
           )
         )
+        ;; When we get here, we have seen the cast must pass and fail, so this
+        ;; is unreachable.
         (return
           (ref.test (ref $Super)
             (local.get $x)
@@ -524,6 +535,8 @@
         (drop (ref.cast (ref $Super) (local.get $x)))
       )
     )
+    ;; Merging the arms, we end up with the super cast passing but maybe not the
+    ;; sub.
     (drop (ref.test (ref $Super) (local.get $x)))
     (drop (ref.test (ref $Sub) (local.get $x)))
   )
@@ -620,6 +633,7 @@
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $br-on-cast-fail-tee (param $x anyref) (result i32)
+    ;; As above, with a tee.
     (drop
       (block $fail (result anyref)
         (drop
@@ -659,6 +673,7 @@
   ;; CHECK-NEXT: )
   (func $br-on-cast-fail-set-from-call (result i32)
     (local $x anyref)
+    ;; As above, but the input is not a local, and we infer using the output.
     (drop
       (block $fail (result anyref)
         (local.set $x
@@ -757,6 +772,8 @@
             (local.get $x)
           )
         )
+        ;; When we get here, we have seen the cast both pass and fail, so this
+        ;; is unreachable.
         (drop (ref.test (ref $Super) (local.get $x)))
         (return)
       )
