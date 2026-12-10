@@ -2144,6 +2144,8 @@
         )
         (return
           (i32.add
+            ;; TODO: we could infer this: the cast allows a null, so if we did
+            ;;       not branch, $r cannot be null.
             (ref.is_null
               (local.get $r)
             )
