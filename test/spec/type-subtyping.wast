@@ -1,3 +1,5 @@
+;; TODO: Replace with test/spec/testsuite/type-subtyping.wast once it passes.
+
 ;; Definitions
 
 (module

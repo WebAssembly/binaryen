@@ -1,3 +1,5 @@
+;; TODO: Replace with test/spec/testsuite/linking.wast once it passes.
+
 ;; Functions
 
 (module $Mf

@@ -1,3 +1,5 @@
+;; TODO: Replace with test/spec/testsuite/simd_store32_lane.wast once it passes.
+
 ;; Tests for store lane operations.
 
 

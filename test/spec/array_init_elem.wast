@@ -1,3 +1,5 @@
+;; TODO: Replace with test/spec/testsuite/array_init_elem.wast once it passes.
+
 ;; Bulk instructions
 
 ;; invalid uses
