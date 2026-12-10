@@ -108,12 +108,15 @@ There are a few differences between Binaryen IR and the WebAssembly language:
      this is guaranteed to be valid for wasm parsers.)
 
    * Binaryen supports a `stringref` type. This is similar to the currently-
-     inactive [stringref proposal], with the difference that the string type is a
-     subtype of `externref` rather than `anyref`. Doing so allows toolchains to
-     emit code in a form that uses [js string builtins] which Binaryen can then
-     "lift" into stringref in its internal IR, optimize (for example, a
-     concatenation of "a" and "b" can be optimized at compile time to "ab"), and
-     then "lower" that into js string builtins once more.
+     inactive [stringref proposal], with two main differences: `stringref` is a
+     subtype of `externref` rather than `anyref`, and there are no `stringview`
+     types. `stringview_wtf16.get_codeunit` and `stringview_wtf16.slice` take
+     `stringref` directly in both the IR and binary format without emitting
+     `string.as_wtf16`, though `string.as_wtf16` is still accepted and ignored
+     when reading. These choices simplify optimizing code that uses [js string
+     builtins], which Binaryen can "lift" into stringref in its internal IR,
+     optimize (for example, a concatenation of "a" and "b" can be optimized at
+     compile time to "ab"), and then "lower" back into js string builtins.
 
  * Blocks
 
@@ -225,7 +228,7 @@ Notes when working with Binaryen IR:
    limitation is that when we optimize we modify nodes, so if they appear more
    than once in the tree, a change in one place can appear in another
    incorrectly.
- * For similar reasons, nodes should not appear in more than one functions.
+ * For similar reasons, nodes should not appear in more than one function.
 
 ### Intrinsics
 
@@ -360,7 +363,7 @@ overview of some of the relevant ones:
   present in a local. (Overlaps with CoalesceLocals; this achieves the specific
   operation just mentioned without all the other work CoalesceLocals does, and
   therefore is useful in other places in the optimization pipeline.)
-* **RemoveUnsedBrs** - Key "minor control flow optimizations" pass, including
+* **RemoveUnusedBrs** - Key "minor control flow optimizations" pass, including
   jump threading and various transforms that can get rid of a `br` or `br_table`
   (like turning a `block` with a `br` in the middle into an `if` when possible).
 * **RemoveUnusedModuleElements** - "Global DCE", an LTO pass that removes
@@ -402,7 +405,8 @@ etc.
 
 ## Building
 
-Binaryen uses git submodules (at time of writing just for gtest), so before you build you will have to initialize the submodules:
+Binaryen uses git submodules (such as gtest and the WebAssembly spec testsuite),
+so before you build you will have to initialize the submodules:
 
 ```bash
 git submodule init
@@ -566,7 +570,7 @@ import { add } from "./hello_world.mjs";
 console.log('the sum of 1 and 2 is:', add(1, 2));
 ```
 
-The run this (note that you need a new enough Node.js with ES6 module
+Then run this (note that you need a new enough Node.js with ES6 module
 support):
 
 ```bash
@@ -575,12 +579,12 @@ $ node --experimental-modules main.mjs
 the sum of 1 and 2 is: 3
 ```
 
-Things keep to in mind with wasm2js's output:
+Things to keep in mind with wasm2js's output:
 
  * You should run wasm2js with optimizations for release builds, using `-O`
    or another optimization level. That will optimize along the entire pipeline
-   (wasm and JS). It won't do everything a JS minifer would, though, like
-   minify whitespace, so you should still run a normal JS minifer afterwards.
+   (wasm and JS). It won't do everything a JS minifier would, though, like
+   minify whitespace, so you should still run a normal JS minifier afterwards.
  * It is not possible to match WebAssembly semantics 100% precisely with fast
    JavaScript code. For example, every load and store may trap, and to make
    JavaScript do the same we'd need to add checks everywhere, which would be
@@ -652,10 +656,10 @@ trying to eval main
 ```
 
 The logging shows us managing to eval part of `main()`, but not all of it, as
-expected: We can eval the first `global.get`, but then we stop at the call to
+expected: We can eval the first `global.set`, but then we stop at the call to
 the imported function (because we don't know what that function will be when the
 wasm is actually run in a VM later). Note how in the output wasm the global's
-value has been updated from 0 to 1, and that the first `global.get` has been
+value has been updated from 0 to 1, and that the first `global.set` has been
 removed: the wasm is now in a state that, when we run it in a VM, will seamlessly
 continue to run from the point at which `wasm-ctor-eval` stopped.
 
@@ -767,7 +771,7 @@ this JS code to instantiate and connect them at runtime:
 var first = await fetch("a.wasm");
 first = new WebAssembly.Module(first);
 
-// Compile the first module.
+// Compile the second module.
 var second = await fetch("b.wasm");
 second = new WebAssembly.Module(second);
 
@@ -863,8 +867,8 @@ The `check.py` script supports some options:
    them all. To see what tests are available, run `./check.py --list-suites`.
  * Some tests require `emcc` or `nodejs` in the path. They will not run if the
    tool cannot be found, and you'll see a warning.
- * We have tests from upstream in `tests/spec`, in git submodules. Running
-   `./check.py` should update those.
+ * We have tests from upstream in `test/spec/testsuite`, as a git submodule
+   (initialized with `git submodule update --init`).
 
 Note that we are trying to gradually port the legacy wasm-opt tests to use `lit`
 and `filecheck` as we modify them. For `passes` tests that output wast, this
@@ -883,7 +887,7 @@ Non-lit tests can also be automatically updated in most cases. See
 
 The Binaryen test suite is written in Python and requires Python >= 3.10.
 
-Additional dependencies (such as the `lit` test runner) are specifed in
+Additional dependencies (such as the `lit` test runner) are specified in
 `requirements-dev.txt`.  Run `pip3 install -r requirements-dev.txt` to install
 these. Note that you need to have the location `pip` installs to in your `$PATH`
 (on linux, `~/.local/bin`).
@@ -913,7 +917,7 @@ a possible bug. See [the wiki page](https://github.com/WebAssembly/binaryen/wiki
    which means there is a single copy of each string in memory, string
    comparisons are just a pointer comparison, etc.
  * **Allocate in arenas**: Based on experience with other
-   optimizing/transformating toolchains, it's not worth the overhead to
+   optimizing/transforming toolchains, it's not worth the overhead to
    carefully track memory of individual nodes. Instead, we allocate all elements
    of a module in an arena, and the entire arena can be freed when the module is
    no longer needed.
@@ -923,7 +927,7 @@ a possible bug. See [the wiki page](https://github.com/WebAssembly/binaryen/wiki
 ### Source Maps
 
 Binaryen can read and write source maps (see the `-ism` and `-osm` flags to
-`wasm-opt`). It can also read and read source map annotations in the text
+`wasm-opt`). It can also read and write source map annotations in the text
 format, that is,
 
 ```wat
@@ -992,7 +996,7 @@ next sibling:
 ```
 
 You can prevent the propagation of debug info by explicitly mentioning
-that an expression has not debug info using the annotation `;;@` with
+that an expression has no debug info using the annotation `;;@` with
 nothing else:
 ```wat
 ;;@ src.cpp:100:33
@@ -1005,7 +1009,7 @@ nothing else:
  (i32.const 7)
 )
 ```
-This stops the propagatation to children and siblings as well. So,
+This stops the propagation to children and siblings as well. So,
 expression `(i32.const 7)` does not have any debug info either.
 
 There is no shorthand in the binary format. That is, roundtripping (writing and
