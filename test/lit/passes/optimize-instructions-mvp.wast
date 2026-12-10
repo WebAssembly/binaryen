@@ -3,6 +3,10 @@
 
 (module
   ;; CHECK:      (type $0 (func (param i32 i64)))
+
+  ;; CHECK:      (import "a" "b" (func $import (result i32)))
+  (import "a" "b" (func $import (result i32)))
+
   (type $0 (func (param i32 i64)))
 
   (memory 0)
@@ -19777,6 +19781,575 @@
         )
       )
       (i32.const 1)
+    )
+  )
+
+  ;; A signed range check whose lower bound is zero becomes one unsigned
+  ;; comparison when the upper bound is known to be non-negative.
+
+  ;; CHECK:      (func $or-ge (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-ge (param $x i32) (result i32)
+    ;; (x <s 0) | (x >=s 100)   ==>   x >=u 100
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-gt-i64 (param $x i64) (result i32)
+  ;; CHECK-NEXT:  (i64.gt_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i64.const 255)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-gt-i64 (param $x i64) (result i32)
+    ;; (x <s 0) | (x >s 255)   ==>   x >u 255
+    (i32.or
+      (i64.lt_s (local.get $x) (i64.const 0))
+      (i64.gt_s (local.get $x) (i64.const 255))
+    )
+  )
+
+  ;; CHECK:      (func $and-lt (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.lt_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $and-lt (param $x i32) (result i32)
+    ;; (x >=s 0) & (x <s 100)   ==>   x <u 100
+    (i32.and
+      (i32.ge_s (local.get $x) (i32.const 0))
+      (i32.lt_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $and-le-i64 (param $x i64) (result i32)
+  ;; CHECK-NEXT:  (i64.le_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i64.const 255)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $and-le-i64 (param $x i64) (result i32)
+    ;; (x >=s 0) & (x <=s 255)   ==>   x <=u 255
+    (i32.and
+      (i64.ge_s (local.get $x) (i64.const 0))
+      (i64.le_s (local.get $x) (i64.const 255))
+    )
+  )
+
+  ;; CHECK:      (func $or-upper-first (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-upper-first (param $x i32) (result i32)
+    ;; The two checks can be in either order.
+    (i32.or
+      (i32.ge_s (local.get $x) (i32.const 100))
+      (i32.lt_s (local.get $x) (i32.const 0))
+    )
+  )
+
+  ;; CHECK:      (func $or-masked-bound (param $x i32) (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (i32.le_u
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (local.get $n)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-masked-bound (param $x i32) (param $n i32) (result i32)
+    ;; The bound is not constant, but its sign bit is known to be zero.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s
+        (local.get $x)
+        (i32.and (local.get $n) (i32.const 65535))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-on-left (param $x i32) (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (i32.le_u
+  ;; CHECK-NEXT:   (i32.shr_u
+  ;; CHECK-NEXT:    (local.get $n)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-on-left (param $x i32) (param $n i32) (result i32)
+    ;; n <=s x is another way to write x >=s n.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.le_s
+        (i32.shr_u (local.get $n) (i32.const 1))
+        (local.get $x)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-on-left-order (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.tee $temp
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-on-left-order (param $n i32) (result i32)
+    (local $temp i32)
+    ;; As above, with calls in x and in the bound. The calls must stay in the
+    ;; same order: x, then the bound.
+    (i32.or
+      (i32.lt_s (local.tee $temp (call $import)) (i32.const 0))
+      (i32.le_s
+        (i32.and (call $import) (i32.const 65535))
+        (local.get $temp)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $and-bound-on-left-upper-first (param $x i32) (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (i32.gt_u
+  ;; CHECK-NEXT:   (i32.shr_u
+  ;; CHECK-NEXT:    (local.get $n)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $and-bound-on-left-upper-first (param $x i32) (param $n i32) (result i32)
+    (i32.and
+      (i32.gt_s
+        (i32.shr_u (local.get $n) (i32.const 1))
+        (local.get $x)
+      )
+      (i32.ge_s (local.get $x) (i32.const 0))
+    )
+  )
+
+  ;; CHECK:      (func $or-tee (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.tee $temp
+  ;; CHECK-NEXT:    (i32.add
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-tee (param $x i32) (result i32)
+    (local $temp i32)
+    ;; The first x is a tee that the second one reads. The tee is kept.
+    (i32.or
+      (i32.lt_s
+        (local.tee $temp (i32.add (local.get $x) (i32.const 1)))
+        (i32.const 0)
+      )
+      (i32.ge_s (local.get $temp) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-negative-bound (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const -100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-negative-bound (param $x i32) (result i32)
+    ;; A negative bound: x <s 0 does not imply x >=u bound. Not optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (i32.const -100))
+    )
+  )
+
+  ;; CHECK:      (func $or-unknown-bound (param $x i32) (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (local.get $n)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-unknown-bound (param $x i32) (param $n i32) (result i32)
+    ;; The bound may be negative. Not optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (local.get $n))
+    )
+  )
+
+  ;; CHECK:      (func $or-different-values (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $y)
+  ;; CHECK-NEXT:    (i32.const 100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-different-values (param $x i32) (param $y i32) (result i32)
+    ;; Two different values. Not optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $y) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-calls (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (i32.const 100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-calls (result i32)
+    ;; Two calls may return two values. Not optimized.
+    (i32.or
+      (i32.lt_s (call $import) (i32.const 0))
+      (i32.ge_s (call $import) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-writes-x (param $x i32) (param $n i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (local.tee $x
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $n)
+  ;; CHECK-NEXT:      (i32.const 65535)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-writes-x (param $x i32) (param $n i32) (result i32)
+    ;; The bound executes between the two reads of x and writes it, so they
+    ;; are different values. Not optimized.
+    (i32.or
+      (i32.ge_s
+        (local.get $x)
+        (local.tee $x (i32.and (local.get $n) (i32.const 65535)))
+      )
+      (i32.lt_s (local.get $x) (i32.const 0))
+    )
+  )
+
+  ;; CHECK:      (func $or-lower-bound-not-zero (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const -1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-lower-bound-not-zero (param $x i32) (result i32)
+    ;; Not optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const -1))
+      (i32.ge_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-wrong-direction (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.le_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-wrong-direction (param $x i32) (result i32)
+    ;; (x <s 0) | (x <s 100) is not a range check. Not optimized by this rule.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.le_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-gt (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.gt_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-gt (param $x i32) (result i32)
+    ;; (x <s 0) | (x >s 100)   ==>   x >u 100
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.gt_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $and-le (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.le_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i32.const 100)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $and-le (param $x i32) (result i32)
+    ;; (x >=s 0) & (x <=s 100)   ==>   x <=u 100
+    (i32.and
+      (i32.ge_s (local.get $x) (i32.const 0))
+      (i32.le_s (local.get $x) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $and-lt-i64 (param $x i64) (result i32)
+  ;; CHECK-NEXT:  (i64.lt_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (i64.const 255)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $and-lt-i64 (param $x i64) (result i32)
+    ;; (x >=s 0) & (x <s 255)   ==>   x <u 255
+    (i32.and
+      (i64.ge_s (local.get $x) (i64.const 0))
+      (i64.lt_s (local.get $x) (i64.const 255))
+    )
+  )
+
+  ;; CHECK:      (func $and-zero-bound (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $and-zero-bound (param $x i32) (result i32)
+    ;; (x >=s 0) & (x <s 0) becomes x <u 0, which is never true.
+    (i32.and
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (i32.const 0))
+    )
+  )
+
+  ;; CHECK:      (func $or-upper-first-tee (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.tee $temp
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-upper-first-tee (result i32)
+    (local $temp i32)
+    ;; The upper check comes first and x is on its left. The tee keeps the
+    ;; checks in this order. Both calls must stay, in the same order: x, then
+    ;; the bound.
+    (i32.or
+      (i32.ge_s
+        (local.tee $temp (call $import))
+        (i32.and (call $import) (i32.const 65535))
+      )
+      (i32.lt_s (local.get $temp) (i32.const 0))
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-on-left-writes-x (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.le_s
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $x
+  ;; CHECK-NEXT:      (i32.const 200)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-on-left-writes-x (param $x i32) (result i32)
+    ;; The bound executes between the two reads of x and writes it. For x = 0
+    ;; this returns 1, and x >=u 100 with the first x would return 0. Not
+    ;; optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.le_s
+        (block (result i32)
+          (local.set $x (i32.const 200))
+          (i32.const 100)
+        )
+        (local.get $x)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-branches (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (block $out (result i32)
+  ;; CHECK-NEXT:   (i32.le_u
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (br_if $out
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:       (local.get $y)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-branches (param $x i32) (param $y i32) (result i32)
+    ;; The bound executes between the two reads of x and may branch out. If it
+    ;; branches then the second x is not read anyway, so this is optimized, and
+    ;; the branch is kept.
+    (block $out (result i32)
+      (i32.or
+        (i32.lt_s (local.get $x) (i32.const 0))
+        (i32.le_s
+          (block (result i32)
+            (drop (br_if $out (i32.const 1) (local.get $y)))
+            (i32.const 100)
+          )
+          (local.get $x)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $or-second-tee (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.tee $temp
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.tee $temp
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 100)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-second-tee (param $x i32) (result i32)
+    (local $temp i32)
+    ;; The second x writes a local, so it cannot be removed. Not optimized.
+    (i32.or
+      (i32.lt_s (local.tee $temp (local.get $x)) (i32.const 0))
+      (i32.ge_s (local.tee $temp (local.get $x)) (i32.const 100))
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-local (param $x i32) (param $m i32) (result i32)
+  ;; CHECK-NEXT:  (local $n i32)
+  ;; CHECK-NEXT:  (local.set $n
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (local.get $m)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.ge_u
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (local.get $n)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-local (param $x i32) (param $m i32) (result i32)
+    (local $n i32)
+    ;; The bound is a local that only ever holds 16 bits.
+    (local.set $n (i32.and (local.get $m) (i32.const 65535)))
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (local.get $n))
+    )
+  )
+
+  ;; CHECK:      (func $or-bound-local-may-be-negative (param $x i32) (param $m i32) (result i32)
+  ;; CHECK-NEXT:  (local $n i32)
+  ;; CHECK-NEXT:  (local.set $n
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (local.get $m)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $n
+  ;; CHECK-NEXT:     (local.get $m)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (local.get $n)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-bound-local-may-be-negative (param $x i32) (param $m i32) (result i32)
+    (local $n i32)
+    ;; As above, but another write to the local may set its sign bit. Not
+    ;; optimized.
+    (local.set $n (i32.and (local.get $m) (i32.const 65535)))
+    (if
+      (local.get $x)
+      (then
+        (local.set $n (local.get $m))
+      )
+    )
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (local.get $n))
     )
   )
 )

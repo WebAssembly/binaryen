@@ -889,6 +889,9 @@ struct OptimizeInstructions
     }
 
     if (curr->op == AndInt32 || curr->op == OrInt32) {
+      if (auto* ret = combineRangeCheck(curr)) {
+        return replaceCurrent(ret);
+      }
       if (curr->op == AndInt32) {
         if (auto* ret = combineAnd(curr)) {
           return replaceCurrent(ret);
@@ -4103,6 +4106,96 @@ private:
       return builder.makeIf(
         left, right, builder.makeConst(Literal(int32_t(0))));
     }
+  }
+
+  // A signed range check whose lower bound is zero can be done with a single
+  // unsigned comparison when the upper bound is known to be non-negative:
+  //
+  //   (x <s 0)  | (x >=s n)    ==>    x >=u n
+  //   (x <s 0)  | (x >s n)     ==>    x >u n
+  //   (x >=s 0) & (x <s n)     ==>    x <u n
+  //   (x >=s 0) & (x <=s n)    ==>    x <=u n
+  //
+  // A negative x is large as an unsigned value, and for a non-negative x both
+  // comparisons agree. The checks may be in either order, with x on either
+  // side of the upper one.
+  Expression* combineRangeCheck(Binary* curr) {
+    assert(curr->op == AndInt32 || curr->op == OrInt32);
+
+    using namespace Abstract;
+
+    auto* left = curr->left->dynCast<Binary>();
+    auto* right = curr->right->dynCast<Binary>();
+    if (!left || !right) {
+      return nullptr;
+    }
+    bool isOr = curr->op == OrInt32;
+
+    for (auto* lower : {left, right}) {
+      auto* upper = lower == left ? right : left;
+      auto type = lower->left->type;
+      if (!type.isInteger() || upper->left->type != type ||
+          upper->right->type != type) {
+        continue;
+      }
+
+      // The lower check is x <s 0 in an or, and x >=s 0 in an and.
+      auto* zero = lower->right->dynCast<Const>();
+      if (!zero || !zero->value.isZero() ||
+          lower->op != getBinary(type, isOr ? LtS : GeS)) {
+        continue;
+      }
+
+      // The upper check is true for large x in an or (x >=s n, x >s n) and for
+      // small x in an and (x <s n, x <=s n). If x is on the right then the
+      // operation is the reverse one (n <=s x, etc.).
+      auto isOneOf = [&](Op a, Op b) {
+        return upper->op == getBinary(type, a) ||
+               upper->op == getBinary(type, b);
+      };
+      bool xOnLeft = isOr ? isOneOf(GeS, GtS) : isOneOf(LtS, LeS);
+      bool xOnRight = isOr ? isOneOf(LeS, LtS) : isOneOf(GtS, GeS);
+      if (!xOnLeft && !xOnRight) {
+        continue;
+      }
+      auto*& upperX = xOnLeft ? upper->left : upper->right;
+      auto* bound = xOnLeft ? upper->right : upper->left;
+
+      // The bound must be known to be non-negative, that is, its sign bit must
+      // be zero.
+      if (bits.getMaxBits(bound) >= getBitsForType(type)) {
+        continue;
+      }
+
+      // We remove the second read of x. The bound may run between the two
+      // reads, so it must not change what the second one reads. The second
+      // read has no effects we must keep (areConsecutiveInputsEqualAndFoldable
+      // checks), so if the bound branches away, nothing is lost.
+      bool lowerFirst = lower == left;
+      auto* firstX = lowerFirst ? lower->left : upperX;
+      auto* secondX = lowerFirst ? upperX : lower->left;
+      bool boundInBetween = lowerFirst != xOnLeft;
+      if (boundInBetween && effects(bound).orderedBefore(effects(secondX))) {
+        continue;
+      }
+      if (!areConsecutiveInputsEqualAndFoldable(firstX, secondX)) {
+        continue;
+      }
+
+      // Reuse the upper check, with the first x in it (the first x may be a
+      // tee that the second one reads). x and the bound keep their order.
+      upper->op = makeUnsignedBinaryOp(upper->op);
+      if (lowerFirst && !xOnLeft) {
+        // The order was x, 0, n, x. Reverse the check so that x stays first.
+        upper->op = reverseRelationalOp(upper->op);
+        upper->left = firstX;
+        upper->right = bound;
+      } else {
+        upperX = firstX;
+      }
+      return upper;
+    }
+    return nullptr;
   }
 
   // We can combine `and` operations, e.g.

@@ -5775,7 +5775,7 @@
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:     (i32.ge_s
   ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:      (i32.const -2)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -5802,7 +5802,7 @@
   ;; OPTIN-NEXT:     )
   ;; OPTIN-NEXT:     (i32.ge_s
   ;; OPTIN-NEXT:      (local.get $x)
-  ;; OPTIN-NEXT:      (i32.const 0)
+  ;; OPTIN-NEXT:      (i32.const -2)
   ;; OPTIN-NEXT:     )
   ;; OPTIN-NEXT:    )
   ;; OPTIN-NEXT:   )
@@ -5817,9 +5817,11 @@
   ;; OPTIN-NEXT:  )
   ;; OPTIN-NEXT: )
   (func $three.contradiction.middle (param $x i32)
-    ;; First we set x == 0, then x < 0, then x >= 0. The first two are a
+    ;; First we set x == 0, then x < 0, then x >= -2. The first two are a
     ;; contradiction. We should not error (after a contradiction, we should not
-    ;; apply further constraints), and can optimize away the if body.
+    ;; apply further constraints), and can optimize away the if body. (The last
+    ;; two are not a contradiction by themselves, so optimize-instructions
+    ;; leaves them for us in the OPTIN run.)
     (if
       (i32.and
         (i32.eqz
@@ -5832,7 +5834,7 @@
           )
           (i32.ge_s
             (local.get $x)
-            (i32.const 0)
+            (i32.const -2)
           )
         )
       )
