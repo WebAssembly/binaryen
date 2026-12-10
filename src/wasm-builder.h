@@ -20,6 +20,7 @@
 #include "ir/manipulation.h"
 #include "parsing.h"
 #include "wasm.h"
+#include <concepts>
 #include <optional>
 
 namespace wasm {
@@ -206,11 +207,7 @@ public:
   }
 
   template<typename T>
-  using bool_if_not_expr_t =
-    std::enable_if_t<std::negation_v<std::is_convertible<T, Expression*>>,
-                     bool>;
-
-  template<typename T, bool_if_not_expr_t<T> = true>
+    requires(!std::convertible_to<T, Expression*>)
   Block* makeBlock(const T& items, std::optional<Type> type = std::nullopt) {
     auto* ret = wasm.allocator.alloc<Block>();
     ret->list.set(items);
@@ -218,7 +215,8 @@ public:
     return ret;
   }
 
-  template<typename T, bool_if_not_expr_t<T> = true>
+  template<typename T>
+    requires(!std::convertible_to<T, Expression*>)
   Block* makeBlock(Name name,
                    const T& items,
                    std::optional<Type> type = std::nullopt) {

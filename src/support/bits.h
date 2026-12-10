@@ -20,6 +20,7 @@
 #include <array>
 #include <bit>
 #include <climits>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
@@ -36,25 +37,25 @@ bool isPowerOf2InvertibleFloat(double);
 uint32_t log2(uint32_t v);
 uint32_t pow2(uint32_t v);
 
-template<
-  typename T,
-  typename std::enable_if<
-    std::is_same<T, typename std::array<uint8_t, std::tuple_size<T>::value>>::
-      value,
-    bool>::type = true>
+namespace detail {
+
+template<typename T> inline constexpr bool is_byte_array_v = false;
+template<size_t N>
+inline constexpr bool is_byte_array_v<std::array<uint8_t, N>> = true;
+
+} // namespace detail
+
+template<typename T>
+  requires detail::is_byte_array_v<T>
 void writeLE(T val, void* ptr) {
   memcpy(ptr, val.data(), sizeof(T));
 }
 
-template<typename T,
-         typename std::enable_if<std::is_integral<T>::value, bool>::type = true>
-void writeLE(T val, void* ptr) {
+template<std::integral T> void writeLE(T val, void* ptr) {
   if constexpr (std::endian::native == std::endian::little) {
     memcpy(ptr, &val, sizeof(T));
   } else {
-    auto v = typename std::conditional<std::is_signed<T>::value,
-                                       typename std::make_unsigned<T>::type,
-                                       T>::type(val);
+    auto v = std::make_unsigned_t<T>(val);
     unsigned char* buf = reinterpret_cast<unsigned char*>(ptr);
 #pragma GCC unroll 10
     for (size_t i = 0; i < sizeof(T); ++i) {
@@ -63,29 +64,21 @@ void writeLE(T val, void* ptr) {
   }
 }
 
-template<
-  typename T,
-  typename std::enable_if<
-    std::is_same<T, typename std::array<uint8_t, std::tuple_size<T>::value>>::
-      value,
-    bool>::type = true>
+template<typename T>
+  requires detail::is_byte_array_v<T>
 T readLE(const void* ptr) {
   T v;
   memcpy(v.data(), ptr, sizeof(T));
   return v;
 }
 
-template<typename T,
-         typename std::enable_if<std::is_integral<T>::value, bool>::type = true>
-T readLE(const void* ptr) {
+template<std::integral T> T readLE(const void* ptr) {
   if constexpr (std::endian::native == std::endian::little) {
     T v;
     memcpy(&v, ptr, sizeof(T));
     return v;
   } else {
-    using TU = typename std::conditional<std::is_signed<T>::value,
-                                         typename std::make_unsigned<T>::type,
-                                         T>::type;
+    using TU = std::make_unsigned_t<T>;
     TU v = 0;
     const unsigned char* buf = reinterpret_cast<const unsigned char*>(ptr);
 #pragma GCC unroll 10
