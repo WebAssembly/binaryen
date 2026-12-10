@@ -675,7 +675,10 @@ struct ConstraintAnalysis
         constraints.approximateAnd(
           set->index, Constraint{Abstract::RefTest, {set->value->type}});
       }
-    } else if (auto* cast = curr->dynCast<RefCast>()) {
+      return;
+    }
+
+    if (auto* cast = curr->dynCast<RefCast>()) {
       if (cast->type.isRef()) {
         if (auto local = getLocal(cast->ref);
             local && relevantLocals[*local] &&
