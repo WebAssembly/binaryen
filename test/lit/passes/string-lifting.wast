@@ -268,7 +268,7 @@
   ;; CHECK-NEXT: )
   (func $return_call_in_if (param $c i32) (param $a externref) (param $b externref) (result externref)
     ;; Lifting return_call inside an if without else must wrap it in return so
-    ;; the branch stays unreachable rather than returning a value.
+    ;; the branch stays unreachable rather than yielding a value.
     (if
       (local.get $c)
       (then
