@@ -2755,8 +2755,7 @@ public:
         }
         std::stringstream wtf16;
         String::writeWTF16CodePoint(wtf16, codePoint);
-        std::string str = wtf16.str();
-        return Literal(str);
+        return Literal(wtf16.view());
       }
       default:
         // TODO: others

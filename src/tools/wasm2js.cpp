@@ -808,8 +808,8 @@ void AssertionEmitter::emit() {
         funcNameS << ASM_FUNC << i;
         std::stringstream moduleNameS;
         moduleNameS << "ret" << ASM_FUNC << i;
-        Name funcName(funcNameS.str());
-        asmModule = Name(moduleNameS.str());
+        Name funcName(funcNameS.view());
+        asmModule = Name(moduleNameS.view());
         emitWasm(*wasm, out, flags, options.passOptions, funcName);
       } else {
         Fatal() << "unsupported quoted module on line " << script[i].line;

@@ -759,7 +759,7 @@ public:
     bb.print(ss);
     ss << "\n";
 
-    Fatal() << ss.str();
+    Fatal() << ss.view();
   }
 
   // Checks transfer function relevant properties given a CFG and three input

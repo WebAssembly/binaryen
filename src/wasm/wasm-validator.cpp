@@ -5551,9 +5551,9 @@ bool WasmValidator::validate(Module& module, Flags flags) {
   // Print all the data.
   if (!info.valid.load() && !info.quiet) {
     for (auto& func : module.functions) {
-      std::cerr << info.getStream(func.get()).str();
+      std::cerr << info.getStream(func.get()).view();
     }
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }
@@ -5570,8 +5570,8 @@ bool WasmValidator::validate(Function* func, Module& module, Flags flags) {
   FunctionValidator(module, &info).validate(func);
   // print all the data
   if (!info.valid.load() && !info.quiet) {
-    std::cerr << info.getStream(func).str();
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(func).view();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }

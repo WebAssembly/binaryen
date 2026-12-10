@@ -39,7 +39,7 @@ inline std::string wasm2cMangle(Name name, Signature sig) {
       mangled += escapePrefix;
       std::stringstream ss;
       ss << std::hex << std::uppercase << unsigned(c);
-      mangled += ss.str();
+      mangled += ss.view();
     }
   }
 
