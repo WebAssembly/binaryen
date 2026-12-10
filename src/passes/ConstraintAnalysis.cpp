@@ -537,25 +537,22 @@ struct ConstraintAnalysis
 
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
                                                 bool physicalSuccessor) {
-    // The constraint on that local depends on the op.
+    auto local = getLocal(brOn->ref);
+    if (!local) {
+      return {};
+    }
+
+    // The constraint on that local depends on the op and (similar to Break) the
+    // successor.
     if (brOn->op == BrOnNull || brOn->op == BrOnNonNull) {
-      // parseCondition can parse more things than a local.get, which is all we
-      // handle here, but there is no other valid IR that can appear there, so
-      // we can reuse it.
-      auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
-      // Negate depending on the op and (similar to Break) the successor.
-      if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
-        parsed.negate();
-      }
-      return parsed;
+      auto op = (brOn->op == BrOnNull) ^ physicalSuccessor ? Abstract::Eq
+                                                           : Abstract::Ne;
+      auto value = Literal::makeZero(brOn->ref->type);
+      return {LocalConstraint{*local, Constraint{op, {value}}}};
     }
 
     if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
       assert(!brOn->desc);
-      auto local = getLocal(brOn->ref);
-      if (!local) {
-        return {};
-      }
       auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
                   ? Abstract::NotRefTest
                   : Abstract::RefTest;
