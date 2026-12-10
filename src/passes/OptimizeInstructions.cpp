@@ -39,7 +39,6 @@
 #include <ir/match.h>
 #include <ir/ordering.h>
 #include <ir/properties.h>
-#include <ir/type-updating.h>
 #include <ir/utils.h>
 #include <pass.h>
 #include <support/stdckdint.h>
@@ -1445,8 +1444,6 @@ struct OptimizeInstructions
       return;
     }
 
-    auto features = getModule()->features;
-
     // It is possible the target is not a function reference, but we can infer
     // the fallthrough value there. It takes more work to optimize this case,
     // but it is pretty important to allow a call_ref to become a fast direct
@@ -1476,32 +1473,15 @@ struct OptimizeInstructions
 
       // In the presence of operands, we must execute the code in curr->target
       // after the last operand and before the call happens. Interpose at the
-      // last operand:
-      //
-      // (call ref.func-from-curr->target)
-      //  (operand1)
-      //  (..)
-      //  (operandN-1)
-      //  (block
-      //   (local.set $temp (operandN))
-      //   (drop curr->target)
-      //   (local.get $temp)
-      //  )
-      // )
+      // last operand using getResultOfFirst so we avoid a scratch local when
+      // reordering is safe.
       auto* lastOperand = curr->operands.back();
-      auto lastOperandType = lastOperand->type;
-      if (lastOperandType == Type::unreachable) {
+      if (lastOperand->type == Type::unreachable) {
         // The call_ref is not reached; leave this for DCE.
         return;
       }
-      Index tempLocal = builder.addVar(
-        getFunction(),
-        TypeUpdating::getValidLocalType(lastOperandType, features));
-      auto* set = builder.makeLocalSet(tempLocal, lastOperand);
-      auto* drop = builder.makeDrop(curr->target);
-      auto* get = TypeUpdating::fixLocalGet(
-        builder.makeLocalGet(tempLocal, lastOperandType), *getModule());
-      curr->operands.back() = builder.makeBlock({set, drop, get});
+      curr->operands.back() =
+        getResultOfFirst(lastOperand, builder.makeDrop(curr->target));
       replaceCurrent(builder.makeCall(
         ref->func, curr->operands, curr->type, curr->isReturn));
       return;
@@ -1782,8 +1762,12 @@ struct OptimizeInstructions
   }
 
   Expression* getResultOfFirst(Expression* first, Expression* second) {
-    return wasm::getResultOfFirst(
-      first, second, getFunction(), getModule(), getPassOptions());
+    return wasm::getResultOfFirst(first,
+                                  second,
+                                  getFunction(),
+                                  getModule(),
+                                  getPassOptions(),
+                                  neverReorder);
   }
 
   // Optimize an instruction and the reference it operates on, under the
@@ -3756,24 +3740,17 @@ private:
       if (matches(curr, select(any(&ifTrue), any(&ifFalse), any(&c)))) {
         // Check if the values are identical and we can keep just the first one.
         if (areConsecutiveInputsEqualAndFoldable(ifTrue, ifFalse)) {
+          // We generally skip optimizing unreachable selects, but an
+          // optimization on the children might have made them newly
+          // unreachable.
+          if (!ifTrue->type.isConcrete()) {
+            return nullptr;
+          }
           // We can keep just the ifTrue branch, but we need to move its value
           // past the condition. If there are side effects that force us to use
           // a scratch local, then it is probably worth the extra local to
           // execute the value expression once instead of twice.
-          if (canReorder(ifTrue, c)) {
-            return builder.makeSequence(builder.makeDrop(c), ifTrue);
-          }
-          // We generally skip optimizing unreachable selects, but an
-          // optimization on the children might have made them newly
-          // unreachable. We cannot create a scratch local in that case.
-          if (!ifTrue->type.isConcrete()) {
-            return nullptr;
-          }
-          auto scratch = builder.addVar(getFunction(), ifTrue->type);
-          return builder.makeBlock(
-            {builder.makeLocalSet(scratch, ifTrue),
-             builder.makeDrop(c),
-             builder.makeLocalGet(scratch, ifTrue->type)});
+          return getResultOfFirst(ifTrue, builder.makeDrop(c));
         }
         // Otherwise, check if the values are identical, but we would have to
         // keep both. In this case the benefit is less, so we only optimize if
