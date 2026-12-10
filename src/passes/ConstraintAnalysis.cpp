@@ -219,7 +219,6 @@ struct ConstraintAnalysis
   void visitRefEq(RefEq* curr) { addAction(); }
   void visitRefIsNull(RefIsNull* curr) { addAction(); }
   void visitRefTest(RefTest* curr) { addAction(); }
-  void visitRefCast(RefCast* curr) { addAction(); }
   // TODO: Visit RefAs (RefAsNonNull) to remove redundant ref.as_non_null when
   // constraints prove the value is non-null (e.g. inside the else arm of
   // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
@@ -317,6 +316,10 @@ struct ConstraintAnalysis
   void visitArrayRMW(ArrayRMW* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayCmpxchg(ArrayCmpxchg* curr) { trapOnNull(curr, curr->ref); }
   void visitRefCast(RefCast* curr) {
+    // Add an action, as casts in a basic block can prove a local has a
+    // particular type.
+    addAction();
+
     // Casts to non-null, trap on null.
     if (curr->type.isNonNullableRef()) {
       trapOnNull(curr, curr->ref);
