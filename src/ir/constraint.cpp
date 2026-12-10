@@ -552,7 +552,6 @@ bool isImmediateContradiction(const Constraint& c) {
 
   auto* cc = std::get_if<Literal>(&c.term);
   if (!cc) {
-    // Only operations on constants can be immediate contradictions.
     return false;
   }
 
