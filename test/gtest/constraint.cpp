@@ -2424,6 +2424,7 @@ TEST(ConstraintTest, ParseProvenBounds) {
 }
 
 TEST(ConstraintTest, TestRefTest) {
+  // Build a supertype, a subtype, and an unrelated other type.
   TypeBuilder tb(3);
   tb[0] = Struct({Field(Type::i32, Immutable)});
   tb[0].setOpen();

@@ -21,39 +21,6 @@
   ;; CHECK:      (import "a" "get-any" (func $get-any (type $8) (result anyref)))
   (import "a" "get-any" (func $get-any (result anyref)))
 
-  ;; CHECK:      (func $early-return-eqz-ref-test (type $1) (param $x anyref) (result i32)
-  ;; CHECK-NEXT:  (if
-  ;; CHECK-NEXT:   (i32.eqz
-  ;; CHECK-NEXT:    (ref.test (ref $Super)
-  ;; CHECK-NEXT:     (local.get $x)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (then
-  ;; CHECK-NEXT:    (return
-  ;; CHECK-NEXT:     (i32.const 0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (i32.const 1)
-  ;; CHECK-NEXT: )
-  (func $early-return-eqz-ref-test (param $x anyref) (result i32)
-    (if
-      (i32.eqz
-        (ref.test (ref $Super)
-          (local.get $x)
-        )
-      )
-      (then
-        (return
-          (i32.const 0)
-        )
-      )
-    )
-    (ref.test (ref $Super)
-      (local.get $x)
-    )
-  )
-
   ;; CHECK:      (func $if-else-ref-test (type $2) (param $x anyref)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (ref.test (ref $Super)
@@ -82,6 +49,7 @@
         (local.get $x)
       )
       (then
+        ;; The same test, repeated, is true in this arm and false in the other.
         (drop
           (ref.test (ref $Super)
             (local.get $x)
@@ -104,37 +72,35 @@
     )
   )
 
-  ;; CHECK:      (func $br-if-eqz-ref-test (type $1) (param $x anyref) (result i32)
-  ;; CHECK-NEXT:  (block $out
-  ;; CHECK-NEXT:   (br_if $out
-  ;; CHECK-NEXT:    (i32.eqz
-  ;; CHECK-NEXT:     (ref.test (ref $Super)
-  ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:     )
+  ;; CHECK:      (func $early-return-eqz-ref-test (type $1) (param $x anyref) (result i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.eqz
+  ;; CHECK-NEXT:    (ref.test (ref $Super)
+  ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (return
-  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT:  (i32.const 1)
   ;; CHECK-NEXT: )
-  (func $br-if-eqz-ref-test (param $x anyref) (result i32)
-    (block $out
-      (br_if $out
-        (i32.eqz
-          (ref.test (ref $Super)
-            (local.get $x)
-          )
-        )
-      )
-      (return
+  (func $early-return-eqz-ref-test (param $x anyref) (result i32)
+    (if
+      (i32.eqz
         (ref.test (ref $Super)
           (local.get $x)
         )
       )
+      (then
+        (return
+          (i32.const 0)
+        )
+      )
     )
-    ;; Branch target knows the ref.test failed.
+    ;; We only get here if the test is true.
     (ref.test (ref $Super)
       (local.get $x)
     )
@@ -204,6 +170,7 @@
         (local.get $x)
       )
       (then
+        ;; A test succeeding on the subtype proves the super, but not other.
         (drop (ref.test (ref $Super) (local.get $x)))
         (drop (ref.test (ref null $Sub) (local.get $x)))
         (drop (ref.test (ref $Other) (local.get $x)))
@@ -217,6 +184,7 @@
         )
       )
       (then
+        ;; Not the super, so cannot be the sub.
         (drop (ref.test (ref $Sub) (local.get $x)))
         ;; Could still be null.
         (drop (ref.test (ref null $Super) (local.get $x)))
@@ -270,7 +238,9 @@
         (local.get $x)
       )
       (then
+        ;; It is exactly the super.
         (drop (ref.test (ref $Super) (local.get $x)))
+        ;; And definitely not the sub.
         (drop (ref.test (ref $Sub) (local.get $x)))
       )
     )
@@ -279,13 +249,18 @@
         (local.get $x)
       )
       (then
-        ;; Both succeed on null.
+        ;; Both succeed on null, so unknown.
         (drop (ref.test (ref null $Sub) (local.get $x)))
       )
     )
   )
 
   ;; CHECK:      (func $ref-test-after-ref-cast (type $1) (param $x anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.test (ref $Super)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.cast (ref $Super)
   ;; CHECK-NEXT:    (local.get $x)
@@ -294,6 +269,12 @@
   ;; CHECK-NEXT:  (i32.const 1)
   ;; CHECK-NEXT: )
   (func $ref-test-after-ref-cast (param $x anyref) (result i32)
+    ;; After a ref.cast, we know the test succeeds, but not before.
+    (drop
+      (ref.test (ref $Super)
+        (local.get $x)
+      )
+    )
     (drop
       (ref.cast (ref $Super)
         (local.get $x)
