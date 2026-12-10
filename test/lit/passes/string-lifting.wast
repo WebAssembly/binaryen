@@ -10,9 +10,9 @@
 
   ;; CHECK:      (type $2 (func (param externref externref) (result i32)))
 
-  ;; CHECK:      (type $3 (func (param externref i32 i32) (result (ref extern))))
+  ;; CHECK:      (type $3 (func (param externref externref) (result (ref extern))))
 
-  ;; CHECK:      (type $4 (func (param externref externref) (result (ref extern))))
+  ;; CHECK:      (type $4 (func (param externref i32 i32) (result (ref extern))))
 
   ;; CHECK:      (type $5 (func (param (ref null $array16) i32 i32) (result (ref extern))))
 
@@ -32,7 +32,13 @@
 
   ;; CHECK:      (type $13 (func (param externref) (result externref)))
 
-  ;; CHECK:      (type $14 (func (param externref)))
+  ;; CHECK:      (type $14 (func (param i32 externref externref) (result externref)))
+
+  ;; CHECK:      (type $15 (func (param i32 externref externref) (result i32)))
+
+  ;; CHECK:      (type $16 (func (param externref) (result (ref extern))))
+
+  ;; CHECK:      (type $17 (func (param externref)))
 
   ;; CHECK:      (import "\'" "foo" (global $string_foo (ref extern)))
   (import "\'" "foo" (global $string_foo (ref extern)))
@@ -43,7 +49,7 @@
   (import "wasm:js-string" "fromCharCodeArray" (func $fromCharCodeArray (param (ref null $array16) i32 i32) (result (ref extern))))
   ;; CHECK:      (import "wasm:js-string" "fromCodePoint" (func $fromCodePoint (type $6) (param i32) (result (ref extern))))
   (import "wasm:js-string" "fromCodePoint" (func $fromCodePoint (param i32) (result (ref extern))))
-  ;; CHECK:      (import "wasm:js-string" "concat" (func $concat (type $4) (param externref externref) (result (ref extern))))
+  ;; CHECK:      (import "wasm:js-string" "concat" (func $concat (type $3) (param externref externref) (result (ref extern))))
   (import "wasm:js-string" "concat" (func $concat (param externref externref) (result (ref extern))))
   ;; CHECK:      (import "wasm:js-string" "intoCharCodeArray" (func $intoCharCodeArray (type $7) (param externref (ref null $array16) i32) (result i32)))
   (import "wasm:js-string" "intoCharCodeArray" (func $intoCharCodeArray (param externref (ref null $array16) i32) (result i32)))
@@ -57,15 +63,15 @@
   (import "wasm:js-string" "length" (func $length (param externref) (result i32)))
   ;; CHECK:      (import "wasm:js-string" "charCodeAt" (func $charCodeAt (type $8) (param externref i32) (result i32)))
   (import "wasm:js-string" "charCodeAt" (func $charCodeAt (param externref i32) (result i32)))
-  ;; CHECK:      (import "wasm:js-string" "substring" (func $substring_foo (type $3) (param externref i32 i32) (result (ref extern))))
+  ;; CHECK:      (import "wasm:js-string" "substring" (func $substring_foo (type $4) (param externref i32 i32) (result (ref extern))))
   (import "wasm:js-string" "substring" (func $substring_foo (param externref i32 i32) (result (ref extern))))
 
   ;; A function from the right module, but an unsupported name.
-  ;; CHECK:      (import "wasm:js-string" "wrong-name" (func $wrong-base (type $3) (param externref i32 i32) (result (ref extern))))
+  ;; CHECK:      (import "wasm:js-string" "wrong-name" (func $wrong-base (type $4) (param externref i32 i32) (result (ref extern))))
   (import "wasm:js-string" "wrong-name" (func $wrong-base (param externref i32 i32) (result (ref extern))))
 
   ;; A function that is right in all ways but the module.
-  ;; CHECK:      (import "oops" "substring" (func $wrong-module (type $3) (param externref i32 i32) (result (ref extern))))
+  ;; CHECK:      (import "oops" "substring" (func $wrong-module (type $4) (param externref i32 i32) (result (ref extern))))
   (import "oops" "substring" (func $wrong-module (param externref i32 i32) (result (ref extern))))
 
   ;; CHECK:      (func $func (type $9)
@@ -124,7 +130,7 @@
     )
   )
 
-  ;; CHECK:      (func $string.concat (type $4) (param $a externref) (param $b externref) (result (ref extern))
+  ;; CHECK:      (func $string.concat (type $3) (param $a externref) (param $b externref) (result (ref extern))
   ;; CHECK-NEXT:  (string.concat
   ;; CHECK-NEXT:   (local.get $a)
   ;; CHECK-NEXT:   (local.get $b)
@@ -230,7 +236,95 @@
     )
   )
 
-  ;; CHECK:      (func $wrong (type $14) (param $ref externref)
+  ;; CHECK:      (func $return_call_concat (type $3) (param $a externref) (param $b externref) (result (ref extern))
+  ;; CHECK-NEXT:  (return
+  ;; CHECK-NEXT:   (string.concat
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (local.get $b)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $return_call_concat (param $a externref) (param $b externref) (result (ref extern))
+    ;; Lifted return_call should preserve return control flow.
+    (return_call $concat
+      (local.get $a)
+      (local.get $b)
+    )
+  )
+
+  ;; CHECK:      (func $return_call_in_if (type $14) (param $c i32) (param $a externref) (param $b externref) (result externref)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $c)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (string.concat
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $a)
+  ;; CHECK-NEXT: )
+  (func $return_call_in_if (param $c i32) (param $a externref) (param $b externref) (result externref)
+    ;; Lifting return_call inside an if without else must wrap it in return so
+    ;; the branch stays unreachable rather than yielding a value.
+    (if
+      (local.get $c)
+      (then
+        (return_call $concat
+          (local.get $a)
+          (local.get $b)
+        )
+      )
+    )
+    (local.get $a)
+  )
+
+  ;; CHECK:      (func $return_call_equals (type $15) (param $c i32) (param $a externref) (param $b externref) (result i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $c)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (string.eq
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $return_call_equals (param $c i32) (param $a externref) (param $b externref) (result i32)
+    (if
+      (local.get $c)
+      (then
+        (return_call $equals
+          (local.get $a)
+          (local.get $b)
+        )
+      )
+    )
+    (i32.const 0)
+  )
+
+  ;; CHECK:      (func $return_call_wrong (type $16) (param $ref externref) (result (ref extern))
+  ;; CHECK-NEXT:  (return_call $wrong-base
+  ;; CHECK-NEXT:   (local.get $ref)
+  ;; CHECK-NEXT:   (i32.const 4)
+  ;; CHECK-NEXT:   (i32.const 5)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $return_call_wrong (param $ref externref) (result (ref extern))
+    ;; Unknown return_calls should remain return_call.
+    (return_call $wrong-base
+      (local.get $ref)
+      (i32.const 4)
+      (i32.const 5)
+    )
+  )
+
+  ;; CHECK:      (func $wrong (type $17) (param $ref externref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (call $wrong-base
   ;; CHECK-NEXT:    (local.get $ref)
