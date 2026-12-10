@@ -517,7 +517,7 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'custom/branch_hint.wast',    # Requires assert_malformed_custom wast command support
     'custom/custom_annot.wast',   # Requires assert_malformed_custom wast command support
     'custom/name_annot.wast',     # Requires assert_malformed_custom wast command support
-    'legacy/no_standard_eh.wast', # Legacy EH test expects standard EH disabled
+    'legacy/no_standard_eh.wast',  # Legacy EH test expects standard EH disabled
     'linking.wast',               # Missing linking validation on re-exported items
     'memory_copy_mixed.wast',     # Assertion failure in ChildTyper::visitMemoryCopy
     'proposals/compact-import-section/imports-compact.wast',  # Compact import text format not supported
@@ -531,7 +531,7 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'proposals/custom-descriptors/ref_get_desc.wast',         # Invalid module accepted
     'proposals/custom-page-sizes/binary.wast',                # Missing data count section validation
     'proposals/extended-name-section/custom/name.wast',       # Requires assert_malformed_custom wast command support
-    'proposals/extended-name-section/custom/name_annot.wast', # Requires assert_malformed_custom wast command support
+    'proposals/extended-name-section/custom/name_annot.wast',  # Requires assert_malformed_custom wast command support
     'proposals/wide-arithmetic/legacy/no_wide_arithmetic.wast',  # Expects wide arithmetic disabled
     'simd_store8_lane.wast',      # Malformed memarg/lane ordering accepted
     'simd_store16_lane.wast',     # Malformed memarg/lane ordering accepted
