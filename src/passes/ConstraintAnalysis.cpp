@@ -72,6 +72,7 @@
 #include "cfg/wto.h"
 #include "ir/constraint.h"
 #include "ir/drop.h"
+#include "ir/effects.h"
 #include "ir/literal-utils.h"
 #include "ir/local-graph.h"
 #include "ir/properties.h"
@@ -198,6 +199,8 @@ struct ConstraintAnalysis
   void visitBinary(Binary* curr) { addAction(); }
   void visitRefEq(RefEq* curr) { addAction(); }
   void visitRefIsNull(RefIsNull* curr) { addAction(); }
+  void visitRefTest(RefTest* curr) { addAction(); }
+  void visitRefCast(RefCast* curr) { addAction(); }
   // TODO: Visit RefAs (RefAsNonNull) to remove redundant ref.as_non_null when
   // constraints prove the value is non-null (e.g. inside the else arm of
   // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
@@ -641,6 +644,31 @@ struct ConstraintAnalysis
         auto zero = Literal::makeZero(localType);
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
+      }
+      if (auto* cast = set->value->dynCast<RefCast>();
+          cast && cast->type.isRef() && cast->type != localType) {
+        constraints.approximateAnd(set->index,
+                                   Constraint{Abstract::RefTest, {cast->type}});
+      }
+    } else if (auto* cast = curr->dynCast<RefCast>()) {
+      if (cast->type.isRef()) {
+        Index local;
+        if (auto* get = cast->ref->dynCast<LocalGet>()) {
+          local = get->index;
+        } else if (auto* tee = cast->ref->dynCast<LocalSet>();
+                   tee && tee->type != Type::unreachable) {
+          assert(tee->isTee());
+          local = tee->index;
+        } else {
+          return;
+        }
+        if (relevantLocals[local] &&
+            (!cast->desc ||
+             !EffectAnalyzer(getPassOptions(), *getModule(), cast->desc)
+                .localsWritten.contains(local))) {
+          constraints.approximateAnd(
+            local, Constraint{Abstract::RefTest, {cast->type}});
+        }
       }
     }
   }

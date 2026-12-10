@@ -193,6 +193,47 @@ Result TrueFalse(bool x) { return x ? True : False; }
 
 Result TrueFalse(Literal x) { return TrueFalse(x.getUnsigned()); }
 
+Result invertResult(Result r) {
+  if (r == True) {
+    return False;
+  }
+  if (r == False) {
+    return True;
+  }
+  return Unknown;
+}
+
+// Evaluate whether a => b, where a and b are RefTest / NotRefTest operations on
+// reference types.
+Result
+provesTypePair(Abstract::Op aOp, Type aType, Abstract::Op bOp, Type bType) {
+  assert((aOp == Abstract::RefTest || aOp == Abstract::NotRefTest) &&
+         (bOp == Abstract::RefTest || bOp == Abstract::NotRefTest));
+  assert(aType.isRef() && bType.isRef());
+
+  if (bOp == Abstract::NotRefTest) {
+    return invertResult(provesTypePair(aOp, aType, Abstract::RefTest, bType));
+  }
+
+  if (aOp == Abstract::RefTest) {
+    if (Type::isSubType(aType, bType)) {
+      return True;
+    }
+    auto glb = Type::getGreatestLowerBound(aType, bType);
+    if (glb == Type::unreachable ||
+        (glb.isNonNullableRef() && glb.isBottomRef())) {
+      return False;
+    }
+  } else {
+    // !matches(x, aType) and bType <: aType implies !matches(x, bType).
+    if (Type::isSubType(bType, aType)) {
+      return False;
+    }
+  }
+
+  return Unknown;
+}
+
 // Evaluate whether a => b, where a and b are operations on constants.
 Result provesConstantPair(Abstract::Op aOp,
                           const Literal& aConstant,
@@ -326,6 +367,13 @@ Result provesPair(const Constraint& a, const Constraint& b) {
   // A thing always implies its negation is false.
   if (a == b.negate()) {
     return False;
+  }
+
+  // Comparisons of two types (RefTest / NotRefTest).
+  auto* aType = std::get_if<Type>(&a.term);
+  auto* bType = std::get_if<Type>(&b.term);
+  if (aType && bType) {
+    return provesTypePair(a.op, *aType, b.op, *bType);
   }
 
   // Comparisons of two constants.
@@ -495,6 +543,11 @@ std::optional<Constraint> fusedApproximateAndPair(const Constraint& a,
 
 bool isImmediateContradiction(const Constraint& c) {
   using namespace Abstract;
+
+  if (auto* t = std::get_if<Type>(&c.term)) {
+    return c.op == Abstract::RefTest && t->isNonNullableRef() &&
+           t->isBottomRef();
+  }
 
   auto* cc = std::get_if<Literal>(&c.term);
   if (!cc) {
@@ -998,6 +1051,19 @@ localConstraintParseInternal(Expression* curr,
     return parseBinaryArguments(Abstract::Eq, refEq->left, refEq->right);
   }
 
+  if (auto* refTest = curr->dynCast<RefTest>()) {
+    if (refTest->type != Type::unreachable && refTest->castType.isRef()) {
+      if (auto local = LocalOperations::getLocal(refTest->ref)) {
+        localOperations.parse(refTest->ref);
+        return ParsedLocalConstraint{
+          LocalConstraint{*local,
+                          Constraint{Abstract::RefTest, {refTest->castType}}},
+          ParsedLocalConstraint::Exact};
+      }
+    }
+    return {};
+  }
+
   return {};
 }
 
@@ -1172,6 +1238,8 @@ void BasicBlockConstraintMap::set(Index index, Expression* value) {
   using namespace Match;
   using namespace Abstract;
 
+  assert(!unreachable);
+
   // Apply a constraint to a value, x = C.
   if (Properties::isSingleConstantExpression(value)) {
     auto c = Properties::getLiteral(value);
@@ -1181,11 +1249,15 @@ void BasicBlockConstraintMap::set(Index index, Expression* value) {
 
   // Apply a constraint to a local, x = y.
   if (auto* get = value->dynCast<LocalGet>()) {
-    set(index, Constraint{Eq, {get->index}});
+    if (get->index != index) {
+      set(index, Constraint{Eq, {get->index}});
+    }
     return;
   }
   if (auto* tee = value->dynCast<LocalSet>()) {
-    set(index, Constraint{Eq, {tee->index}});
+    if (tee->index != index) {
+      set(index, Constraint{Eq, {tee->index}});
+    }
     return;
   }
 
@@ -1479,6 +1551,8 @@ std::ostream& operator<<(std::ostream& o, const Constraint& c) {
     o << *cc;
   } else if (auto* i = std::get_if<Index>(&c.term)) {
     o << "$" << *i;
+  } else if (auto* t = std::get_if<Type>(&c.term)) {
+    o << *t;
   }
   o << '}';
   return o;

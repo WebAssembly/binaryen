@@ -41,9 +41,23 @@
 
 namespace wasm::constraint {
 
-// A term in a constraint, either a local index or literal value.
-struct Term : public std::variant<Index, Literal> {
-  auto operator<=>(const Term&) const = default;
+// A term in a constraint: a local index, literal value, or type.
+struct Term : public std::variant<Index, Literal, Type> {
+  bool operator==(const Term&) const = default;
+  std::strong_ordering operator<=>(const Term& other) const {
+    if (auto cmp = index() <=> other.index(); cmp != 0) {
+      return cmp;
+    }
+    if (auto* a = std::get_if<Index>(this)) {
+      return *a <=> std::get<Index>(other);
+    }
+    if (auto* a = std::get_if<Literal>(this)) {
+      return *a <=> std::get<Literal>(other);
+    }
+    // As in Literal::operator<=>, getID() is not deterministic between runs for
+    // compound types.
+    return std::get<Type>(*this).getID() <=> std::get<Type>(other).getID();
+  }
 };
 
 // A constraint: some operation and some value, like "is equal to 17" or "is

@@ -36,6 +36,10 @@ TEST(AbstractTest, NegateRelational) {
   EXPECT_EQ(negateRelational(LeU), GtU);
   EXPECT_EQ(negateRelational(GtU), LeU);
   EXPECT_EQ(negateRelational(GeU), LtU);
+
+  // GC
+  EXPECT_EQ(negateRelational(Abstract::RefTest), Abstract::NotRefTest);
+  EXPECT_EQ(negateRelational(Abstract::NotRefTest), Abstract::RefTest);
 }
 
 TEST(AbstractTest, FlipRelational) {

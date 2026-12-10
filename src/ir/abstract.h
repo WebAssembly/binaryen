@@ -56,7 +56,10 @@ enum Op {
   GtS,
   GtU,
   GeS,
-  GeU
+  GeU,
+  // GC
+  RefTest,
+  NotRefTest
 };
 
 inline bool hasAnyRotateShift(BinaryOp op) {
@@ -327,6 +330,10 @@ inline Op negateRelational(Op op) {
       return LtS;
     case GeU:
       return LtU;
+    case RefTest:
+      return NotRefTest;
+    case NotRefTest:
+      return RefTest;
     default:
       WASM_UNREACHABLE("invalid relational");
   }
