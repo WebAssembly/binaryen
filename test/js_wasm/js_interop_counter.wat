@@ -40,6 +40,7 @@
     (ref.func $counter.inc)
   )
   ;; \01  one protoconfig
+  ;; \7f    no parent prototype (-1 s32)
   ;; \01    one constructorconfig
   ;; \07      length of name "Counter"
   ;; Counter    constructor name
@@ -51,8 +52,7 @@
   ;; \00      method (not getter or setter)
   ;; \03        length of name "inc"
   ;; inc        method name
-  ;; \7f    no parent prototype (-1 s32)
-  (data $data "\01\01\07Counter\00\02\00\03get\00\03inc\7f")
+  (data $data "\01\7f\01\07Counter\00\02\00\03get\00\03inc")
 
   (global $counter.vtable (ref (exact $counter.vtable))
     (struct.new $counter.vtable
