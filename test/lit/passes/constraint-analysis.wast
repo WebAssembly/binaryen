@@ -13,8 +13,8 @@
   ;; OPTIN:      (type $array (array (mut i32)))
   (type $array (array (mut i32)))
 
-  ;; CHECK:      (import "a" "b" (func $import (type $7) (result i32)))
-  ;; OPTIN:      (import "a" "b" (func $import (type $7) (result i32)))
+  ;; CHECK:      (import "a" "b" (func $import (type $8) (result i32)))
+  ;; OPTIN:      (import "a" "b" (func $import (type $8) (result i32)))
   (import "a" "b" (func $import (result i32)))
 
   ;; CHECK:      (func $simple (type $1)
@@ -2876,7 +2876,7 @@
     )
   )
 
-  ;; CHECK:      (func $local-changes-if (type $8) (param $x i32) (param $y i32) (param $z i32) (param $w i32)
+  ;; CHECK:      (func $local-changes-if (type $9) (param $x i32) (param $y i32) (param $z i32) (param $w i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (i32.eq
   ;; CHECK-NEXT:    (local.get $x)
@@ -2933,7 +2933,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  ;; OPTIN:      (func $local-changes-if (type $8) (param $x i32) (param $y i32) (param $z i32) (param $w i32)
+  ;; OPTIN:      (func $local-changes-if (type $9) (param $x i32) (param $y i32) (param $z i32) (param $w i32)
   ;; OPTIN-NEXT:  (if
   ;; OPTIN-NEXT:   (i32.eq
   ;; OPTIN-NEXT:    (local.get $x)
@@ -3569,7 +3569,7 @@
     )
   )
 
-  ;; CHECK:      (func $simple-array-sum (type $9) (param $param (ref $array)) (result i32)
+  ;; CHECK:      (func $simple-array-sum (type $10) (param $param (ref $array)) (result i32)
   ;; CHECK-NEXT:  (local $index i32)
   ;; CHECK-NEXT:  (local $sum i32)
   ;; CHECK-NEXT:  (local $len i32)
@@ -3614,7 +3614,7 @@
   ;; CHECK-NEXT:   (br $loop)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  ;; OPTIN:      (func $simple-array-sum (type $9) (param $param (ref $array)) (result i32)
+  ;; OPTIN:      (func $simple-array-sum (type $10) (param $param (ref $array)) (result i32)
   ;; OPTIN-NEXT:  (local $index i32)
   ;; OPTIN-NEXT:  (local $sum i32)
   ;; OPTIN-NEXT:  (local $len i32)
@@ -3789,7 +3789,7 @@
     )
   )
 
-  ;; CHECK:      (func $iloop (type $10) (param $0 f32)
+  ;; CHECK:      (func $iloop (type $11) (param $0 f32)
   ;; CHECK-NEXT:  (local $1 f32)
   ;; CHECK-NEXT:  (local.set $0
   ;; CHECK-NEXT:   (local.get $1)
@@ -3814,7 +3814,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  ;; OPTIN:      (func $iloop (type $10) (param $0 f32)
+  ;; OPTIN:      (func $iloop (type $11) (param $0 f32)
   ;; OPTIN-NEXT:  (local $1 f32)
   ;; OPTIN-NEXT:  (local.set $0
   ;; OPTIN-NEXT:   (local.get $1)
@@ -4861,7 +4861,7 @@
     )
   )
 
-  ;; CHECK:      (func $eqz-condition-64 (type $11) (param $x i64)
+  ;; CHECK:      (func $eqz-condition-64 (type $7) (param $x i64)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (i64.eqz
   ;; CHECK-NEXT:    (local.get $x)
@@ -4873,7 +4873,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  ;; OPTIN:      (func $eqz-condition-64 (type $11) (param $x i64)
+  ;; OPTIN:      (func $eqz-condition-64 (type $7) (param $x i64)
   ;; OPTIN-NEXT:  (if
   ;; OPTIN-NEXT:   (i64.eqz
   ;; OPTIN-NEXT:    (local.get $x)
@@ -7416,6 +7416,774 @@
           )
         )
       )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-const (type $0) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (i32.const 100)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.lt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (i32.const 50)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-const (type $0) (param $x i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i32.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (i32.const 100)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 1)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 0)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.lt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (i32.const 50)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-const (param $x i32)
+    ;; x >=s 0 and x <s 100 together prove x <u 100, though neither does by
+    ;; itself (each allows x to be 100 or more as an unsigned value).
+    (if
+      (i32.ge_s
+        (local.get $x)
+        (i32.const 0)
+      )
+      (then
+        (if
+          (i32.lt_s
+            (local.get $x)
+            (i32.const 100)
+          )
+          (then
+            ;; This becomes 1.
+            (drop
+              (i32.lt_u
+                (local.get $x)
+                (i32.const 100)
+              )
+            )
+            ;; This becomes 0.
+            (drop
+              (i32.ge_u
+                (local.get $x)
+                (i32.const 100)
+              )
+            )
+            ;; x may or may not be below 50. Not optimized.
+            (drop
+              (i32.lt_u
+                (local.get $x)
+                (i32.const 50)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-local (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-local (type $2) (param $x i32) (param $y i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i32.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (local.get $y)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 1)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 0)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 1)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 0)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-local (param $x i32) (param $y i32)
+    ;; x >=s 0 and x <s y together prove x <u y, as y must then be positive.
+    (if
+      (i32.ge_s
+        (local.get $x)
+        (i32.const 0)
+      )
+      (then
+        (if
+          (i32.lt_s
+            (local.get $x)
+            (local.get $y)
+          )
+          (then
+            ;; These become 1, 0, 1 and 0.
+            (drop
+              (i32.lt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+            (drop
+              (i32.ge_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+            (drop
+              (i32.le_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+            (drop
+              (i32.gt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-local-le (type $14) (param $x i64) (param $y i64)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i64.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i64.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i64.le_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 0)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i64.lt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (local.get $y)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-local-le (type $14) (param $x i64) (param $y i64)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i64.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i64.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i64.le_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (local.get $y)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 1)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.const 0)
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i64.lt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (local.get $y)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-local-le (param $x i64) (param $y i64)
+    ;; As above, with <=s, for i64. x <=s y proves x <=u y but not x <u y.
+    (if
+      (i64.ge_s
+        (local.get $x)
+        (i64.const 0)
+      )
+      (then
+        (if
+          (i64.le_s
+            (local.get $x)
+            (local.get $y)
+          )
+          (then
+            ;; This becomes 1.
+            (drop
+              (i64.le_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+            ;; This becomes 0.
+            (drop
+              (i64.gt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+            ;; Not optimized.
+            (drop
+              (i64.lt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-local-negative (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const -1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.lt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (local.get $y)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-local-negative (type $2) (param $x i32) (param $y i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.const -1)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i32.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (local.get $y)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.lt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (local.get $y)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-local-negative (param $x i32) (param $y i32)
+    ;; x >=s -1 and x <s y do not prove x <u y: for x = -1 and y = 0, x <s y
+    ;; but not x <u y. Not optimized.
+    (if
+      (i32.ge_s
+        (local.get $x)
+        (i32.const -1)
+      )
+      (then
+        (if
+          (i32.lt_s
+            (local.get $x)
+            (local.get $y)
+          )
+          (then
+            (drop
+              (i32.lt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-local-greater (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.gt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.gt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (local.get $y)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-local-greater (type $2) (param $x i32) (param $y i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i32.gt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (local.get $y)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.gt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (local.get $y)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-local-greater (param $x i32) (param $y i32)
+    ;; x >=s 0 and x >s y do not prove x >u y: y may be negative, which is a
+    ;; large unsigned value. Not optimized.
+    (if
+      (i32.ge_s
+        (local.get $x)
+        (i32.const 0)
+      )
+      (then
+        (if
+          (i32.gt_s
+            (local.get $x)
+            (local.get $y)
+          )
+          (then
+            (drop
+              (i32.gt_u
+                (local.get $x)
+                (local.get $y)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-other-local (type $3) (param $x i32) (param $y i32) (param $z i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.lt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (local.get $z)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-other-local (type $3) (param $x i32) (param $y i32) (param $z i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i32.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (local.get $y)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i32.lt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (local.get $z)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-other-local (param $x i32) (param $y i32) (param $z i32)
+    ;; x >=s 0 and x <s y say nothing about x <u z. Not optimized.
+    (if
+      (i32.ge_s
+        (local.get $x)
+        (i32.const 0)
+      )
+      (then
+        (if
+          (i32.lt_s
+            (local.get $x)
+            (local.get $y)
+          )
+          (then
+            (drop
+              (i32.lt_u
+                (local.get $x)
+                (local.get $z)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-across-zero (type $7) (param $x i64)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i64.ge_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i64.const -1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i64.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (i64.const 100)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i64.lt_u
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (i64.const 100)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-across-zero (type $7) (param $x i64)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i64.ge_s
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i64.const -1)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (if
+  ;; OPTIN-NEXT:     (i64.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (i64.const 100)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (drop
+  ;; OPTIN-NEXT:       (i64.lt_u
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (i64.const 100)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-across-zero (param $x i64)
+    ;; x >=s -1 and x <s 100 allow x = -1, for which x <u 100 is false, and
+    ;; x = 0, for which it is true. Not optimized.
+    (if
+      (i64.ge_s
+        (local.get $x)
+        (i64.const -1)
+      )
+      (then
+        (if
+          (i64.lt_s
+            (local.get $x)
+            (i64.const 100)
+          )
+          (then
+            (drop
+              (i64.lt_u
+                (local.get $x)
+                (i64.const 100)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $signed-range-unsigned-join (type $15) (param $pick i32) (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (block $join
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (local.get $pick)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (br_if $join
+  ;; CHECK-NEXT:      (i32.and
+  ;; CHECK-NEXT:       (i32.ge_s
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (i32.const 2)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (i32.and
+  ;; CHECK-NEXT:        (i32.ge_u
+  ;; CHECK-NEXT:         (local.get $x)
+  ;; CHECK-NEXT:         (local.get $y)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (i32.lt_s
+  ;; CHECK-NEXT:         (local.get $x)
+  ;; CHECK-NEXT:         (local.get $y)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (br_if $join
+  ;; CHECK-NEXT:      (i32.and
+  ;; CHECK-NEXT:       (i32.ge_s
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (i32.const 0)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (i32.and
+  ;; CHECK-NEXT:        (i32.gt_u
+  ;; CHECK-NEXT:         (local.get $x)
+  ;; CHECK-NEXT:         (local.get $y)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (i32.lt_s
+  ;; CHECK-NEXT:         (local.get $x)
+  ;; CHECK-NEXT:         (local.get $y)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (return
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $signed-range-unsigned-join (type $15) (param $pick i32) (param $x i32) (param $y i32) (result i32)
+  ;; OPTIN-NEXT:  (block $join
+  ;; OPTIN-NEXT:   (br_if $join
+  ;; OPTIN-NEXT:    (if (result i32)
+  ;; OPTIN-NEXT:     (local.get $pick)
+  ;; OPTIN-NEXT:     (then
+  ;; OPTIN-NEXT:      (i32.and
+  ;; OPTIN-NEXT:       (i32.and
+  ;; OPTIN-NEXT:        (i32.lt_s
+  ;; OPTIN-NEXT:         (local.get $x)
+  ;; OPTIN-NEXT:         (local.get $y)
+  ;; OPTIN-NEXT:        )
+  ;; OPTIN-NEXT:        (i32.ge_u
+  ;; OPTIN-NEXT:         (local.get $x)
+  ;; OPTIN-NEXT:         (local.get $y)
+  ;; OPTIN-NEXT:        )
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:       (i32.ge_s
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (i32.const 2)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:     (else
+  ;; OPTIN-NEXT:      (i32.and
+  ;; OPTIN-NEXT:       (i32.and
+  ;; OPTIN-NEXT:        (i32.lt_s
+  ;; OPTIN-NEXT:         (local.get $x)
+  ;; OPTIN-NEXT:         (local.get $y)
+  ;; OPTIN-NEXT:        )
+  ;; OPTIN-NEXT:        (i32.gt_u
+  ;; OPTIN-NEXT:         (local.get $x)
+  ;; OPTIN-NEXT:         (local.get $y)
+  ;; OPTIN-NEXT:        )
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:       (i32.ge_s
+  ;; OPTIN-NEXT:        (local.get $x)
+  ;; OPTIN-NEXT:        (i32.const 0)
+  ;; OPTIN-NEXT:       )
+  ;; OPTIN-NEXT:      )
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (return
+  ;; OPTIN-NEXT:    (i32.const 0)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT:  (i32.ge_s
+  ;; OPTIN-NEXT:   (local.get $x)
+  ;; OPTIN-NEXT:   (i32.const 0)
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $signed-range-unsigned-join (param $pick i32) (param $x i32) (param $y i32) (result i32)
+    ;; Each branch to $join has conditions that contradict each other once
+    ;; several of them are considered together. Merging what we know at $join
+    ;; must not error, and must keep x >=s 0, which both branches know.
+    (block $join
+      (if
+        (local.get $pick)
+        (then
+          (br_if $join
+            (i32.and
+              (i32.ge_s
+                (local.get $x)
+                (i32.const 2)
+              )
+              (i32.and
+                (i32.ge_u
+                  (local.get $x)
+                  (local.get $y)
+                )
+                (i32.lt_s
+                  (local.get $x)
+                  (local.get $y)
+                )
+              )
+            )
+          )
+        )
+        (else
+          (br_if $join
+            (i32.and
+              (i32.ge_s
+                (local.get $x)
+                (i32.const 0)
+              )
+              (i32.and
+                (i32.gt_u
+                  (local.get $x)
+                  (local.get $y)
+                )
+                (i32.lt_s
+                  (local.get $x)
+                  (local.get $y)
+                )
+              )
+            )
+          )
+        )
+      )
+      (return
+        (i32.const 0)
+      )
+    )
+    (i32.ge_s
+      (local.get $x)
+      (i32.const 0)
     )
   )
 )

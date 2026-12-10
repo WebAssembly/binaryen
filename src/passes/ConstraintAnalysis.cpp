@@ -663,12 +663,8 @@ struct ConstraintAnalysis
   }
 
   ParsedAndedConstraints getConstraintsFromIf(If* iff, bool physicalSuccessor) {
-    auto parsed = ParsedAndedConstraints::parseCondition(iff->condition);
-    if (!physicalSuccessor) {
-      // We are in the ifFalse, so negate the condition.
-      parsed.negate();
-    }
-    return parsed;
+    return ParsedAndedConstraints::parseCondition(iff->condition,
+                                                  !physicalSuccessor);
   }
 
   ParsedAndedConstraints getConstraintsFromBreak(Break* br,
@@ -677,12 +673,8 @@ struct ConstraintAnalysis
     // condition.
     assert(br->condition);
 
-    auto parsed = ParsedAndedConstraints::parseCondition(br->condition);
-    if (physicalSuccessor) {
-      // The branch was not taken, so negate the condition.
-      parsed.negate();
-    }
-    return parsed;
+    return ParsedAndedConstraints::parseCondition(br->condition,
+                                                  physicalSuccessor);
   }
 
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
@@ -696,12 +688,9 @@ struct ConstraintAnalysis
     // parseCondition can parse more things than a local.get, which is all we
     // handle here, but there is no other valid IR that can appear there, so we
     // can reuse it.
-    auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
     // Negate depending on the op and (similar to Break) the successor.
-    if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
-      parsed.negate();
-    }
-    return parsed;
+    return ParsedAndedConstraints::parseCondition(
+      brOn->ref, (brOn->op == BrOnNull) ^ physicalSuccessor);
   }
 
   // When applying constraints for a binary operation like x = y + 1, we may
