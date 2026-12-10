@@ -50,9 +50,6 @@ struct VarAbsHeapType {
   bool operator==(const VarAbsHeapType& other) const {
     return share == other.share && ht == other.ht;
   }
-  bool operator!=(const VarAbsHeapType& other) const {
-    return !(*this == other);
-  }
 };
 
 // Either an exactness or an exactness type variable.
@@ -66,9 +63,6 @@ struct VarDefHeapType {
 
   bool operator==(const VarDefHeapType& other) const {
     return exact == other.exact && ht == other.ht;
-  }
-  bool operator!=(const VarDefHeapType& other) const {
-    return !(*this == other);
   }
 };
 
@@ -85,7 +79,6 @@ struct VarRef {
   bool operator==(const VarRef& other) const {
     return null == other.null && ht == other.ht;
   }
-  bool operator!=(const VarRef& other) const { return !(*this == other); }
 };
 
 // A normal type, a reference type using the extended syntax, or a type
@@ -137,9 +130,6 @@ struct PrincipalType {
   bool operator==(const PrincipalType& other) const {
     return rparams == other.rparams && results == other.results &&
            unreachable == other.unreachable;
-  }
-  bool operator!=(const PrincipalType& other) const {
-    return !(*this == other);
   }
 };
 

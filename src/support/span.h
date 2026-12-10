@@ -87,7 +87,6 @@ template<typename T> struct Span {
     }
     return !other.isEmpty() && min == other.min && max == other.max;
   }
-  bool operator!=(const Span& other) const { return !(*this == other); }
 };
 
 // A union of spans, which we assume are disjoint.

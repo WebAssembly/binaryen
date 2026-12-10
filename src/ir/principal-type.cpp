@@ -595,10 +595,6 @@ struct VarAssignments {
            shares == other.shares && heapTypes == other.heapTypes &&
            types == other.types;
   }
-
-  bool operator!=(const VarAssignments& other) const {
-    return !(*this == other);
-  }
 };
 
 // apply: replace variables with their assigned values according to
