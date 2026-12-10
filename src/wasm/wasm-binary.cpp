@@ -1163,7 +1163,7 @@ void WasmBinaryWriter::writeNames() {
     std::vector<std::pair<Index, Function*>> functionsWithLabelNames;
     Index checked = 0;
     auto check = [&](Function* curr) {
-      if (funcLabelNames.count(curr->name)) {
+      if (funcLabelNames.contains(curr->name)) {
         functionsWithLabelNames.push_back({checked, curr});
       }
       checked++;
