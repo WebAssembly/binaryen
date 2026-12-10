@@ -511,6 +511,8 @@ static void doCodeInlining(Module* module,
                            const InliningAction& action,
                            PassOptions& options) {
   Function* from = action.contents;
+  // Callers wrap into->body in a block so hoisting cannot move callSite.
+  assert(action.callSite != &into->body);
   auto* call = (*action.callSite)->cast<Call>();
 
   // Works for return_call, too
@@ -763,9 +765,32 @@ static void updateAfterInlining(Module* module, Function* into) {
 
 static void doInlining(Module* module,
                        Function* into,
-                       const InliningAction& action,
+                       std::vector<InliningAction>& actions,
                        PassOptions& options) {
-  doCodeInlining(module, into, action, options);
+  // If an action targets into->body directly, wrap into->body in a temporary
+  // block so hoisting a return_call (which wraps into->body) cannot move or
+  // clobber that call site.
+  Block* wrapper = nullptr;
+  for (auto& action : actions) {
+    if (action.callSite == &into->body) {
+      wrapper = Builder(*module).makeBlock(into->body);
+      into->body = wrapper;
+      action.callSite = &wrapper->list[0];
+      break;
+    }
+  }
+
+  // Inline all the code first, then update func once at the end (which saves
+  // e.g. running ReFinalize after each action, of which there might be many).
+  for (const auto& action : actions) {
+    doCodeInlining(module, into, action, options);
+  }
+
+  // Unwrap the temporary block if no hoisted return_call wrapped into->body.
+  if (wrapper && into->body == wrapper) {
+    into->body = wrapper->list[0];
+  }
+
   updateAfterInlining(module, into);
 }
 
@@ -785,26 +810,20 @@ struct DoInlining : public Pass {
     return std::make_unique<DoInlining>(chosenActions);
   }
 
-  DoInlining(const ChosenActions& chosenActions)
-    : chosenActions(chosenActions) {}
+  DoInlining(ChosenActions& chosenActions) : chosenActions(chosenActions) {}
 
   void runOnFunction(Module* module, Function* func) override {
     auto iter = chosenActions.find(func->name);
     // We must be called on a function that we actually want to inline into.
     assert(iter != chosenActions.end());
-    const auto& actions = iter->second;
+    auto& actions = iter->second;
     assert(!actions.empty());
 
-    // Inline all the code first, then update func once at the end (which saves
-    // e.g. running ReFinalize after each action, of which there might be many).
-    for (auto action : actions) {
-      doCodeInlining(module, func, action, getPassOptions());
-    }
-    updateAfterInlining(module, func);
+    doInlining(module, func, actions, getPassOptions());
   }
 
 private:
-  const ChosenActions& chosenActions;
+  ChosenActions& chosenActions;
 };
 
 //
@@ -1675,10 +1694,9 @@ struct InlineMainPass : public Pass {
       // No call at all.
       return;
     }
-    doInlining(module,
-               main,
-               InliningAction(callSite, originalMain, true),
-               getPassOptions());
+    std::vector<InliningAction> actions = {
+      InliningAction(callSite, originalMain, true)};
+    doInlining(module, main, actions, getPassOptions());
   }
 };
 

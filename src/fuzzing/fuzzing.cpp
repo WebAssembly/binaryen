@@ -4677,9 +4677,8 @@ Expression* TranslateToFuzzReader::makeStringConst() {
     lastWasLeadingSurrogate = false;
   }
   std::stringstream wtf16;
-  // TODO: Use wtf16.view() once we have C++20.
-  String::convertWTF8ToWTF16(wtf16, wtf8.str());
-  return builder.makeStringConst(wtf16.str());
+  String::convertWTF8ToWTF16(wtf16, wtf8.view());
+  return builder.makeStringConst(wtf16.view());
 }
 
 Expression* TranslateToFuzzReader::makeStringConcat() {

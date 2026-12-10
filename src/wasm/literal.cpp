@@ -540,29 +540,25 @@ bool Literal::operator==(const Literal& other) const {
   WASM_UNREACHABLE("unexpected type");
 }
 
-bool Literal::operator!=(const Literal& other) const {
-  return !(*this == other);
-}
-
-bool Literal::operator<(const Literal& other) const {
-  if (type != other.type) {
+std::strong_ordering Literal::operator<=>(const Literal& other) const {
+  if (auto cmp = type.getID() <=> other.type.getID(); cmp != 0) {
     // This is not deterministic between runs, and also FuncData, below. If this
     // matters some day, we would need to find a stable way to compute it.
-    return type.getID() < other.type.getID();
+    return cmp;
   }
 
   if (type.isBasic()) {
     switch (type.getBasic()) {
       case Type::none:
-        return false;
+        return std::strong_ordering::equal;
       case Type::i32:
       case Type::f32:
-        return i32 < other.i32;
+        return i32 <=> other.i32;
       case Type::i64:
       case Type::f64:
-        return i64 < other.i64;
+        return i64 <=> other.i64;
       case Type::v128:
-        return memcmp(v128, other.v128, 16) < 0;
+        return memcmp(v128, other.v128, 16) <=> 0;
       case Type::unreachable:
         WASM_UNREACHABLE("invalid literal type");
     }
@@ -570,31 +566,31 @@ bool Literal::operator<(const Literal& other) const {
 
   assert(type.isRef());
   if (type.isBottomRef()) {
-    // All nulls are equal, and hence not <
-    return false;
+    // All nulls are equal.
+    return std::strong_ordering::equal;
   }
   if (type.isFunction()) {
-    return *funcData < *other.funcData;
+    return *funcData <=> *other.funcData;
   }
   if (type.isData() || type.isString()) {
-    return gcData < other.gcData;
+    return gcData <=> other.gcData;
   }
   auto heapType = type.getHeapType();
   assert(heapType.isBasic());
   if (heapType.isMaybeShared(HeapType::i31)) {
-    return i32 < other.i32;
+    return i32 <=> other.i32;
   }
   if (heapType.isMaybeShared(HeapType::ext)) {
-    if (hasExternPayload() != other.hasExternPayload()) {
-      return hasExternPayload() < other.hasExternPayload();
+    if (auto cmp = hasExternPayload() <=> other.hasExternPayload(); cmp != 0) {
+      return cmp;
     }
     if (hasExternPayload()) {
-      return getExternPayload() < other.getExternPayload();
+      return getExternPayload() <=> other.getExternPayload();
     }
-    return internalize() < other.internalize();
+    return internalize() <=> other.internalize();
   }
   assert(heapType.isMaybeShared(HeapType::any));
-  return externalize() < other.externalize();
+  return externalize() <=> other.externalize();
 }
 
 bool Literal::isNaN() const {
@@ -822,8 +818,7 @@ struct LiteralPrinter {
               }
               // Escape to ensure we have valid unicode output and to make
               // unprintable characters visible.
-              // TODO: Use wtf16.view() once we have C++20.
-              String::printEscapedJSON(o, wtf16.str());
+              String::printEscapedJSON(o, wtf16.view());
               o << ")";
             }
             break;

@@ -154,7 +154,8 @@ TEST_F(MatchTest, InternalLiteral) {
   Literal f64Zero(double(0));
   Literal f64One(double(1));
 
-  auto anyBool = Internal::BoolLit(nullptr, Internal::Any<bool>(nullptr));
+  auto anyBool = Internal::makeMatcher<Internal::BoolLit>(
+    nullptr, Internal::Any<bool>(nullptr));
   EXPECT_TRUE(anyBool.matches(i32Zero));
   EXPECT_TRUE(anyBool.matches(i32One));
   EXPECT_FALSE(anyBool.matches(i32Two));
@@ -165,7 +166,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(anyBool.matches(f64Zero));
   EXPECT_FALSE(anyBool.matches(f64One));
 
-  auto anyi32 = Internal::I32Lit(nullptr, Internal::Any<int32_t>(nullptr));
+  auto anyi32 = Internal::makeMatcher<Internal::I32Lit>(
+    nullptr, Internal::Any<int32_t>(nullptr));
   EXPECT_TRUE(anyi32.matches(i32Zero));
   EXPECT_TRUE(anyi32.matches(i32One));
   EXPECT_FALSE(anyi32.matches(f32Zero));
@@ -175,7 +177,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(anyi32.matches(f64Zero));
   EXPECT_FALSE(anyi32.matches(f64One));
 
-  auto onei32 = Internal::I32Lit(nullptr, Internal::Exact<int32_t>(nullptr, 1));
+  auto onei32 = Internal::makeMatcher<Internal::I32Lit>(
+    nullptr, Internal::Exact<int32_t>(nullptr, 1));
   EXPECT_FALSE(onei32.matches(i32Zero));
   EXPECT_TRUE(onei32.matches(i32One));
   EXPECT_FALSE(onei32.matches(f32Zero));
@@ -185,7 +188,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(onei32.matches(f64Zero));
   EXPECT_FALSE(onei32.matches(f64One));
 
-  auto anyi64 = Internal::I64Lit(nullptr, Internal::Any<int64_t>(nullptr));
+  auto anyi64 = Internal::makeMatcher<Internal::I64Lit>(
+    nullptr, Internal::Any<int64_t>(nullptr));
   EXPECT_FALSE(anyi64.matches(i32Zero));
   EXPECT_FALSE(anyi64.matches(i32One));
   EXPECT_FALSE(anyi64.matches(f32Zero));
@@ -195,7 +199,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(anyi64.matches(f64Zero));
   EXPECT_FALSE(anyi64.matches(f64One));
 
-  auto onei64 = Internal::I64Lit(nullptr, Internal::Exact<int64_t>(nullptr, 1));
+  auto onei64 = Internal::makeMatcher<Internal::I64Lit>(
+    nullptr, Internal::Exact<int64_t>(nullptr, 1));
   EXPECT_FALSE(onei64.matches(i32Zero));
   EXPECT_FALSE(onei64.matches(i32One));
   EXPECT_FALSE(onei64.matches(f32Zero));
@@ -205,7 +210,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(onei64.matches(f64Zero));
   EXPECT_FALSE(onei64.matches(f64One));
 
-  auto anyint = Internal::IntLit(nullptr, Internal::Any<int64_t>(nullptr));
+  auto anyint = Internal::makeMatcher<Internal::IntLit>(
+    nullptr, Internal::Any<int64_t>(nullptr));
   EXPECT_TRUE(anyint.matches(i32Zero));
   EXPECT_TRUE(anyint.matches(i32One));
   EXPECT_FALSE(anyint.matches(f32Zero));
@@ -215,7 +221,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(anyint.matches(f64Zero));
   EXPECT_FALSE(anyint.matches(f64One));
 
-  auto oneint = Internal::IntLit(nullptr, Internal::Exact<int64_t>(nullptr, 1));
+  auto oneint = Internal::makeMatcher<Internal::IntLit>(
+    nullptr, Internal::Exact<int64_t>(nullptr, 1));
   EXPECT_FALSE(oneint.matches(i32Zero));
   EXPECT_TRUE(oneint.matches(i32One));
   EXPECT_FALSE(oneint.matches(f32Zero));
@@ -225,7 +232,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(oneint.matches(f64Zero));
   EXPECT_FALSE(oneint.matches(f64One));
 
-  auto anyf32 = Internal::F32Lit(nullptr, Internal::Any<float>(nullptr));
+  auto anyf32 = Internal::makeMatcher<Internal::F32Lit>(
+    nullptr, Internal::Any<float>(nullptr));
   EXPECT_FALSE(anyf32.matches(i32Zero));
   EXPECT_FALSE(anyf32.matches(i32One));
   EXPECT_TRUE(anyf32.matches(f32Zero));
@@ -235,7 +243,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(anyf32.matches(f64Zero));
   EXPECT_FALSE(anyf32.matches(f64One));
 
-  auto onef32 = Internal::F32Lit(nullptr, Internal::Exact<float>(nullptr, 1));
+  auto onef32 = Internal::makeMatcher<Internal::F32Lit>(
+    nullptr, Internal::Exact<float>(nullptr, 1));
   EXPECT_FALSE(onef32.matches(i32Zero));
   EXPECT_FALSE(onef32.matches(i32One));
   EXPECT_FALSE(onef32.matches(f32Zero));
@@ -245,7 +254,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(onef32.matches(f64Zero));
   EXPECT_FALSE(onef32.matches(f64One));
 
-  auto anyf64 = Internal::F64Lit(nullptr, Internal::Any<double>(nullptr));
+  auto anyf64 = Internal::makeMatcher<Internal::F64Lit>(
+    nullptr, Internal::Any<double>(nullptr));
   EXPECT_FALSE(anyf64.matches(i32Zero));
   EXPECT_FALSE(anyf64.matches(i32One));
   EXPECT_FALSE(anyf64.matches(f32Zero));
@@ -255,7 +265,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_TRUE(anyf64.matches(f64Zero));
   EXPECT_TRUE(anyf64.matches(f64One));
 
-  auto onef64 = Internal::F64Lit(nullptr, Internal::Exact<double>(nullptr, 1));
+  auto onef64 = Internal::makeMatcher<Internal::F64Lit>(
+    nullptr, Internal::Exact<double>(nullptr, 1));
   EXPECT_FALSE(onef64.matches(i32Zero));
   EXPECT_FALSE(onef64.matches(i32One));
   EXPECT_FALSE(onef64.matches(f32Zero));
@@ -265,7 +276,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(onef64.matches(f64Zero));
   EXPECT_TRUE(onef64.matches(f64One));
 
-  auto anyfp = Internal::FloatLit(nullptr, Internal::Any<double>(nullptr));
+  auto anyfp = Internal::makeMatcher<Internal::FloatLit>(
+    nullptr, Internal::Any<double>(nullptr));
   EXPECT_FALSE(anyfp.matches(i32Zero));
   EXPECT_FALSE(anyfp.matches(i32One));
   EXPECT_TRUE(anyfp.matches(f32Zero));
@@ -275,7 +287,8 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_TRUE(anyfp.matches(f64Zero));
   EXPECT_TRUE(anyfp.matches(f64One));
 
-  auto onefp = Internal::FloatLit(nullptr, Internal::Exact<double>(nullptr, 1));
+  auto onefp = Internal::makeMatcher<Internal::FloatLit>(
+    nullptr, Internal::Exact<double>(nullptr, 1));
   EXPECT_FALSE(onefp.matches(i32Zero));
   EXPECT_FALSE(onefp.matches(i32One));
   EXPECT_FALSE(onefp.matches(f32Zero));
@@ -285,7 +298,7 @@ TEST_F(MatchTest, InternalLiteral) {
   EXPECT_FALSE(onefp.matches(f64Zero));
   EXPECT_TRUE(onefp.matches(f64One));
 
-  auto number = Internal::NumberLit(nullptr, 1);
+  auto number = Internal::NumberLit(1);
   EXPECT_FALSE(number.matches(i32Zero));
   EXPECT_TRUE(number.matches(i32One));
   EXPECT_FALSE(number.matches(f32Zero));
@@ -298,14 +311,17 @@ TEST_F(MatchTest, InternalLiteral) {
   int64_t x = 0;
   Literal xLit;
   Literal imatched(int32_t(42));
-  EXPECT_TRUE(Internal::IntLit(&xLit, Internal::Any(&x)).matches(imatched));
+  EXPECT_TRUE(Internal::makeMatcher<Internal::IntLit>(&xLit, Internal::Any(&x))
+                .matches(imatched));
   EXPECT_EQ(xLit, imatched);
   EXPECT_EQ(x, 42);
 
   double f = 0;
   Literal fLit;
   Literal fmatched(double(42));
-  EXPECT_TRUE(Internal::FloatLit(&fLit, Internal::Any(&f)).matches(fmatched));
+  EXPECT_TRUE(
+    Internal::makeMatcher<Internal::FloatLit>(&fLit, Internal::Any(&f))
+      .matches(fmatched));
   EXPECT_EQ(fLit, fmatched);
   EXPECT_EQ(f, 42.0);
 
@@ -324,9 +340,10 @@ TEST_F(MatchTest, InternalConst) {
   Literal extractedLit;
   int32_t extractedInt = 0;
 
-  auto matcher = Internal::ConstMatcher(
+  auto matcher = Internal::makeMatcher<Const*>(
     &extractedConst,
-    Internal::I32Lit(&extractedLit, Internal::Any(&extractedInt)));
+    Internal::makeMatcher<Internal::I32Lit>(&extractedLit,
+                                            Internal::Any(&extractedInt)));
 
   EXPECT_TRUE(matcher.matches(c));
   EXPECT_EQ(extractedConst, c);
@@ -350,11 +367,11 @@ TEST_F(MatchTest, InternalUnary) {
     builder.makeUnary(ClzInt32, builder.makeConst(Literal(int32_t(0))));
   Expression* nop = builder.makeNop();
 
-  // Internal::UnaryMatcher
+  // Unary*
   Unary* out = nullptr;
   UnaryOp op;
 
-  auto unMatcher = Internal::UnaryMatcher(
+  auto unMatcher = Internal::makeMatcher<Unary*>(
     &out, Internal::Any<UnaryOp>(&op), Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(unMatcher.matches(eqz32));
   EXPECT_EQ(out, eqz32);
@@ -373,10 +390,10 @@ TEST_F(MatchTest, InternalUnary) {
   EXPECT_TRUE(matches(eqz32, unary(&op, any())));
   EXPECT_EQ(op, EqZInt32);
 
-  // Internal::UnaryOpMatcher
+  // Internal::UnaryOpKindT
   out = nullptr;
 
-  auto eqz32Matcher = Internal::UnaryOpMatcher(
+  auto eqz32Matcher = Internal::makeMatcher<Internal::UnaryOpKindT>(
     &out, EqZInt32, Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(eqz32Matcher.matches(eqz32));
   EXPECT_EQ(out, eqz32);
@@ -384,10 +401,10 @@ TEST_F(MatchTest, InternalUnary) {
   EXPECT_FALSE(eqz32Matcher.matches(clz));
   EXPECT_FALSE(eqz32Matcher.matches(nop));
 
-  // Internal::AbstractUnaryOpMatcher
+  // Internal::AbstractUnaryOpKind
   out = nullptr;
 
-  auto eqzMatcher = Internal::AbstractUnaryOpMatcher(
+  auto eqzMatcher = Internal::makeMatcher<Internal::AbstractUnaryOpKind>(
     &out, Abstract::EqZ, Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(eqzMatcher.matches(eqz32));
   EXPECT_EQ(out, eqz32);
@@ -409,15 +426,15 @@ TEST_F(MatchTest, InternalBinary) {
                                        builder.makeConst(Literal(int32_t(0))));
   Expression* nop = builder.makeNop();
 
-  // Internal::BinaryMatcher
+  // Binary*
   Binary* out = nullptr;
   BinaryOp op;
 
   auto binMatcher =
-    Internal::BinaryMatcher(&out,
-                            Internal::Any<BinaryOp>(&op),
-                            Internal::Any<Expression*>(nullptr),
-                            Internal::Any<Expression*>(nullptr));
+    Internal::makeMatcher<Binary*>(&out,
+                                   Internal::Any<BinaryOp>(&op),
+                                   Internal::Any<Expression*>(nullptr),
+                                   Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(binMatcher.matches(eq32));
   EXPECT_EQ(out, eq32);
   EXPECT_EQ(op, EqInt32);
@@ -435,28 +452,28 @@ TEST_F(MatchTest, InternalBinary) {
   EXPECT_TRUE(matches(eq32, binary(&op, any(), any())));
   EXPECT_EQ(op, EqInt32);
 
-  // Internal::BinaryOpMatcher
+  // Internal::BinaryOpKindT
   out = nullptr;
 
-  auto eq32Matcher =
-    Internal::BinaryOpMatcher(&out,
-                              EqInt32,
-                              Internal::Any<Expression*>(nullptr),
-                              Internal::Any<Expression*>(nullptr));
+  auto eq32Matcher = Internal::makeMatcher<Internal::BinaryOpKindT>(
+    &out,
+    EqInt32,
+    Internal::Any<Expression*>(nullptr),
+    Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(eq32Matcher.matches(eq32));
   EXPECT_EQ(out, eq32);
   EXPECT_FALSE(eq32Matcher.matches(eq64));
   EXPECT_FALSE(eq32Matcher.matches(add));
   EXPECT_FALSE(eq32Matcher.matches(nop));
 
-  // Internal::AbstractBinaryOpMatcher
+  // Internal::AbstractBinaryOpKind
   out = nullptr;
 
-  auto eqMatcher =
-    Internal::AbstractBinaryOpMatcher(&out,
-                                      Abstract::Eq,
-                                      Internal::Any<Expression*>(nullptr),
-                                      Internal::Any<Expression*>(nullptr));
+  auto eqMatcher = Internal::makeMatcher<Internal::AbstractBinaryOpKind>(
+    &out,
+    Abstract::Eq,
+    Internal::Any<Expression*>(nullptr),
+    Internal::Any<Expression*>(nullptr));
   EXPECT_TRUE(eqMatcher.matches(eq32));
   EXPECT_EQ(out, eq32);
   EXPECT_TRUE(eqMatcher.matches(eq64));
@@ -470,8 +487,10 @@ TEST_F(MatchTest, InternalSelect) {
   auto one = [&]() { return builder.makeConst(Literal(int32_t(1))); };
 
   auto constMatcher = [](int32_t c) {
-    return Internal::ConstMatcher(
-      nullptr, Internal::I32Lit(nullptr, Internal::Exact<int32_t>(nullptr, c)));
+    return Internal::makeMatcher<Const*>(
+      nullptr,
+      Internal::makeMatcher<Internal::I32Lit>(
+        nullptr, Internal::Exact<int32_t>(nullptr, c)));
   };
 
   // NB: `makeSelect` takes the condition first for some reason
@@ -481,27 +500,27 @@ TEST_F(MatchTest, InternalSelect) {
 
   Select* out = nullptr;
 
-  auto zeroesMatcher = Internal::SelectMatcher(
+  auto zeroesMatcher = Internal::makeMatcher<Select*>(
     &out, constMatcher(0), constMatcher(0), constMatcher(0));
   EXPECT_FALSE(zeroesMatcher.matches(leftOne));
   EXPECT_FALSE(zeroesMatcher.matches(rightOne));
   EXPECT_FALSE(zeroesMatcher.matches(condOne));
 
-  auto leftMatcher = Internal::SelectMatcher(
+  auto leftMatcher = Internal::makeMatcher<Select*>(
     &out, constMatcher(1), constMatcher(0), constMatcher(0));
   EXPECT_TRUE(leftMatcher.matches(leftOne));
   EXPECT_EQ(out, leftOne);
   EXPECT_FALSE(leftMatcher.matches(rightOne));
   EXPECT_FALSE(leftMatcher.matches(condOne));
 
-  auto rightMatcher = Internal::SelectMatcher(
+  auto rightMatcher = Internal::makeMatcher<Select*>(
     &out, constMatcher(0), constMatcher(1), constMatcher(0));
   EXPECT_FALSE(rightMatcher.matches(leftOne));
   EXPECT_TRUE(rightMatcher.matches(rightOne));
   EXPECT_EQ(out, rightOne);
   EXPECT_FALSE(rightMatcher.matches(condOne));
 
-  auto condMatcher = Internal::SelectMatcher(
+  auto condMatcher = Internal::makeMatcher<Select*>(
     &out, constMatcher(0), constMatcher(0), constMatcher(1));
   EXPECT_FALSE(condMatcher.matches(leftOne));
   EXPECT_FALSE(condMatcher.matches(rightOne));
