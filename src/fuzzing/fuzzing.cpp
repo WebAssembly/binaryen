@@ -2822,10 +2822,6 @@ void TranslateToFuzzReader::addInvocations(Function* func) {
       invoke = builder.makeDrop(invoke);
     }
     invocations.push_back(invoke);
-    // log out memory in some cases
-    if (hashMemoryName && oneIn(5)) {
-      invocations.push_back(makeMemoryHashLogging());
-    }
   }
   if (invocations.empty()) {
     return;
