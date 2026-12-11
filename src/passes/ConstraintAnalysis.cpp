@@ -67,11 +67,13 @@
 //
 
 #include <algorithm>
+#include <variant>
 
 #include "cfg/cfg-traversal.h"
 #include "cfg/wto.h"
 #include "ir/constraint.h"
 #include "ir/drop.h"
+#include "ir/find_all.h"
 #include "ir/literal-utils.h"
 #include "ir/local-graph.h"
 #include "ir/properties.h"
@@ -94,14 +96,19 @@ using namespace wasm::constraint;
 
 namespace {
 
+// An action is either a general expression, or an index of a local we know is
+// non-null at this point (e.g. after an instruction that traps on null).
+using NonNullLocalIndex = Index;
+using Action = std::variant<Expression**, NonNullLocalIndex>;
+
 // Information in a basic block.
 struct Info {
   // For WTOWorklist
   bool inQueue;
   Index index;
 
-  // All relevant operations: local gets and sets and uses of them.
-  std::vector<Expression**> actions;
+  // All relevant operations that we optimize with.
+  std::vector<Action> actions;
 
   // The branching instruction at the end of the block (or nullptr if there is
   // something like a return or an unreachable, which are terminators that don't
@@ -203,6 +210,157 @@ struct ConstraintAnalysis
   // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
   // `ref.test`), or turn it into unreachable when known null.
 
+  // Various instructions trap on a null input, and therefore prove that the
+  // input is not null after them. Record the local's index as a
+  // NonNullLocalIndex action when valid.
+  void trapOnNull(Expression* curr, Expression* ref) {
+    if (!ref) {
+      // No value (e.g. StructNew's desc when it doesn't have one).
+      return;
+    }
+
+    if (!currBasicBlock) {
+      // Nowhere to store anything.
+      return;
+    }
+
+    // The ref must be a local, so we know what is constrained.
+    // TODO: local.tee, fallthrough, etc.
+    auto* get = ref->dynCast<LocalGet>();
+    if (!get) {
+      return;
+    }
+
+    if (!relevantLocals[get->index]) {
+      return;
+    }
+
+    // If it is non-nullable then the type proves non-nullability anyhow, and we
+    // are not needed.
+    if (!ref->type.isNullableRef()) {
+      return;
+    }
+
+    // Check for changes in later children that alter the local:
+    //
+    //   (struct.set
+    //     (local.get $x)
+    //     (local.tee $x ..)
+    //   )
+    //
+    // In this example, at the time that the struct.set executes, $x has been
+    // set to a different value, so we cannot infer anything. Any set of the
+    // local that is read in `ref` is dangerous, if it appears after `ref`.
+    auto seenRef = false;
+    for (auto* child : ChildIterator(curr)) {
+      if (child == ref) {
+        seenRef = true;
+      } else if (seenRef) {
+        for (auto* set : FindAll<LocalSet>(child).list) {
+          if (set->index == get->index) {
+            return;
+          }
+        }
+      }
+    }
+
+    // Valid to optimize.
+    currBasicBlock->contents.actions.push_back(NonNullLocalIndex(get->index));
+  }
+
+  void visitRefAs(RefAs* curr) {
+    if (curr->op == RefAsNonNull) {
+      trapOnNull(curr, curr->value);
+    }
+  }
+  // TODO: This list overlaps with OptimizeInstructions trapOnNull logic, and
+  //       can maybe be deduplicated?
+  void visitStructNew(StructNew* curr) { trapOnNull(curr, curr->desc); }
+  void visitStructGet(StructGet* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructSet(StructSet* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructRMW(StructRMW* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructCmpxchg(StructCmpxchg* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructWait(StructWait* curr) {
+    trapOnNull(curr, curr->ref);
+    trapOnNull(curr, curr->waitqueue);
+  }
+  void visitWaitqueueNotify(WaitqueueNotify* curr) {
+    trapOnNull(curr, curr->waitqueue);
+  }
+  void visitArrayGet(ArrayGet* curr) { trapOnNull(curr, curr->ref); }
+  void visitArraySet(ArraySet* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayLoad(ArrayLoad* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayStore(ArrayStore* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayLen(ArrayLen* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayCopy(ArrayCopy* curr) {
+    trapOnNull(curr, curr->destRef);
+    trapOnNull(curr, curr->srcRef);
+  }
+  void visitArrayFill(ArrayFill* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitData(ArrayInitData* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitElem(ArrayInitElem* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayRMW(ArrayRMW* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayCmpxchg(ArrayCmpxchg* curr) { trapOnNull(curr, curr->ref); }
+  void visitRefCast(RefCast* curr) {
+    // Casts to non-null, trap on null.
+    if (curr->type.isNonNullableRef()) {
+      trapOnNull(curr, curr->ref);
+    }
+    trapOnNull(curr, curr->desc);
+  }
+  void visitBrOn(BrOn* curr) { trapOnNull(curr, curr->desc); }
+  void visitRefGetDesc(RefGetDesc* curr) { trapOnNull(curr, curr->ref); }
+  void visitI31Get(I31Get* curr) { trapOnNull(curr, curr->i31); }
+  void visitCallRef(CallRef* curr) { trapOnNull(curr, curr->target); }
+  void visitThrowRef(ThrowRef* curr) { trapOnNull(curr, curr->exnref); }
+  void visitStringNew(StringNew* curr) {
+    switch (curr->op) {
+      case StringNewLossyUTF8Array:
+      case StringNewWTF16Array:
+        trapOnNull(curr, curr->ref);
+        break;
+      case StringNewFromCodePoint:
+        break;
+    }
+  }
+  void visitStringMeasure(StringMeasure* curr) { trapOnNull(curr, curr->ref); }
+  void visitStringEncode(StringEncode* curr) {
+    trapOnNull(curr, curr->str);
+    trapOnNull(curr, curr->array);
+  }
+  void visitStringConcat(StringConcat* curr) {
+    trapOnNull(curr, curr->left);
+    trapOnNull(curr, curr->right);
+  }
+  void visitStringEq(StringEq* curr) {
+    switch (curr->op) {
+      case StringEqEqual:
+        // Nulls are allowed.
+        break;
+      case StringEqCompare:
+        trapOnNull(curr, curr->left);
+        trapOnNull(curr, curr->right);
+        break;
+    }
+  }
+  void visitStringWTF16Get(StringWTF16Get* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitStringSliceWTF(StringSliceWTF* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitContNew(ContNew* curr) { trapOnNull(curr, curr->func); }
+  void visitContBind(ContBind* curr) { trapOnNull(curr, curr->cont); }
+  void visitResume(Resume* curr) { trapOnNull(curr, curr->cont); }
+  void visitResumeThrow(ResumeThrow* curr) {
+    trapOnNull(curr, curr->cont);
+    if (!curr->tag && !curr->operands.empty()) {
+      // resume_throw_ref traps on a null exnref operand too.
+      trapOnNull(curr, curr->operands[0]);
+    }
+  }
+  void visitStackSwitch(StackSwitch* curr) { trapOnNull(curr, curr->cont); }
+
   static void doStartIfTrue(ConstraintAnalysis* self, Expression** currp) {
     // We are right after the condition, so we are in the block before the If's
     // branching. Mark the If as the brancher (unless in unreachable code).
@@ -272,11 +430,11 @@ struct ConstraintAnalysis
       std::cout << block << " start constraints: " << constraints << '\n';
 #endif
 
-      for (auto** currp : block->contents.actions) {
+      for (auto& action : block->contents.actions) {
         if (constraints.unreachable) {
           break;
         }
-        applyToConstraints(*currp, constraints);
+        applyToConstraints(action, constraints);
       }
 
       if (constraints.unreachable) {
@@ -332,7 +490,6 @@ struct ConstraintAnalysis
 
   // After inferring all we can, apply it to optimize the code.
   void optimize() {
-
     // If we find local.gets that we can optimize, we queue those changes here.
     // This order is useful for the following reason:
     //
@@ -363,19 +520,23 @@ struct ConstraintAnalysis
       // at each intermediate point inside the block. (Flowing between blocks is
       // of course not needed at this stage.)
       auto& constraints = block->contents.startConstraints;
-      for (auto** currp : block->contents.actions) {
-#if CONSTRAINT_DEBUG
-        std::cout << block << " trying to optimize " << **currp << '\n';
-#endif
+      for (auto& action : block->contents.actions) {
         if (!constraints.unreachable) {
-          applyToConstraints(*currp, constraints);
-          if (auto* rep = optimizeLocalGet(currp, constraints)) {
-            getOptimizations.emplace_back(currp, rep);
-          } else {
-            optimizeConstraint(currp, constraints);
+          applyToConstraints(action, constraints);
+          if (auto* currpp = std::get_if<Expression**>(&action)) {
+            auto** currp = *currpp;
+#if CONSTRAINT_DEBUG
+            std::cout << block << " trying to optimize " << **currp << '\n';
+#endif
+            if (auto* rep = optimizeLocalGet(currp, constraints)) {
+              getOptimizations.emplace_back(currp, rep);
+            } else {
+              optimizeConstraint(currp, constraints);
+            }
           }
-        } else {
+        } else if (auto* currpp = std::get_if<Expression**>(&action)) {
           // This is unreachable code: just mark it so.
+          auto** currp = *currpp;
           *currp = getDroppedChildrenAndAppend(
             *currp,
             *getModule(),
@@ -551,10 +712,22 @@ struct ConstraintAnalysis
   // How many times we processed each Binary action.
   std::unordered_map<Binary*, Index> binaryActionCounts;
 
-  // Given an expression, apply it to the constraints. For example, a local.set
-  // sets the value for that local.
-  void applyToConstraints(Expression* curr,
+  // Given an action, apply it to the constraints. For example, a local.set sets
+  // the value for that local, and a NonNullLocalIndex proves that local is
+  // non-null.
+  void applyToConstraints(const Action& action,
                           BasicBlockConstraintMap& constraints) {
+    if (auto* index = std::get_if<NonNullLocalIndex>(&action)) {
+      assert(relevantLocals[*index]);
+      auto localType = getFunction()->getLocalType(*index);
+      assert(localType.isNullableRef());
+      auto zero = Literal::makeZero(localType);
+      auto constraint = Constraint{Abstract::Ne, {zero}};
+      constraints.approximateAnd(*index, constraint);
+      return;
+    }
+
+    auto* curr = *std::get<Expression**>(action);
     if (auto* set = curr->dynCast<LocalSet>()) {
       if (!relevantLocals[set->index]) {
         // No point to apply a constraint to an irrelevant local.
@@ -635,7 +808,6 @@ struct ConstraintAnalysis
       //
       //  (local.set $x (ref.as_non_null (..)))
       //
-      // TODO: infer non-nullability from e.g. the ref of a struct.get
       auto localType = getFunction()->getLocalType(set->index);
       if (localType.isNullableRef() && set->value->type.isNonNullableRef()) {
         auto zero = Literal::makeZero(localType);

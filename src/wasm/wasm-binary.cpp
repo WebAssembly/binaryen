@@ -5158,9 +5158,9 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringTest();
         case BinaryConsts::StringCompare:
           return builder.makeStringEq(StringEqCompare);
-        case BinaryConsts::StringViewWTF16GetCodePoint:
+        case BinaryConsts::StringWTF16Get:
           return builder.makeStringWTF16Get();
-        case BinaryConsts::StringViewWTF16Slice:
+        case BinaryConsts::StringSliceWTF:
           return builder.makeStringSliceWTF();
         case BinaryConsts::AnyConvertExtern:
           return builder.makeRefAs(AnyConvertExtern);

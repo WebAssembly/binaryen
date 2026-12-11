@@ -218,11 +218,6 @@ private:
   // extracted index.
   std::unordered_map<Expression*, Index> extractedGets;
 
-  // As an optimization, we do not need to use scratch locals for StringWTF16Get
-  // and StringSliceWTF if their non-string operands are already LocalGets.
-  // Record those LocalGets here.
-  std::unordered_set<LocalGet*> deferredGets;
-
   // Track which br_ifs need handling of their output values, which is the case
   // when they have a value that is more refined than the wasm type system
   // allows atm (and they are not dropped, in which case the type would not
@@ -695,7 +690,6 @@ private:
                              LazyLocalGraph& localGraph);
   bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
   bool isConsumedBySymmetricOp(Index getIndex);
-  std::unordered_set<LocalGet*> findStringViewDeferredGets();
 };
 
 // Generate and emit StackIR.
