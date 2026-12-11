@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_bool_h
-#define wasm_analysis_lattices_bool_h
+#ifndef wasm_lattices_bool_h
+#define wasm_lattices_bool_h
 
-#include "../lattice.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // A lattice with two elements: the top element is `true` and the bottom element
 // is `false`.
@@ -77,6 +77,6 @@ struct Bool {
 
 static_assert(Lattice<Bool>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_bool_h
+#endif // wasm_lattices_bool_h

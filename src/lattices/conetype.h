@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-#include "analysis/lattice.h"
+#include "lattice.h"
 #include "wasm-type.h"
 
-#ifndef wasm_analysis_lattices_conetype_h
-#define wasm_analysis_lattices_conetype_h
+#ifndef wasm_lattices_conetype_h
+#define wasm_lattices_conetype_h
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // The value type lattice augmented with subtyping depths on reference types. An
 // element {(ref $foo), 1}, for example, represents the set of values that are
@@ -131,36 +131,34 @@ struct ConeType {
     return changed;
   }
 
-  analysis::LatticeComparison compare(const Element& a,
-                                      const Element& b) const noexcept {
+  LatticeComparison compare(const Element& a, const Element& b) const noexcept {
     if (a == b) {
-      return analysis::EQUAL;
+      return EQUAL;
     }
     if (a.isBottom() || b.isTop()) {
-      return analysis::LESS;
+      return LESS;
     }
     if (a.isTop() || b.isBottom()) {
-      return analysis::GREATER;
+      return GREATER;
     }
     if (a.type == b.type) {
-      return a.depth < b.depth ? analysis::LESS : analysis::GREATER;
+      return a.depth < b.depth ? LESS : GREATER;
     }
     if (Type::isSubType(a.type, b.type)) {
       if (a.type.isBottomRef()) {
-        return analysis::LESS;
+        return LESS;
       }
       Index diff = depthToSuper(a, b.type);
-      return a.depth + diff <= b.depth ? analysis::LESS : analysis::NO_RELATION;
+      return a.depth + diff <= b.depth ? LESS : NO_RELATION;
     }
     if (Type::isSubType(b.type, a.type)) {
       if (b.type.isBottomRef()) {
-        return analysis::GREATER;
+        return GREATER;
       }
       Index diff = depthToSuper(b, a.type);
-      return b.depth + diff <= a.depth ? analysis::GREATER
-                                       : analysis::NO_RELATION;
+      return b.depth + diff <= a.depth ? GREATER : NO_RELATION;
     }
-    return analysis::NO_RELATION;
+    return NO_RELATION;
   }
 
 private:
@@ -177,6 +175,6 @@ private:
 static_assert(Lattice<ConeType>);
 static_assert(FullLattice<ConeType>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_conetype_h
+#endif // wasm_lattices_conetype_h

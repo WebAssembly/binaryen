@@ -14,15 +14,15 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_inverted_h
-#define wasm_analysis_lattices_inverted_h
+#ifndef wasm_lattices_inverted_h
+#define wasm_lattices_inverted_h
 
 #include <utility>
 
-#include "../lattice.h"
 #include "bool.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // Reverses the order of an arbitrary full lattice. For example,
 // `Inverted<UInt32>` would order uint32_t values by > rather than by <.
@@ -54,6 +54,6 @@ template<typename L> Inverted(L&&) -> Inverted<L>;
 
 static_assert(Lattice<Inverted<Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_inverted_h
+#endif // wasm_lattices_inverted_h

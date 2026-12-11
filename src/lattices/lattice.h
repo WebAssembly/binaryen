@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattice_h
-#define wasm_analysis_lattice_h
+#ifndef wasm_lattices_lattice_h
+#define wasm_lattices_lattice_h
 
 #include <concepts>
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 enum LatticeComparison { NO_RELATION, EQUAL, LESS, GREATER };
 
@@ -54,12 +54,12 @@ concept Lattice = requires(const L& lattice,
   { lattice.join(elem, constElem) } noexcept -> std::same_as<bool>;
 };
 
-// The analysis framework only uses bottom elements and least upper bounds (i.e.
+// Analyses typically only use bottom elements and least upper bounds (i.e.
 // joins) directly, so lattices do not necessarily need to implement top
 // elements and greatest lower bounds (i.e. meets) to be usable, even though
 // they are required for mathematical lattices. Implementing top elements and
-// meets does have the benefit of making a lattice generically invertable,
-// though. See lattices/inverted.h.
+// meets does have the benefit of allowing a lattice to be generically inverted,
+// though. See inverted.h.
 template<typename L>
 concept FullLattice =
   Lattice<L> && requires(const L& lattice,
@@ -73,6 +73,6 @@ concept FullLattice =
     { lattice.meet(elem, constElem) } noexcept -> std::same_as<bool>;
   };
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattice_h
+#endif // wasm_lattices_lattice_h

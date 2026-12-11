@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_valtype_h
-#define wasm_analysis_lattices_valtype_h
+#ifndef wasm_lattices_valtype_h
+#define wasm_lattices_valtype_h
 
-#include "../lattice.h"
+#include "lattice.h"
 #include "wasm-type.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // Thin wrapper around `wasm::Type` giving it the interface of a lattice. As
 // usual, `Type::unreachable` is the bottom element, but unlike in the
@@ -75,6 +75,6 @@ struct ValType {
 
 static_assert(FullLattice<ValType>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_valtype_h
+#endif // wasm_lattices_valtype_h
