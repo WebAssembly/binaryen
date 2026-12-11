@@ -1632,9 +1632,10 @@ void TranslateToFuzzReader::processFunctions() {
   // function, at most, so once we do we remove it from here.
   std::vector<Function*> moddable;
 
-  // Defined initial functions are moddable.
+  // Defined initial functions are moddable (skip our hashMemory helper so it is
+  // not wrapped in an invoker or mutated to trap on callers).
   for (auto& func : wasm.functions) {
-    if (!func->imported()) {
+    if (!func->imported() && func->name != hashMemoryName) {
       moddable.push_back(func.get());
     }
   }
@@ -1731,7 +1732,7 @@ void TranslateToFuzzReader::processFunctions() {
         auto& exp = wasm.exports[i];
         if (exp->kind == ExternalKind::Function && upTo(RESOLUTION) < chance) {
           auto* func = wasm.getFunction(*exp->getInternalName());
-          if (!func->imported()) {
+          if (!func->imported() && func->name != hashMemoryName) {
             auto* call =
               builder.makeCall(pick(noParamsOrResultFuncs), {}, Type::none);
             func->body = builder.makeSequence(call, func->body);
@@ -1768,7 +1769,7 @@ void TranslateToFuzzReader::processFunctions() {
   // At the very end, add hang limit checks (so no modding can override them).
   if (fuzzParams.HANG_LIMIT > 0) {
     for (auto& func : wasm.functions) {
-      if (!func->imported()) {
+      if (!func->imported() && func->name != hashMemoryName) {
         addHangLimitChecks(func.get());
       }
     }
@@ -3038,7 +3039,7 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
 Expression* TranslateToFuzzReader::_makenone() {
   auto choice = upTo(100);
   if (choice < LOGGING_PERCENT) {
-    if (hashMemoryName && choice < LOGGING_PERCENT / 4) {
+    if (hashMemoryName && oneIn(4)) {
       return makeMemoryHashLogging();
     } else {
       return makeImportLogging();
