@@ -3035,7 +3035,7 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
 Expression* TranslateToFuzzReader::_makenone() {
   auto choice = upTo(100);
   if (choice < LOGGING_PERCENT) {
-    if (hashMemoryName && oneIn(4)) {
+    if (hashMemoryName && oneIn(10)) {
       return makeMemoryHashLogging();
     } else {
       return makeImportLogging();
