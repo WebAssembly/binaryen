@@ -667,14 +667,14 @@ class StackIROptimizer {
   StackIR& insts;
   const PassOptions& passOptions;
   FeatureSet features;
-  MixedArena* allocator = nullptr;
+  MixedArena& allocator;
 
 public:
   StackIROptimizer(Function* func,
                    StackIR& insts,
                    const PassOptions& passOptions,
                    FeatureSet features,
-                   MixedArena* allocator = nullptr);
+                   MixedArena& allocator);
 
   void run();
   std::vector<bool> getUsedLocals();
@@ -702,10 +702,12 @@ private:
   bool isSingleUseSetGetPair(Index setIndex,
                              Index getIndex,
                              Local2StackState& state);
+  // If `replacementTeeIndex` is specified, that instruction will be rewritten
+  // into a `local.tee` that initializes the local for the rest of its scope.
   bool canRemoveSet(Index setIndex,
                     Index removedStart,
                     Index removedEnd,
-                    Index coverIndex = Index(-1));
+                    Index replacementTeeIndex = Index(-1));
   bool isConsumedBySymmetricOp(Index getIndex);
 };
 
