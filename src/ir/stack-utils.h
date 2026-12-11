@@ -92,10 +92,7 @@ struct StackSignature {
   StackSignature& operator+=(const StackSignature& next);
   StackSignature operator+(const StackSignature& next) const;
 
-  bool operator==(const StackSignature& other) const {
-    return params == other.params && results == other.results &&
-           kind == other.kind;
-  }
+  bool operator==(const StackSignature&) const = default;
 
   // Whether a block whose contents have stack signature `a` could be typed with
   // stack signature `b`, i.e. whether it could be used in a context that

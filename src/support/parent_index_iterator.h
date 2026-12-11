@@ -51,9 +51,7 @@ template<typename Parent, typename Iterator> struct ParentIndexIterator {
 
   Iterator& self() { return *static_cast<Iterator*>(this); }
 
-  bool operator==(const ParentIndexIterator& other) const {
-    return index == other.index && parent == other.parent;
-  }
+  bool operator==(const ParentIndexIterator&) const = default;
   std::strong_ordering operator<=>(const ParentIndexIterator& other) const {
     assert(parent == other.parent);
     return index <=> other.index;

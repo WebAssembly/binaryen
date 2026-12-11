@@ -285,9 +285,7 @@ public:
     Iterator(const SubType* parent, size_t index)
       : parent(parent), index(index) {}
 
-    bool operator==(const Iterator& other) const {
-      return index == other.index && parent == other.parent;
-    }
+    bool operator==(const Iterator&) const = default;
 
     std::strong_ordering operator<=>(const Iterator& other) const {
       assert(parent == other.parent);

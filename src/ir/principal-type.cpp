@@ -590,11 +590,7 @@ struct VarAssignments {
   AssignmentClasses<VarHeapType> heapTypes;
   AssignmentClasses<VarType> types;
 
-  bool operator==(const VarAssignments& other) const {
-    return nulls == other.nulls && exacts == other.exacts &&
-           shares == other.shares && heapTypes == other.heapTypes &&
-           types == other.types;
-  }
+  bool operator==(const VarAssignments&) const = default;
 };
 
 // apply: replace variables with their assigned values according to
