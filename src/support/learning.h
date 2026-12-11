@@ -52,11 +52,10 @@ class GeneticLearner {
   std::vector<unique_ptr> population;
 
   void sort() {
-    std::sort(population.begin(),
-              population.end(),
-              [](const unique_ptr& left, const unique_ptr& right) {
-                return left->getFitness() > right->getFitness();
-              });
+    std::ranges::sort(population,
+                      [](const unique_ptr& left, const unique_ptr& right) {
+                        return left->getFitness() > right->getFitness();
+                      });
   }
 
   std::mt19937 noise;

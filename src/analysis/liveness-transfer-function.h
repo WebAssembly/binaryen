@@ -1,6 +1,8 @@
 #ifndef wasm_analysis_liveness_transfer_function_h
 #define wasm_analysis_liveness_transfer_function_h
 
+#include <ranges>
+
 #include "lattice.h"
 #include "lattices/powerset.h"
 #include "visitor-transfer-function.h"
@@ -38,9 +40,9 @@ struct LivenessTransferFunction
     // Since we don't store the intermediate states, we need to re-run the
     // transfer function on all the CFG node expressions to reconstruct
     // the intermediate states here.
-    for (auto it = bb.rbegin(); it != bb.rend(); ++it) {
-      os << ShallowExpression{*it} << "\n";
-      visit(*it);
+    for (auto* inst : std::views::reverse(bb)) {
+      os << ShallowExpression{inst} << "\n";
+      visit(inst);
       currState->print(os);
       os << "\n";
     }

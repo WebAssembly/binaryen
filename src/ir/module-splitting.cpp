@@ -72,6 +72,8 @@
 //      be imported exactly. This could be worked around by removing exactness
 //      from the IR before splitting.
 //
+#include <ranges>
+
 #include "ir/module-splitting.h"
 #include "ir/effects.h"
 #include "ir/find_all.h"
@@ -179,10 +181,10 @@ TableSlotManager::TableSlotManager(
 
   // TODO: Reject or handle passive element segments
   auto funcref = Type(HeapType::func, Nullable);
-  auto it = std::find_if(
-    module.tables.begin(),
-    module.tables.end(),
-    [&](std::unique_ptr<Table>& table) { return table->type == funcref; });
+  auto it =
+    std::ranges::find_if(module.tables, [&](std::unique_ptr<Table>& table) {
+      return table->type == funcref;
+    });
   if (it == module.tables.end()) {
     // There is no indirect function table, so we will create one lazily.
     return;
@@ -284,11 +286,10 @@ TableSlotManager::Slot TableSlotManager::getSlot(Name func, HeapType type) {
     }
 
     // None of the existing segments should refer to the dispatch table
-    assert(std::all_of(module.elementSegments.begin(),
-                       module.elementSegments.end(),
-                       [&](std::unique_ptr<ElementSegment>& segment) {
-                         return segment->table != dispatchTable->name;
-                       }));
+    assert(std::ranges::all_of(module.elementSegments,
+                               [&](std::unique_ptr<ElementSegment>& segment) {
+                                 return segment->table != dispatchTable->name;
+                               }));
 
     dispatchSegment = makeElementSegment();
   }
@@ -367,7 +368,7 @@ struct OwnershipTracker {
       info.usedByPrimary = true;
     } else {
       auto& vec = info.usingSecondaries;
-      if (std::find(vec.begin(), vec.end(), module) == vec.end()) {
+      if (std::ranges::find(vec, module) == vec.end()) {
         vec.push_back(module);
       }
     }
@@ -1046,8 +1047,7 @@ void ModuleSplitter::computeUsedItems() {
   // dependencies. By iterating in reverse, we are guaranteed to process
   // dependent globals before the globals they depend on, allowing us to
   // propagate ownership in a single pass.
-  for (auto it = primary.globals.rbegin(); it != primary.globals.rend(); ++it) {
-    auto& global = *it;
+  for (auto& global : std::views::reverse(primary.globals)) {
     if (!global->init) {
       continue;
     }

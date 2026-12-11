@@ -319,11 +319,10 @@ For more on how to optimize effectively, see
     // If the user asked to print the module, print it even if invalid,
     // as otherwise there is no way to print the broken module (the pass
     // to print would not be reached).
-    if (std::any_of(options.passes.begin(),
-                    options.passes.end(),
-                    [](const OptimizationOptions::PassInfo& info) {
-                      return info.name == "print";
-                    })) {
+    if (std::ranges::any_of(options.passes,
+                            [](const OptimizationOptions::PassInfo& info) {
+                              return info.name == "print";
+                            })) {
       std::cout << wasm << '\n';
     }
     Fatal() << message;
@@ -494,10 +493,8 @@ For more on how to optimize effectively, see
 
   if (!options.extra.contains("output")) {
     if (!options.quiet) {
-      bool printsToStdout = std::any_of(
-        options.passes.begin(),
-        options.passes.end(),
-        [](const OptimizationOptions::PassInfo& info) {
+      bool printsToStdout = std::ranges::any_of(
+        options.passes, [](const OptimizationOptions::PassInfo& info) {
           return info.name == "print" || info.name == "print-function-map";
         });
       if (!printsToStdout) {

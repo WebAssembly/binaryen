@@ -52,11 +52,10 @@ struct GenerateDynCalls : public WalkerPass<PostWalker<GenerateDynCalls>> {
 
     // Find a single elem segment for the table. We only care about one, since
     // wasm-ld emits only one table with a single segment.
-    auto it = std::find_if(segments.begin(),
-                           segments.end(),
-                           [&](std::unique_ptr<ElementSegment>& segment) {
-                             return segment->table == table->name;
-                           });
+    auto it = std::ranges::find_if(
+      segments, [&](std::unique_ptr<ElementSegment>& segment) {
+        return segment->table == table->name;
+      });
     if (it != segments.end()) {
       ElementUtils::iterElementSegmentFunctionNames(
         it->get(), [&](Name name, Index) {

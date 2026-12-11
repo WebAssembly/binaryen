@@ -761,7 +761,7 @@ public:
                           scanner.IgnoreNonDirectCalls);
 
     if (!loggings.empty()) {
-      std::sort(loggings.begin(), loggings.end());
+      std::ranges::sort(loggings);
       for (auto& logging : loggings) {
         std::cout << logging;
       }

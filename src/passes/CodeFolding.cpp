@@ -223,7 +223,7 @@ struct CodeFolding
     // If the end of the block cannot be reached, then we don't need to include
     // it in the set of folded tails.
     bool includeFallthrough =
-      !std::any_of(curr->list.begin(), curr->list.end(), [&](auto* child) {
+      !std::ranges::any_of(curr->list, [&](auto* child) {
         return child->type == Type::unreachable;
       });
     if (includeFallthrough) {

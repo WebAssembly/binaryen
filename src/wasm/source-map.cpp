@@ -805,17 +805,15 @@ void emitFileScopes(std::ostream& out,
   // the same start&end, we use the nameIndex to determine their order, which
   // does not always put the parent on the outside. TODO: add more precise
   // tracking to handle this corner case.
-  std::sort(nodes.begin(),
-            nodes.end(),
-            [](const ScopeTreeNode& a, const ScopeTreeNode& b) {
-              if (a.start != b.start) {
-                return a.start < b.start;
-              }
-              if (a.end != b.end) {
-                return b.end < a.end;
-              }
-              return a.nameIndex < b.nameIndex;
-            });
+  std::ranges::sort(nodes, [](const ScopeTreeNode& a, const ScopeTreeNode& b) {
+    if (a.start != b.start) {
+      return a.start < b.start;
+    }
+    if (a.end != b.end) {
+      return b.end < a.end;
+    }
+    return a.nameIndex < b.nameIndex;
+  });
 
   // Deduplicate adjacent scopes in the same file that ended up with identical
   // (start, end, name) bounds. Because unnamed frames are keyed by Wasm

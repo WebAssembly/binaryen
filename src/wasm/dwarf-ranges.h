@@ -37,7 +37,7 @@ class DwarfRanges {
   std::vector<DwarfRange> ranges;
 
   void normalizeInPlace() {
-    std::sort(ranges.begin(), ranges.end());
+    std::ranges::sort(ranges);
     size_t written = 0;
     for (auto range : ranges) {
       if (written && range.first <= ranges[written - 1].second) {

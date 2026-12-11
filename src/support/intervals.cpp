@@ -34,7 +34,7 @@ IntervalProcessor::filterOverlaps(std::vector<Interval>& intervals) {
     intIntervals.push_back({interval, i});
   }
 
-  std::sort(intIntervals.begin(), intIntervals.end());
+  std::ranges::sort(intIntervals);
 
   std::vector<std::pair<Interval, int>> kept;
   kept.push_back(intIntervals[0]);

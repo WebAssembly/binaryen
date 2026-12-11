@@ -89,7 +89,7 @@ bool wildcardMatch(const std::string& pattern, const std::string& value);
 std::string trim(const std::string& input);
 
 inline bool isNumber(const std::string& str) {
-  return !str.empty() && std::all_of(str.begin(), str.end(), ::isdigit);
+  return !str.empty() && std::ranges::all_of(str, ::isdigit);
 }
 
 std::ostream& printEscaped(std::ostream& os, std::string_view str);

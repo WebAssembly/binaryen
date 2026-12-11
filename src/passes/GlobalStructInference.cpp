@@ -264,7 +264,7 @@ struct GlobalStructInference : public Pass {
     // that can lead to nondeterminism in typeGlobals. Sort the vectors there to
     // ensure determinism.
     for (auto& [type, globals] : typeGlobals) {
-      std::sort(globals.begin(), globals.end());
+      std::ranges::sort(globals);
     }
   }
 

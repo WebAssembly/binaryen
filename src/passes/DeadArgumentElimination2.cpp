@@ -427,9 +427,8 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
   }
 
   static bool hasUnreachableOperand(const ExpressionList& operands) {
-    return std::any_of(operands.begin(), operands.end(), [](Expression* op) {
-      return op->type == Type::unreachable;
-    });
+    return std::ranges::any_of(
+      operands, [](Expression* op) { return op->type == Type::unreachable; });
   }
 
   void runOnFunction(Module* wasm, Function* func) override {
@@ -667,8 +666,8 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
     // A use of a parameter local does not necessarily imply the use of the
     // parameter value. Check where the parameter value may be used.
     const auto& sets = localGraph->getSets(curr);
-    bool usesParam = std::any_of(
-      sets.begin(), sets.end(), [](LocalSet* set) { return set == nullptr; });
+    bool usesParam =
+      std::ranges::any_of(sets, [](LocalSet* set) { return set == nullptr; });
 
     if (!usesParam) {
       // The original parameter value does not reach here.
@@ -1046,8 +1045,8 @@ struct DAETypeUpdater : GlobalTypeRewriter {
     // type in the tree.
     auto& info = parent.getTypeTreeInfo(getRootType(oldType));
     auto& usages = info.paramUsages;
-    bool hasRemoved = std::any_of(
-      usages.begin(), usages.end(), [&](auto& use) { return !use; });
+    bool hasRemoved =
+      std::ranges::any_of(usages, [&](auto& use) { return !use; });
     if (hasRemoved) {
       std::vector<Type> keptParams;
       keptParams.reserve(usages.size());
@@ -1146,8 +1145,8 @@ struct Optimizer
 
     auto& paramUsages = funcInfo->paramUsages;
     assert(paramUsages.size() == numParams);
-    bool hasRemovedParam = std::any_of(
-      paramUsages.begin(), paramUsages.end(), [&](auto& use) { return !use; });
+    bool hasRemovedParam =
+      std::ranges::any_of(paramUsages, [&](auto& use) { return !use; });
     bool hasRemovedResult =
       !funcInfo->resultUsage && func->getResults().isConcrete();
 
@@ -1305,10 +1304,9 @@ struct Optimizer
       return;
     }
     assert(usages.empty() || usages.size() == operands.size());
-    bool hasRemoved = usages.empty() ||
-                      std::any_of(usages.begin(), usages.end(), [](auto& elem) {
-                        return !elem;
-                      });
+    bool hasRemoved =
+      usages.empty() ||
+      std::ranges::any_of(usages, [](auto& elem) { return !elem; });
     if (!hasRemoved) {
       return;
     }

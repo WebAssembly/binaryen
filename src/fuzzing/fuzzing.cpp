@@ -663,9 +663,8 @@ void TranslateToFuzzReader::setupTables() {
   // specific function types may have a smaller chance of getting functions.
   Table* table = nullptr;
   Type funcref = Type(HeapType::func, Nullable);
-  auto iter = std::find_if(wasm.tables.begin(),
-                           wasm.tables.end(),
-                           [&](auto& table) { return table->type == funcref; });
+  auto iter = std::ranges::find_if(
+    wasm.tables, [&](auto& table) { return table->type == funcref; });
   if (iter != wasm.tables.end()) {
     table = iter->get();
   } else {
@@ -699,11 +698,9 @@ void TranslateToFuzzReader::setupTables() {
   }
   funcrefTableName = table->name;
   bool hasFuncrefElemSegment =
-    std::any_of(wasm.elementSegments.begin(),
-                wasm.elementSegments.end(),
-                [&](auto& segment) {
-                  return segment->isActive() && segment->type == funcref;
-                });
+    std::ranges::any_of(wasm.elementSegments, [&](auto& segment) {
+      return segment->isActive() && segment->type == funcref;
+    });
   auto addressType = wasm.getTable(funcrefTableName)->addressType;
   if (!hasFuncrefElemSegment) {
     // TODO: use a random table
@@ -716,10 +713,8 @@ void TranslateToFuzzReader::setupTables() {
   // When EH is enabled, set up an exnref table.
   if (wasm.features.hasExceptionHandling()) {
     Type exnref = Type(HeapType::exn, Nullable);
-    auto iter =
-      std::find_if(wasm.tables.begin(), wasm.tables.end(), [&](auto& table) {
-        return table->type == exnref;
-      });
+    auto iter = std::ranges::find_if(
+      wasm.tables, [&](auto& table) { return table->type == exnref; });
     if (iter != wasm.tables.end()) {
       // Use the existing one.
       exnrefTableName = iter->get()->name;
@@ -1842,10 +1837,9 @@ Function* TranslateToFuzzReader::addFunction() {
   // outside.
   auto paramType = func->getParams();
   auto resultType = func->getResults();
-  bool validExportParams =
-    std::all_of(paramType.begin(), paramType.end(), [&](Type t) {
-      return t.isDefaultable() && isValidPublicType(t);
-    });
+  bool validExportParams = std::ranges::all_of(paramType, [&](Type t) {
+    return t.isDefaultable() && isValidPublicType(t);
+  });
   if (!preserveImportsAndExports && validExportParams &&
       isValidPublicType(resultType) && (numAddedFunctions == 0 || oneIn(2)) &&
       !wasm.getExportOrNull(func->name)) {
@@ -2931,7 +2925,7 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
       options.add(
         FeatureSet::MVP, &Self::makeMemorySize, &Self::makeMemoryGrow);
     }
-    if (std::any_of(wasm.tables.begin(), wasm.tables.end(), [&](auto& table) {
+    if (std::ranges::any_of(wasm.tables, [&](auto& table) {
           return table->addressType == type;
         })) {
       options.add(
@@ -4583,9 +4577,8 @@ Expression* TranslateToFuzzReader::makeCompoundRef(Type type) {
       std::vector<Expression*> values;
       // If there is a nondefaultable field, we must provide the value and not
       // depend on defaults. Also do that randomly half the time.
-      if (std::any_of(
-            fields.begin(),
-            fields.end(),
+      if (std::ranges::any_of(
+            fields,
             [&](const Field& field) { return !field.type.isDefaultable(); }) ||
           oneIn(2)) {
         for (auto& field : fields) {
@@ -6880,8 +6873,7 @@ Type TranslateToFuzzReader::getStorableType() {
 Type TranslateToFuzzReader::getLoggableType() { return pick(loggableTypes); }
 
 bool TranslateToFuzzReader::isLoggableType(Type type) {
-  return std::find(loggableTypes.begin(), loggableTypes.end(), type) !=
-         loggableTypes.end();
+  return std::ranges::find(loggableTypes, type) != loggableTypes.end();
 }
 
 bool TranslateToFuzzReader::isUninhabitable(Type type) {
