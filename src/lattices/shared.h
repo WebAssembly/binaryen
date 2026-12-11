@@ -14,16 +14,16 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_shared_h
-#define wasm_analysis_lattices_shared_h
+#ifndef wasm_lattices_shared_h
+#define wasm_lattices_shared_h
 
 #include <cstdint>
 #include <utility>
 
-#include "../lattice.h"
 #include "bool.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // A lattice whose elements are a single ascending chain in lattice `L`.
 // Internally, there is only ever a single monotonically increasing element of L
@@ -123,6 +123,6 @@ template<typename L> SharedPath(L&&) -> SharedPath<L>;
 
 static_assert(Lattice<SharedPath<Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_shared_h
+#endif // wasm_lattices_shared_h

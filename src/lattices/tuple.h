@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_tuple_h
-#define wasm_analysis_lattices_tuple_h
+#ifndef wasm_lattices_tuple_h
+#define wasm_lattices_tuple_h
 
 #include <tuple>
 #include <utility>
@@ -23,7 +23,7 @@
 #include "bool.h"
 #include "support/utilities.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 template<Lattice... Ls> struct Tuple {
   using Element = std::tuple<typename Ls::Element...>;
@@ -140,6 +140,6 @@ public:
 static_assert(FullLattice<Tuple<>>);
 static_assert(FullLattice<Tuple<Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_tuple_h
+#endif // wasm_lattices_tuple_h

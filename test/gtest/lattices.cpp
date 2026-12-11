@@ -14,21 +14,21 @@
  * limitations under the License.
  */
 
-#include "analysis/lattice.h"
-#include "analysis/lattices/abstraction.h"
-#include "analysis/lattices/array.h"
-#include "analysis/lattices/bool.h"
-#include "analysis/lattices/conetype.h"
-#include "analysis/lattices/flat.h"
-#include "analysis/lattices/int.h"
-#include "analysis/lattices/inverted.h"
-#include "analysis/lattices/lift.h"
-#include "analysis/lattices/shared.h"
-#include "analysis/lattices/stack.h"
-#include "analysis/lattices/tuple.h"
-#include "analysis/lattices/valtype.h"
-#include "analysis/lattices/vector.h"
 #include "ir/subtypes.h"
+#include "lattices/abstraction.h"
+#include "lattices/array.h"
+#include "lattices/bool.h"
+#include "lattices/conetype.h"
+#include "lattices/flat.h"
+#include "lattices/int.h"
+#include "lattices/inverted.h"
+#include "lattices/lattice.h"
+#include "lattices/lift.h"
+#include "lattices/shared.h"
+#include "lattices/stack.h"
+#include "lattices/tuple.h"
+#include "lattices/valtype.h"
+#include "lattices/vector.h"
 #include "wasm-type.h"
 #include "gtest/gtest.h"
 
@@ -49,25 +49,25 @@ void testDiamondCompare(const L& lattice,
                         const typename L::Element& a,
                         const typename L::Element& b,
                         const typename L::Element& top) {
-  EXPECT_EQ(lattice.compare(bot, bot), analysis::EQUAL);
-  EXPECT_EQ(lattice.compare(bot, a), analysis::LESS);
-  EXPECT_EQ(lattice.compare(bot, b), analysis::LESS);
-  EXPECT_EQ(lattice.compare(bot, top), analysis::LESS);
+  EXPECT_EQ(lattice.compare(bot, bot), lattices::EQUAL);
+  EXPECT_EQ(lattice.compare(bot, a), lattices::LESS);
+  EXPECT_EQ(lattice.compare(bot, b), lattices::LESS);
+  EXPECT_EQ(lattice.compare(bot, top), lattices::LESS);
 
-  EXPECT_EQ(lattice.compare(a, bot), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(a, a), analysis::EQUAL);
-  EXPECT_EQ(lattice.compare(a, b), analysis::NO_RELATION);
-  EXPECT_EQ(lattice.compare(a, top), analysis::LESS);
+  EXPECT_EQ(lattice.compare(a, bot), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(a, a), lattices::EQUAL);
+  EXPECT_EQ(lattice.compare(a, b), lattices::NO_RELATION);
+  EXPECT_EQ(lattice.compare(a, top), lattices::LESS);
 
-  EXPECT_EQ(lattice.compare(b, bot), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(b, a), analysis::NO_RELATION);
-  EXPECT_EQ(lattice.compare(b, b), analysis::EQUAL);
-  EXPECT_EQ(lattice.compare(b, top), analysis::LESS);
+  EXPECT_EQ(lattice.compare(b, bot), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(b, a), lattices::NO_RELATION);
+  EXPECT_EQ(lattice.compare(b, b), lattices::EQUAL);
+  EXPECT_EQ(lattice.compare(b, top), lattices::LESS);
 
-  EXPECT_EQ(lattice.compare(top, bot), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(top, a), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(top, b), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(top, top), analysis::EQUAL);
+  EXPECT_EQ(lattice.compare(top, bot), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(top, a), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(top, b), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(top, top), lattices::EQUAL);
 }
 
 // Same as above but for join.
@@ -142,26 +142,26 @@ void testDiamondMeet(const L& lattice,
 }
 
 TEST(BoolLattice, GetBottom) {
-  analysis::Bool lattice;
+  lattices::Bool lattice;
   EXPECT_FALSE(lattice.getBottom());
 }
 
 TEST(BoolLattice, GetTop) {
-  analysis::Bool lattice;
+  lattices::Bool lattice;
   EXPECT_TRUE(lattice.getTop());
 }
 
 TEST(BoolLattice, Compare) {
-  analysis::Bool lattice;
-  EXPECT_EQ(lattice.compare(false, false), analysis::EQUAL);
-  EXPECT_EQ(lattice.compare(false, true), analysis::LESS);
-  EXPECT_EQ(lattice.compare(true, false), analysis::GREATER);
-  EXPECT_EQ(lattice.compare(true, true), analysis::EQUAL);
+  lattices::Bool lattice;
+  EXPECT_EQ(lattice.compare(false, false), lattices::EQUAL);
+  EXPECT_EQ(lattice.compare(false, true), lattices::LESS);
+  EXPECT_EQ(lattice.compare(true, false), lattices::GREATER);
+  EXPECT_EQ(lattice.compare(true, true), lattices::EQUAL);
 }
 
 TEST(BoolLattice, Join) {
-  analysis::Bool lattice;
-  analysis::Bool::Element elem = false;
+  lattices::Bool lattice;
+  lattices::Bool::Element elem = false;
 
   EXPECT_FALSE(lattice.join(elem, false));
   ASSERT_FALSE(elem);
@@ -177,8 +177,8 @@ TEST(BoolLattice, Join) {
 }
 
 TEST(BoolLattice, Meet) {
-  analysis::Bool lattice;
-  analysis::Bool::Element elem = true;
+  lattices::Bool lattice;
+  lattices::Bool::Element elem = true;
 
   EXPECT_FALSE(lattice.meet(elem, true));
   ASSERT_TRUE(elem);
@@ -194,42 +194,42 @@ TEST(BoolLattice, Meet) {
 }
 
 TEST(IntLattice, GetBottom) {
-  analysis::Int32 int32;
+  lattices::Int32 int32;
   EXPECT_EQ(int32.getBottom(), (int32_t)(1ull << 31));
 
-  analysis::Int64 int64;
+  lattices::Int64 int64;
   EXPECT_EQ(int64.getBottom(), (int64_t)(1ull << 63));
 
-  analysis::UInt32 uint32;
+  lattices::UInt32 uint32;
   EXPECT_EQ(uint32.getBottom(), (uint32_t)0);
 
-  analysis::UInt64 uint64;
+  lattices::UInt64 uint64;
   EXPECT_EQ(uint64.getBottom(), (uint64_t)0);
 }
 
 TEST(IntLattice, GetTop) {
-  analysis::Int32 int32;
+  lattices::Int32 int32;
   EXPECT_EQ(int32.getTop(), (int32_t)((1ull << 31) - 1));
 
-  analysis::Int64 int64;
+  lattices::Int64 int64;
   EXPECT_EQ(int64.getTop(), (int64_t)((1ull << 63) - 1));
 
-  analysis::UInt32 uint32;
+  lattices::UInt32 uint32;
   EXPECT_EQ(uint32.getTop(), (uint32_t)-1ull);
 
-  analysis::UInt64 uint64;
+  lattices::UInt64 uint64;
   EXPECT_EQ(uint64.getTop(), (uint64_t)-1ull);
 }
 
 TEST(IntLattice, Compare) {
-  analysis::Int32 int32;
-  EXPECT_EQ(int32.compare(-5, 42), analysis::LESS);
-  EXPECT_EQ(int32.compare(42, -5), analysis::GREATER);
-  EXPECT_EQ(int32.compare(42, 42), analysis::EQUAL);
+  lattices::Int32 int32;
+  EXPECT_EQ(int32.compare(-5, 42), lattices::LESS);
+  EXPECT_EQ(int32.compare(42, -5), lattices::GREATER);
+  EXPECT_EQ(int32.compare(42, 42), lattices::EQUAL);
 }
 
 TEST(IntLattice, Join) {
-  analysis::Int32 int32;
+  lattices::Int32 int32;
   int elem = 0;
 
   EXPECT_FALSE(int32.join(elem, -10));
@@ -243,7 +243,7 @@ TEST(IntLattice, Join) {
 }
 
 TEST(IntLattice, Meet) {
-  analysis::Int32 int32;
+  lattices::Int32 int32;
   int elem = 0;
 
   EXPECT_FALSE(int32.meet(elem, 10));
@@ -257,26 +257,26 @@ TEST(IntLattice, Meet) {
 }
 
 TEST(InvertedLattice, GetBottom) {
-  analysis::Inverted inverted(analysis::Bool{});
+  lattices::Inverted inverted(lattices::Bool{});
   EXPECT_TRUE(inverted.getBottom());
 }
 
 TEST(InvertedLattice, GetTop) {
-  analysis::Inverted inverted(analysis::Bool{});
+  lattices::Inverted inverted(lattices::Bool{});
   EXPECT_FALSE(inverted.getTop());
 }
 
 TEST(InvertedLattice, Compare) {
-  analysis::Inverted inverted(analysis::Bool{});
-  EXPECT_EQ(inverted.compare(false, false), analysis::EQUAL);
-  EXPECT_EQ(inverted.compare(false, true), analysis::GREATER);
-  EXPECT_EQ(inverted.compare(true, false), analysis::LESS);
-  EXPECT_EQ(inverted.compare(true, true), analysis::EQUAL);
+  lattices::Inverted inverted(lattices::Bool{});
+  EXPECT_EQ(inverted.compare(false, false), lattices::EQUAL);
+  EXPECT_EQ(inverted.compare(false, true), lattices::GREATER);
+  EXPECT_EQ(inverted.compare(true, false), lattices::LESS);
+  EXPECT_EQ(inverted.compare(true, true), lattices::EQUAL);
 }
 
 TEST(InvertedLattice, Join) {
-  analysis::Inverted inverted(analysis::Bool{});
-  analysis::Bool::Element elem = true;
+  lattices::Inverted inverted(lattices::Bool{});
+  lattices::Bool::Element elem = true;
 
   EXPECT_FALSE(inverted.join(elem, true));
   ASSERT_TRUE(elem);
@@ -292,8 +292,8 @@ TEST(InvertedLattice, Join) {
 }
 
 TEST(InvertedLattice, Meet) {
-  analysis::Inverted inverted(analysis::Bool{});
-  analysis::Bool::Element elem = false;
+  lattices::Inverted inverted(lattices::Bool{});
+  lattices::Bool::Element elem = false;
 
   EXPECT_FALSE(inverted.meet(elem, false));
   ASSERT_FALSE(elem);
@@ -309,21 +309,21 @@ TEST(InvertedLattice, Meet) {
 }
 
 TEST(InvertedLattice, DoubleInverted) {
-  using DoubleInverted = analysis::Inverted<analysis::Inverted<analysis::Bool>>;
-  DoubleInverted identity(analysis::Inverted<analysis::Bool>{analysis::Bool{}});
+  using DoubleInverted = lattices::Inverted<lattices::Inverted<lattices::Bool>>;
+  DoubleInverted identity(lattices::Inverted<lattices::Bool>{lattices::Bool{}});
   EXPECT_FALSE(identity.getBottom());
   EXPECT_TRUE(identity.getTop());
 }
 
 TEST(FlatLattice, GetBottom) {
-  analysis::Flat<int> flat;
+  lattices::Flat<int> flat;
   EXPECT_TRUE(flat.getBottom().isBottom());
   EXPECT_FALSE(flat.getBottom().getVal());
   EXPECT_FALSE(flat.getBottom().isTop());
 }
 
 TEST(FlatLattice, GetVal) {
-  analysis::Flat<int> flat;
+  lattices::Flat<int> flat;
   EXPECT_FALSE(flat.get(10).isBottom());
   ASSERT_TRUE(flat.get(10).getVal());
   EXPECT_FALSE(flat.get(10).isTop());
@@ -333,26 +333,26 @@ TEST(FlatLattice, GetVal) {
 }
 
 TEST(FlatLattice, GetTop) {
-  analysis::Flat<int> flat;
+  lattices::Flat<int> flat;
   EXPECT_FALSE(flat.getTop().isBottom());
   EXPECT_FALSE(flat.getTop().getVal());
   EXPECT_TRUE(flat.getTop().isTop());
 }
 
 TEST(FlatLattice, Compare) {
-  analysis::Flat<int> flat;
+  lattices::Flat<int> flat;
   testDiamondCompare(
     flat, flat.getBottom(), flat.get(0), flat.get(1), flat.getTop());
 }
 
 TEST(FlatLattice, Join) {
-  analysis::Flat<int> flat;
+  lattices::Flat<int> flat;
   testDiamondJoin(
     flat, flat.getBottom(), flat.get(0), flat.get(1), flat.getTop());
 }
 
 TEST(FlatLattice, MultipleTypes) {
-  analysis::Flat<int, std::string> flat;
+  lattices::Flat<int, std::string> flat;
   testDiamondJoin(
     flat, flat.getBottom(), flat.get(0), flat.get("foo"), flat.getTop());
 
@@ -368,26 +368,26 @@ TEST(FlatLattice, MultipleTypes) {
 }
 
 TEST(LiftLattice, GetBottom) {
-  analysis::Lift lift{analysis::Bool{}};
+  lattices::Lift lift{lattices::Bool{}};
   EXPECT_TRUE(lift.getBottom().isBottom());
   EXPECT_FALSE(lift.getBottom().has_value());
 }
 
 TEST(LiftLattice, GetVal) {
-  analysis::Lift lift{analysis::Bool{}};
+  lattices::Lift lift{lattices::Bool{}};
   EXPECT_FALSE(lift.get(false).isBottom());
   EXPECT_FALSE(lift.get(true).isBottom());
   EXPECT_FALSE(*lift.get(false));
   EXPECT_TRUE(*lift.get(true));
 
-  analysis::Lift liftInt{analysis::Int32{}};
+  lattices::Lift liftInt{lattices::Int32{}};
   EXPECT_FALSE(liftInt.get(10).isBottom());
   EXPECT_EQ(*liftInt.get(0), 0);
   EXPECT_EQ(*liftInt.get(10), 10);
 }
 
 TEST(LiftLattice, Compare) {
-  analysis::Lift lift{analysis::Flat<bool>{}};
+  lattices::Lift lift{lattices::Flat<bool>{}};
   auto& liftee = lift.lattice;
   auto bot = lift.getBottom();
   auto lifteeBot = lift.get(liftee.getBottom());
@@ -395,24 +395,24 @@ TEST(LiftLattice, Compare) {
   auto b = lift.get(liftee.get(true));
   auto top = lift.get(liftee.getTop());
 
-  EXPECT_EQ(lift.compare(bot, bot), analysis::EQUAL);
-  EXPECT_EQ(lift.compare(bot, lifteeBot), analysis::LESS);
-  EXPECT_EQ(lift.compare(bot, a), analysis::LESS);
-  EXPECT_EQ(lift.compare(bot, b), analysis::LESS);
-  EXPECT_EQ(lift.compare(bot, top), analysis::LESS);
+  EXPECT_EQ(lift.compare(bot, bot), lattices::EQUAL);
+  EXPECT_EQ(lift.compare(bot, lifteeBot), lattices::LESS);
+  EXPECT_EQ(lift.compare(bot, a), lattices::LESS);
+  EXPECT_EQ(lift.compare(bot, b), lattices::LESS);
+  EXPECT_EQ(lift.compare(bot, top), lattices::LESS);
 
-  EXPECT_EQ(lift.compare(lifteeBot, bot), analysis::GREATER);
-  EXPECT_EQ(lift.compare(a, bot), analysis::GREATER);
-  EXPECT_EQ(lift.compare(b, bot), analysis::GREATER);
-  EXPECT_EQ(lift.compare(top, bot), analysis::GREATER);
+  EXPECT_EQ(lift.compare(lifteeBot, bot), lattices::GREATER);
+  EXPECT_EQ(lift.compare(a, bot), lattices::GREATER);
+  EXPECT_EQ(lift.compare(b, bot), lattices::GREATER);
+  EXPECT_EQ(lift.compare(top, bot), lattices::GREATER);
 
-  EXPECT_EQ(lift.compare(a, b), analysis::NO_RELATION);
-  EXPECT_EQ(lift.compare(a, top), analysis::LESS);
-  EXPECT_EQ(lift.compare(a, lifteeBot), analysis::GREATER);
+  EXPECT_EQ(lift.compare(a, b), lattices::NO_RELATION);
+  EXPECT_EQ(lift.compare(a, top), lattices::LESS);
+  EXPECT_EQ(lift.compare(a, lifteeBot), lattices::GREATER);
 }
 
 TEST(LiftLattice, Join) {
-  analysis::Lift lift{analysis::Bool{}};
+  lattices::Lift lift{lattices::Bool{}};
   auto bot = lift.getBottom();
   auto lifteeBot = lift.get(false);
   auto top = lift.get(true);
@@ -444,131 +444,131 @@ TEST(LiftLattice, Join) {
 }
 
 TEST(ArrayLattice, GetBottom) {
-  analysis::Array<analysis::Bool, 2> array{analysis::Bool{}};
+  lattices::Array<lattices::Bool, 2> array{lattices::Bool{}};
   EXPECT_EQ(array.getBottom(),
-            (std::array<analysis::Bool::Element, 2>{false, false}));
+            (std::array<lattices::Bool::Element, 2>{false, false}));
 }
 
 TEST(ArrayLattice, GetTop) {
-  analysis::Array<analysis::Bool, 2> array{analysis::Bool{}};
+  lattices::Array<lattices::Bool, 2> array{lattices::Bool{}};
   EXPECT_EQ(array.getTop(),
-            (std::array<analysis::Bool::Element, 2>{true, true}));
+            (std::array<lattices::Bool::Element, 2>{true, true}));
 }
 
 TEST(ArrayLattice, Compare) {
-  analysis::Array<analysis::Bool, 2> array{analysis::Bool{}};
+  lattices::Array<lattices::Bool, 2> array{lattices::Bool{}};
   testDiamondCompare(
     array, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(ArrayLattice, Join) {
-  analysis::Array<analysis::Bool, 2> array{analysis::Bool{}};
+  lattices::Array<lattices::Bool, 2> array{lattices::Bool{}};
   testDiamondJoin(
     array, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(ArrayLattice, Meet) {
-  analysis::Array<analysis::Bool, 2> array{analysis::Bool{}};
+  lattices::Array<lattices::Bool, 2> array{lattices::Bool{}};
   testDiamondMeet(
     array, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(VectorLattice, GetBottom) {
-  analysis::Vector<analysis::Bool> vector{analysis::Bool{}, 2};
+  lattices::Vector<lattices::Bool> vector{lattices::Bool{}, 2};
   EXPECT_EQ(vector.getBottom(),
-            (std::vector<analysis::Bool::Element>{false, false}));
+            (std::vector<lattices::Bool::Element>{false, false}));
 }
 
 TEST(VectorLattice, GetTop) {
-  analysis::Vector<analysis::Bool> vector{analysis::Bool{}, 2};
+  lattices::Vector<lattices::Bool> vector{lattices::Bool{}, 2};
   EXPECT_EQ(vector.getTop(),
-            (std::vector<analysis::Bool::Element>{true, true}));
+            (std::vector<lattices::Bool::Element>{true, true}));
 }
 
 TEST(VectorLattice, Compare) {
-  analysis::Vector<analysis::Bool> vector{analysis::Bool{}, 2};
+  lattices::Vector<lattices::Bool> vector{lattices::Bool{}, 2};
   testDiamondCompare(
     vector, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(VectorLattice, Join) {
-  analysis::Vector<analysis::Bool> vector{analysis::Bool{}, 2};
+  lattices::Vector<lattices::Bool> vector{lattices::Bool{}, 2};
   testDiamondJoin(
     vector, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(VectorLattice, Meet) {
-  analysis::Vector<analysis::Bool> vector{analysis::Bool{}, 2};
+  lattices::Vector<lattices::Bool> vector{lattices::Bool{}, 2};
   testDiamondMeet(
     vector, {false, false}, {false, true}, {true, false}, {true, true});
 }
 
 TEST(VectorLattice, JoinSingleton) {
-  using Vec = analysis::Vector<analysis::Bool>;
-  Vec vector{analysis::Bool{}, 2};
+  using Vec = lattices::Vector<lattices::Bool>;
+  Vec vector{lattices::Bool{}, 2};
   auto elem = vector.getBottom();
 
   EXPECT_FALSE(vector.join(elem, Vec::SingletonElement(0, false)));
-  EXPECT_EQ(elem, (std::vector<analysis::Bool::Element>{false, false}));
+  EXPECT_EQ(elem, (std::vector<lattices::Bool::Element>{false, false}));
 
   EXPECT_TRUE(vector.join(elem, Vec::SingletonElement(1, true)));
-  EXPECT_EQ(elem, (std::vector<analysis::Bool::Element>{false, true}));
+  EXPECT_EQ(elem, (std::vector<lattices::Bool::Element>{false, true}));
 }
 
 TEST(VectorLattice, MeetSingleton) {
-  using Vec = analysis::Vector<analysis::Bool>;
-  Vec vector{analysis::Bool{}, 2};
+  using Vec = lattices::Vector<lattices::Bool>;
+  Vec vector{lattices::Bool{}, 2};
   auto elem = vector.getTop();
 
   EXPECT_FALSE(vector.meet(elem, Vec::SingletonElement(1, true)));
-  EXPECT_EQ(elem, (std::vector<analysis::Bool::Element>{true, true}));
+  EXPECT_EQ(elem, (std::vector<lattices::Bool::Element>{true, true}));
 
   EXPECT_TRUE(vector.meet(elem, Vec::SingletonElement(0, false)));
-  EXPECT_EQ(elem, (std::vector<analysis::Bool::Element>{false, true}));
+  EXPECT_EQ(elem, (std::vector<lattices::Bool::Element>{false, true}));
 }
 
 TEST(TupleLattice, GetBottom) {
-  analysis::Tuple<analysis::Bool, analysis::UInt32> tuple{analysis::Bool{},
-                                                          analysis::UInt32{}};
+  lattices::Tuple<lattices::Bool, lattices::UInt32> tuple{lattices::Bool{},
+                                                          lattices::UInt32{}};
   EXPECT_EQ(tuple.getBottom(), (std::tuple{false, 0}));
 }
 
 TEST(TupleLattice, GetTop) {
-  analysis::Tuple<analysis::Bool, analysis::UInt32> tuple{analysis::Bool{},
-                                                          analysis::UInt32{}};
+  lattices::Tuple<lattices::Bool, lattices::UInt32> tuple{lattices::Bool{},
+                                                          lattices::UInt32{}};
   EXPECT_EQ(tuple.getTop(), (std::tuple{true, uint32_t(-1)}));
 }
 
 TEST(TupleLattice, Compare) {
-  analysis::Tuple<analysis::Bool, analysis::UInt32> tuple{analysis::Bool{},
-                                                          analysis::UInt32{}};
+  lattices::Tuple<lattices::Bool, lattices::UInt32> tuple{lattices::Bool{},
+                                                          lattices::UInt32{}};
   testDiamondCompare(tuple, {false, 0}, {false, 1}, {true, 0}, {true, 1});
 }
 
 TEST(TupleLattice, Join) {
-  analysis::Tuple<analysis::Bool, analysis::UInt32> tuple{analysis::Bool{},
-                                                          analysis::UInt32{}};
+  lattices::Tuple<lattices::Bool, lattices::UInt32> tuple{lattices::Bool{},
+                                                          lattices::UInt32{}};
   testDiamondJoin(tuple, {false, 0}, {false, 1}, {true, 0}, {true, 1});
 }
 
 TEST(TupleLattice, Meet) {
-  analysis::Tuple<analysis::Bool, analysis::UInt32> tuple{analysis::Bool{},
-                                                          analysis::UInt32{}};
+  lattices::Tuple<lattices::Bool, lattices::UInt32> tuple{lattices::Bool{},
+                                                          lattices::UInt32{}};
   testDiamondMeet(tuple, {false, 0}, {false, 1}, {true, 0}, {true, 1});
 }
 
 TEST(ValTypeLattice, GetBottom) {
-  analysis::ValType valtype;
+  lattices::ValType valtype;
   EXPECT_EQ(valtype.getBottom(), Type::unreachable);
 }
 
 TEST(ValTypeLattice, GetTop) {
-  analysis::ValType valtype;
+  lattices::ValType valtype;
   EXPECT_EQ(valtype.getTop(), Type::none);
 }
 
 TEST(ValTypeLattice, Compare) {
-  analysis::ValType valtype;
+  lattices::ValType valtype;
   testDiamondCompare(
     valtype, Type::unreachable, Type::i32, Type::f32, Type::none);
   testDiamondCompare(valtype,
@@ -579,7 +579,7 @@ TEST(ValTypeLattice, Compare) {
 }
 
 TEST(ValTypeLattice, Join) {
-  analysis::ValType valtype;
+  lattices::ValType valtype;
   testDiamondJoin(valtype, Type::unreachable, Type::i32, Type::f32, Type::none);
   testDiamondJoin(valtype,
                   Type(HeapType::none, NonNullable),
@@ -589,7 +589,7 @@ TEST(ValTypeLattice, Join) {
 }
 
 TEST(ValTypeLattice, Meet) {
-  analysis::ValType valtype;
+  lattices::ValType valtype;
   testDiamondMeet(valtype, Type::unreachable, Type::i32, Type::f32, Type::none);
   testDiamondMeet(valtype,
                   Type(HeapType::none, NonNullable),
@@ -599,12 +599,12 @@ TEST(ValTypeLattice, Meet) {
 }
 
 TEST(SharedLattice, GetBottom) {
-  analysis::SharedPath<analysis::UInt32> shared{analysis::UInt32{}};
+  lattices::SharedPath<lattices::UInt32> shared{lattices::UInt32{}};
   EXPECT_EQ(*shared.getBottom(), 0u);
 }
 
 TEST(SharedLattice, Compare) {
-  analysis::SharedPath<analysis::UInt32> shared{analysis::UInt32{}};
+  lattices::SharedPath<lattices::UInt32> shared{lattices::UInt32{}};
 
   auto zero = shared.getBottom();
 
@@ -618,20 +618,20 @@ TEST(SharedLattice, Compare) {
   auto two = shared.getBottom();
   shared.join(two, 2);
 
-  EXPECT_EQ(shared.compare(zero, zero), analysis::EQUAL);
-  EXPECT_EQ(shared.compare(zero, one), analysis::LESS);
-  EXPECT_EQ(shared.compare(zero, uno), analysis::LESS);
-  EXPECT_EQ(shared.compare(zero, two), analysis::LESS);
+  EXPECT_EQ(shared.compare(zero, zero), lattices::EQUAL);
+  EXPECT_EQ(shared.compare(zero, one), lattices::LESS);
+  EXPECT_EQ(shared.compare(zero, uno), lattices::LESS);
+  EXPECT_EQ(shared.compare(zero, two), lattices::LESS);
 
-  EXPECT_EQ(shared.compare(one, zero), analysis::GREATER);
-  EXPECT_EQ(shared.compare(one, one), analysis::EQUAL);
-  EXPECT_EQ(shared.compare(one, uno), analysis::EQUAL);
-  EXPECT_EQ(shared.compare(one, two), analysis::LESS);
+  EXPECT_EQ(shared.compare(one, zero), lattices::GREATER);
+  EXPECT_EQ(shared.compare(one, one), lattices::EQUAL);
+  EXPECT_EQ(shared.compare(one, uno), lattices::EQUAL);
+  EXPECT_EQ(shared.compare(one, two), lattices::LESS);
 
-  EXPECT_EQ(shared.compare(two, zero), analysis::GREATER);
-  EXPECT_EQ(shared.compare(two, one), analysis::GREATER);
-  EXPECT_EQ(shared.compare(two, uno), analysis::GREATER);
-  EXPECT_EQ(shared.compare(two, two), analysis::EQUAL);
+  EXPECT_EQ(shared.compare(two, zero), lattices::GREATER);
+  EXPECT_EQ(shared.compare(two, one), lattices::GREATER);
+  EXPECT_EQ(shared.compare(two, uno), lattices::GREATER);
+  EXPECT_EQ(shared.compare(two, two), lattices::EQUAL);
 
   EXPECT_EQ(*zero, 2u);
   EXPECT_EQ(*one, 2u);
@@ -640,7 +640,7 @@ TEST(SharedLattice, Compare) {
 }
 
 TEST(SharedLattice, Join) {
-  analysis::SharedPath<analysis::UInt32> shared{analysis::UInt32{}};
+  lattices::SharedPath<lattices::UInt32> shared{lattices::UInt32{}};
 
   auto zero = shared.getBottom();
 
@@ -706,31 +706,31 @@ TEST(SharedLattice, Join) {
 }
 
 TEST(SharedLattice, JoinVecSingleton) {
-  using Vec = analysis::Vector<analysis::Bool>;
-  analysis::SharedPath<Vec> shared{analysis::Vector{analysis::Bool{}, 2}};
+  using Vec = lattices::Vector<lattices::Bool>;
+  lattices::SharedPath<Vec> shared{lattices::Vector{lattices::Bool{}, 2}};
 
   auto elem = shared.getBottom();
   EXPECT_TRUE(shared.join(elem, Vec::SingletonElement(1, true)));
-  EXPECT_EQ(*elem, (std::vector<analysis::Bool::Element>{false, true}));
+  EXPECT_EQ(*elem, (std::vector<lattices::Bool::Element>{false, true}));
 }
 
 TEST(SharedLattice, JoinInvertedVecSingleton) {
-  using Vec = analysis::Vector<analysis::Bool>;
-  analysis::SharedPath<analysis::Inverted<Vec>> shared{
-    analysis::Inverted{analysis::Vector{analysis::Bool{}, 2}}};
+  using Vec = lattices::Vector<lattices::Bool>;
+  lattices::SharedPath<lattices::Inverted<Vec>> shared{
+    lattices::Inverted{lattices::Vector{lattices::Bool{}, 2}}};
 
   auto elem = shared.getBottom();
   EXPECT_TRUE(shared.join(elem, Vec::SingletonElement(1, false)));
-  EXPECT_EQ(*elem, (std::vector<analysis::Bool::Element>{true, false}));
+  EXPECT_EQ(*elem, (std::vector<lattices::Bool::Element>{true, false}));
 }
 
 TEST(StackLattice, GetBottom) {
-  analysis::Stack stack{analysis::Flat<uint32_t>{}};
+  lattices::Stack stack{lattices::Flat<uint32_t>{}};
   EXPECT_EQ(stack.getBottom().size(), 0u);
 }
 
 TEST(StackLattice, Compare) {
-  analysis::Stack stack{analysis::Flat<uint32_t>{}};
+  lattices::Stack stack{lattices::Flat<uint32_t>{}};
   auto& flat = stack.lattice;
   testDiamondCompare(stack,
                      {},
@@ -740,7 +740,7 @@ TEST(StackLattice, Compare) {
 }
 
 TEST(StackLattice, Join) {
-  analysis::Stack stack{analysis::Flat<uint32_t>{}};
+  lattices::Stack stack{lattices::Flat<uint32_t>{}};
   auto& flat = stack.lattice;
   testDiamondJoin(stack,
                   {},
@@ -750,7 +750,7 @@ TEST(StackLattice, Join) {
 }
 
 TEST(StackLattice, CompareDifferentSizeConflict) {
-  analysis::Stack stack{analysis::Bool{}};
+  lattices::Stack stack{lattices::Bool{}};
 
   // a=[true, false]: base=true (valid, not bottom=false), top=false
   // b=[true]: base=true (valid), top=true
@@ -759,18 +759,18 @@ TEST(StackLattice, CompareDifferentSizeConflict) {
   //   false vs true -> LESS, then b is exhausted while a has extra elements.
   //   The size difference implies GREATER, but the element comparison found
   //   LESS, so the stacks are incomparable.
-  analysis::Stack<analysis::Bool>::Element a = {true, false};
-  analysis::Stack<analysis::Bool>::Element b = {true};
-  EXPECT_EQ(stack.compare(a, b), analysis::NO_RELATION);
-  EXPECT_EQ(stack.compare(b, a), analysis::NO_RELATION);
+  lattices::Stack<lattices::Bool>::Element a = {true, false};
+  lattices::Stack<lattices::Bool>::Element b = {true};
+  EXPECT_EQ(stack.compare(a, b), lattices::NO_RELATION);
+  EXPECT_EQ(stack.compare(b, a), lattices::NO_RELATION);
 }
 
-using OddEvenInt = analysis::Flat<uint32_t>;
-using OddEvenBool = analysis::Flat<bool>;
+using OddEvenInt = lattices::Flat<uint32_t>;
+using OddEvenBool = lattices::Flat<bool>;
 struct OddEvenAbstraction
-  : analysis::Abstraction<OddEvenAbstraction, OddEvenInt, OddEvenBool> {
+  : lattices::Abstraction<OddEvenAbstraction, OddEvenInt, OddEvenBool> {
   OddEvenAbstraction()
-    : analysis::Abstraction<OddEvenAbstraction, OddEvenInt, OddEvenBool>(
+    : lattices::Abstraction<OddEvenAbstraction, OddEvenInt, OddEvenBool>(
         OddEvenInt{}, OddEvenBool{}) {}
 
   template<size_t I, typename E1, typename E2> E2 abstract(const E1&) const;
@@ -815,29 +815,29 @@ TEST(AbstractionLattice, Join) {
                         const auto& expected) {
     testing::ScopedTrace trace(file, line, "");
     switch (abstraction.compare(joinee, joiner)) {
-      case analysis::NO_RELATION:
+      case lattices::NO_RELATION:
         EXPECT_NE(joinee, joiner);
-        EXPECT_EQ(abstraction.compare(joiner, joinee), analysis::NO_RELATION);
-        EXPECT_EQ(abstraction.compare(joinee, expected), analysis::LESS);
-        EXPECT_EQ(abstraction.compare(joiner, expected), analysis::LESS);
+        EXPECT_EQ(abstraction.compare(joiner, joinee), lattices::NO_RELATION);
+        EXPECT_EQ(abstraction.compare(joinee, expected), lattices::LESS);
+        EXPECT_EQ(abstraction.compare(joiner, expected), lattices::LESS);
         break;
-      case analysis::EQUAL:
+      case lattices::EQUAL:
         EXPECT_EQ(joinee, joiner);
-        EXPECT_EQ(abstraction.compare(joiner, joinee), analysis::EQUAL);
-        EXPECT_EQ(abstraction.compare(joinee, expected), analysis::EQUAL);
-        EXPECT_EQ(abstraction.compare(joiner, expected), analysis::EQUAL);
+        EXPECT_EQ(abstraction.compare(joiner, joinee), lattices::EQUAL);
+        EXPECT_EQ(abstraction.compare(joinee, expected), lattices::EQUAL);
+        EXPECT_EQ(abstraction.compare(joiner, expected), lattices::EQUAL);
         break;
-      case analysis::LESS:
+      case lattices::LESS:
         EXPECT_EQ(joiner, expected);
-        EXPECT_EQ(abstraction.compare(joiner, joinee), analysis::GREATER);
-        EXPECT_EQ(abstraction.compare(joinee, expected), analysis::LESS);
-        EXPECT_EQ(abstraction.compare(joiner, expected), analysis::EQUAL);
+        EXPECT_EQ(abstraction.compare(joiner, joinee), lattices::GREATER);
+        EXPECT_EQ(abstraction.compare(joinee, expected), lattices::LESS);
+        EXPECT_EQ(abstraction.compare(joiner, expected), lattices::EQUAL);
         break;
-      case analysis::GREATER:
+      case lattices::GREATER:
         EXPECT_EQ(joinee, expected);
-        EXPECT_EQ(abstraction.compare(joiner, joinee), analysis::LESS);
-        EXPECT_EQ(abstraction.compare(joinee, expected), analysis::EQUAL);
-        EXPECT_EQ(abstraction.compare(joiner, expected), analysis::LESS);
+        EXPECT_EQ(abstraction.compare(joiner, joinee), lattices::LESS);
+        EXPECT_EQ(abstraction.compare(joinee, expected), lattices::EQUAL);
+        EXPECT_EQ(abstraction.compare(joiner, expected), lattices::LESS);
     }
     {
       auto copy = joinee;
@@ -898,9 +898,9 @@ protected:
   HeapType sub1;
   HeapType sub2;
   HeapType other;
-  analysis::ConeType lattice;
+  lattices::ConeType lattice;
 
-  using Element = analysis::ConeType::Element;
+  using Element = lattices::ConeType::Element;
   Element bot;
   Element top;
   Element i32;
@@ -971,16 +971,16 @@ protected:
   void
   checkLess(const Element& a, const Element& b, const char* file, int line) {
     testing::ScopedTrace trace(file, line, "check less");
-    EXPECT_EQ(lattice.compare(a, b), analysis::LESS);
-    EXPECT_EQ(lattice.compare(b, a), analysis::GREATER);
+    EXPECT_EQ(lattice.compare(a, b), lattices::LESS);
+    EXPECT_EQ(lattice.compare(b, a), lattices::GREATER);
   }
 #define CHECK_LESS(a, b) checkLess(a, b, __FILE__, __LINE__)
 
   void
   checkGreater(const Element& a, const Element& b, const char* file, int line) {
     testing::ScopedTrace trace(file, line, "check greater");
-    EXPECT_EQ(lattice.compare(a, b), analysis::GREATER);
-    EXPECT_EQ(lattice.compare(b, a), analysis::LESS);
+    EXPECT_EQ(lattice.compare(a, b), lattices::GREATER);
+    EXPECT_EQ(lattice.compare(b, a), lattices::LESS);
   }
 #define CHECK_GREATER(a, b) checkGreater(a, b, __FILE__, __LINE__)
 
@@ -989,16 +989,16 @@ protected:
                       const char* file,
                       int line) {
     testing::ScopedTrace trace(file, line, "check unrelated");
-    EXPECT_EQ(lattice.compare(a, b), analysis::NO_RELATION);
-    EXPECT_EQ(lattice.compare(b, a), analysis::NO_RELATION);
+    EXPECT_EQ(lattice.compare(a, b), lattices::NO_RELATION);
+    EXPECT_EQ(lattice.compare(b, a), lattices::NO_RELATION);
   }
 #define CHECK_UNRELATED(a, b) checkUnrelated(a, b, __FILE__, __LINE__)
 
   void
   checkEqual(const Element& a, const Element& b, const char* file, int line) {
     testing::ScopedTrace trace(file, line, "check equal");
-    EXPECT_EQ(lattice.compare(a, b), analysis::EQUAL);
-    EXPECT_EQ(lattice.compare(b, a), analysis::EQUAL);
+    EXPECT_EQ(lattice.compare(a, b), lattices::EQUAL);
+    EXPECT_EQ(lattice.compare(b, a), lattices::EQUAL);
   }
 #define CHECK_EQUAL(a, b) checkEqual(a, b, __FILE__, __LINE__)
 
@@ -1012,7 +1012,7 @@ protected:
     CHECK_JOIN(a, b, join);
     CHECK_MEET(a, b, meet);
     switch (lattice.compare(a, b)) {
-      case analysis::NO_RELATION:
+      case lattices::NO_RELATION:
         // This first check looks redundant, but it's also checking the opposite
         // direction.
         CHECK_UNRELATED(a, b);
@@ -1022,17 +1022,17 @@ protected:
         CHECK_GREATER(b, meet);
         CHECK_LESS(meet, join);
         break;
-      case analysis::EQUAL:
+      case lattices::EQUAL:
         CHECK_EQUAL(a, b);
         CHECK_EQUAL(a, join);
         CHECK_EQUAL(b, meet);
         break;
-      case analysis::LESS:
+      case lattices::LESS:
         CHECK_LESS(a, b);
         CHECK_EQUAL(b, join);
         CHECK_EQUAL(a, meet);
         break;
-      case analysis::GREATER:
+      case lattices::GREATER:
         CHECK_GREATER(a, b);
         CHECK_EQUAL(a, join);
         CHECK_EQUAL(b, meet);

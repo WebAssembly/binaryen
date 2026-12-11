@@ -14,18 +14,18 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_flat_h
-#define wasm_analysis_lattices_flat_h
+#ifndef wasm_lattices_flat_h
+#define wasm_lattices_flat_h
 
 #include <concepts>
 #include <tuple>
 #include <type_traits>
 #include <variant>
 
-#include "analysis/lattice.h"
+#include "lattice.h"
 #include "support/utilities.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 template<typename T>
 concept Flattenable = std::copyable<T> && std::equality_comparable<T>;
@@ -111,6 +111,6 @@ public:
 
 static_assert(Lattice<Flat<int>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_flat_h
+#endif // wasm_lattices_flat_h

@@ -14,15 +14,15 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_int_h
-#define wasm_analysis_lattices_int_h
+#ifndef wasm_lattices_int_h
+#define wasm_lattices_int_h
 
 #include <cstdint>
 #include <limits>
 
-#include "../lattice.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // The lattice of integers of the given type `T`, ordered by <. The min integer
 // is the bottom element and the max integer is the top element.
@@ -59,6 +59,6 @@ static_assert(FullLattice<Int64>);
 static_assert(FullLattice<UInt32>);
 static_assert(FullLattice<UInt64>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_int_h
+#endif // wasm_lattices_int_h
