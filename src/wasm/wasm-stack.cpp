@@ -317,11 +317,6 @@ void BinaryInstWriter::visitCallIndirect(CallIndirect* curr) {
 }
 
 void BinaryInstWriter::visitLocalGet(LocalGet* curr) {
-  if (deferredGets.contains(curr)) {
-    // This local.get will be emitted as part of the instruction that consumes
-    // it.
-    return;
-  }
   if (auto it = extractedGets.find(curr); it != extractedGets.end()) {
     // We have a tuple of locals to get, but we will only end up using one of
     // them, so we can just emit that one.
@@ -2989,14 +2984,6 @@ void BinaryInstWriter::visitRefAs(RefAs* curr) {
 }
 
 void BinaryInstWriter::visitStringNew(StringNew* curr) {
-  if (curr->ref->type.isBottomRef()) {
-    // This is a bottom type, so this is an array-receiving operation that does
-    // not receive an array. The spec allows this, but V8 does not, see
-    // https://github.com/WebAssembly/stringref/issues/66
-    // For now, just emit an unreachable here as this will definitely trap.
-    emitUnreachable();
-    return;
-  }
   o << static_cast<int8_t>(BinaryConsts::GCPrefix);
   switch (curr->op) {
     case StringNewLossyUTF8Array:
@@ -3034,11 +3021,6 @@ void BinaryInstWriter::visitStringMeasure(StringMeasure* curr) {
 }
 
 void BinaryInstWriter::visitStringEncode(StringEncode* curr) {
-  if (curr->array->type.isBottomRef()) {
-    // See visitStringNew.
-    emitUnreachable();
-    return;
-  }
   o << static_cast<int8_t>(BinaryConsts::GCPrefix);
   switch (curr->op) {
     case StringEncodeLossyUTF8Array:
@@ -3077,60 +3059,13 @@ void BinaryInstWriter::visitStringTest(StringTest* curr) {
 }
 
 void BinaryInstWriter::visitStringWTF16Get(StringWTF16Get* curr) {
-  // We need to convert the ref operand to a stringview, but it is under the pos
-  // operand. Put the i32 in a scratch local, emit the conversion, then get the
-  // i32 back onto the stack. If `pos` is a local.get anyway, then we can skip
-  // the scratch local.
-  bool posDeferred = false;
-  Index posIndex;
-  if (auto* get = curr->pos->dynCast<LocalGet>()) {
-    assert(deferredGets.contains(get));
-    posDeferred = true;
-    posIndex = mappedLocals[{get->index, 0}];
-  } else {
-    posIndex = scratchLocals[Type::i32];
-  }
-
-  if (!posDeferred) {
-    o << static_cast<int8_t>(BinaryConsts::LocalSet) << U32LEB(posIndex);
-  }
   o << static_cast<int8_t>(BinaryConsts::GCPrefix)
-    << U32LEB(BinaryConsts::StringAsWTF16);
-  o << static_cast<int8_t>(BinaryConsts::LocalGet) << U32LEB(posIndex);
-  o << static_cast<int8_t>(BinaryConsts::GCPrefix)
-    << U32LEB(BinaryConsts::StringViewWTF16GetCodePoint);
+    << U32LEB(BinaryConsts::StringWTF16Get);
 }
 
 void BinaryInstWriter::visitStringSliceWTF(StringSliceWTF* curr) {
-  // We need to convert the ref operand to a stringview, but it is buried under
-  // the start and end operands. Put the i32s in scratch locals, emit the
-  // conversion, then get the i32s back onto the stack. If both `start` and
-  // `end` are already local.gets, then we can skip the scratch locals.
-  bool deferred = false;
-  Index startIndex, endIndex;
-  auto* startGet = curr->start->dynCast<LocalGet>();
-  auto* endGet = curr->end->dynCast<LocalGet>();
-  if (startGet && endGet) {
-    assert(deferredGets.contains(startGet));
-    assert(deferredGets.contains(endGet));
-    deferred = true;
-    startIndex = mappedLocals[{startGet->index, 0}];
-    endIndex = mappedLocals[{endGet->index, 0}];
-  } else {
-    startIndex = scratchLocals[Type::i32];
-    endIndex = startIndex + 1;
-  }
-
-  if (!deferred) {
-    o << static_cast<int8_t>(BinaryConsts::LocalSet) << U32LEB(endIndex);
-    o << static_cast<int8_t>(BinaryConsts::LocalSet) << U32LEB(startIndex);
-  }
   o << static_cast<int8_t>(BinaryConsts::GCPrefix)
-    << U32LEB(BinaryConsts::StringAsWTF16);
-  o << static_cast<int8_t>(BinaryConsts::LocalGet) << U32LEB(startIndex);
-  o << static_cast<int8_t>(BinaryConsts::LocalGet) << U32LEB(endIndex);
-  o << static_cast<int8_t>(BinaryConsts::GCPrefix)
-    << U32LEB(BinaryConsts::StringViewWTF16Slice);
+    << U32LEB(BinaryConsts::StringSliceWTF);
 }
 
 void BinaryInstWriter::visitContNew(ContNew* curr) {
@@ -3392,41 +3327,6 @@ BinaryInstWriter::TypeIndexMap BinaryInstWriter::countScratchLocals() {
       }
     }
 
-    void visitStringWTF16Get(StringWTF16Get* curr) {
-      if (curr->type == Type::unreachable) {
-        return;
-      }
-      // If `pos` already a local.get, we can defer emitting that local.get
-      // instead of using a scratch local.
-      if (auto* get = curr->pos->dynCast<LocalGet>()) {
-        parent.deferredGets.insert(get);
-        return;
-      }
-      // Scratch local to hold the `pos` value while we emit a stringview
-      // conversion for the `ref` value.
-      auto& count = scratches[Type::i32];
-      count = std::max(count, 1u);
-    }
-
-    void visitStringSliceWTF(StringSliceWTF* curr) {
-      if (curr->type == Type::unreachable) {
-        return;
-      }
-      // If `start` and `end` are already local.gets, we can defer emitting
-      // those gets instead of using scratch locals.
-      auto* startGet = curr->start->dynCast<LocalGet>();
-      auto* endGet = curr->end->dynCast<LocalGet>();
-      if (startGet && endGet) {
-        parent.deferredGets.insert(startGet);
-        parent.deferredGets.insert(endGet);
-        return;
-      }
-      // Scratch locals to hold the `start` and `end` values while we emit a
-      // stringview conversion for the `ref` value.
-      auto& count = scratches[Type::i32];
-      count = std::max(count, 2u);
-    }
-
     // As mentioned in BinaryInstWriter::visitBreak, the type of br_if with a
     // value may be more refined in Binaryen IR compared to the wasm spec, as we
     // give it the type of the value, while the spec gives it the type of the
@@ -3651,9 +3551,7 @@ private:
 void StackIRGenerator::emit(Expression* curr) {
   // Match BinaryInstWriter (and PrintSExpression::visitExpression), which emits
   // unreachable instead of instructions whose type immediate cannot be written
-  // (see BinaryInstWriter::visitCallRef, visitRefCast, visitStructGet, etc.) or
-  // string array operations with null-typed array operands (see
-  // BinaryInstWriter::visitStringNew and visitStringEncode).
+  // (see BinaryInstWriter::visitCallRef, visitRefCast, visitStructGet, etc.).
   if (Properties::hasUnwritableTypeImmediate(curr)) {
     emitUnreachable();
     return;

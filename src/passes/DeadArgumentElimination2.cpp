@@ -1378,7 +1378,6 @@ struct Optimizer
     bool removedResult = false;
     if (!hasUsedResult && curr->type.isConcrete()) {
       curr->type = Type::none;
-      funcInfo->modified = true;
       markParentsRemoved();
       removedResult = true;
     }
@@ -1464,14 +1463,12 @@ struct Optimizer
       return;
     }
     // There are no kept children.
-    funcInfo->modified = true;
     builder.replaceWithIdenticalType(curr);
   }
 
   void visitFunction(Function* func) {
     // Remove the function result if necessary.
     if (func->body->type.isConcrete() && !funcInfo->resultUsage) {
-      funcInfo->modified = true;
       func->body = getReplacementOrDrop(func->body);
     }
   }

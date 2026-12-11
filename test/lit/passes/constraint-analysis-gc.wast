@@ -7,11 +7,43 @@
   (type $A (struct (field i32)))
   ;; CHECK:      (type $Array (array (mut i32)))
   (type $Array (array (mut i32)))
+  ;; CHECK:      (type $MutA (struct (field (mut i32))))
+  (type $MutA (struct (field (mut i32))))
+  (rec
+    ;; CHECK:      (rec
+    ;; CHECK-NEXT:  (type $DescStruct (descriptor $Desc) (struct (field (mut i32))))
+    (type $DescStruct (descriptor $Desc) (struct (field (mut i32))))
+    ;; CHECK:       (type $Desc (describes $DescStruct) (struct (field i32)))
+    (type $Desc (describes $DescStruct) (struct (field i32)))
+  )
+  ;; CHECK:      (type $SharedStruct (shared (struct (field (mut i32)))))
+  (type $SharedStruct (shared (struct (field (mut i32)))))
+  ;; CHECK:      (type $Func (func (param i32) (result i32)))
 
-  ;; CHECK:      (import "a" "c" (func $get-nullable (type $4) (result (ref null $A))))
+  ;; CHECK:      (type $SharedArray (shared (array (mut i32))))
+  (type $SharedArray (shared (array (mut i32))))
+  ;; CHECK:      (type $I8Array (array (mut i8)))
+  (type $I8Array (array (mut i8)))
+  ;; CHECK:      (type $I16Array (array (mut i16)))
+  (type $I16Array (array (mut i16)))
+  ;; CHECK:      (type $FuncArray (array (mut funcref)))
+  (type $FuncArray (array (mut funcref)))
+  (type $Func (func (param i32) (result i32)))
+
+  ;; CHECK:      (import "a" "c" (func $get-nullable (type $33) (result (ref null $A))))
   (import "a" "c" (func $get-nullable (result (ref null $A))))
+  ;; CHECK:      (import "a" "d" (func $may-throw (type $34) (result i32)))
+  (import "a" "d" (func $may-throw (result i32)))
+  ;; CHECK:      (data $data "abcd")
 
-  ;; CHECK:      (func $non-null-direct (type $1) (param $a (ref null $A))
+  ;; CHECK:      (elem $elem func)
+
+  ;; CHECK:      (tag $tag (type $32))
+  (tag $tag)
+  (data $data "abcd")
+  (elem $elem func)
+
+  ;; CHECK:      (func $non-null-direct (type $8) (param $a (ref null $A))
   ;; CHECK-NEXT:  (local.set $a
   ;; CHECK-NEXT:   (struct.new_default $A)
   ;; CHECK-NEXT:  )
@@ -41,7 +73,7 @@
     )
   )
 
-  ;; CHECK:      (func $non-null-indirect (type $2) (param $a (ref null $A)) (result i32)
+  ;; CHECK:      (func $non-null-indirect (type $9) (param $a (ref null $A)) (result i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (ref.is_null
   ;; CHECK-NEXT:    (local.get $a)
@@ -73,7 +105,7 @@
     )
   )
 
-  ;; CHECK:      (func $nullable-set-and-overwrite (type $1) (param $a (ref null $A))
+  ;; CHECK:      (func $nullable-set-and-overwrite (type $8) (param $a (ref null $A))
   ;; CHECK-NEXT:  (local.set $a
   ;; CHECK-NEXT:   (struct.new_default $A)
   ;; CHECK-NEXT:  )
@@ -140,7 +172,7 @@
     )
   )
 
-  ;; CHECK:      (func $from-non-null-param (type $5) (param $a (ref null $A)) (param $b (ref $A)) (result i32)
+  ;; CHECK:      (func $from-non-null-param (type $35) (param $a (ref null $A)) (param $b (ref $A)) (result i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (ref.is_null
   ;; CHECK-NEXT:    (local.get $a)
@@ -170,7 +202,7 @@
     )
   )
 
-  ;; CHECK:      (func $from-non-null-tee (type $2) (param $a (ref null $A)) (result i32)
+  ;; CHECK:      (func $from-non-null-tee (type $9) (param $a (ref null $A)) (result i32)
   ;; CHECK-NEXT:  (local $b (ref $A))
   ;; CHECK-NEXT:  (local.set $a
   ;; CHECK-NEXT:   (local.tee $b
@@ -192,7 +224,7 @@
     )
   )
 
-  ;; CHECK:      (func $from-nullable-tee (type $1) (param $a (ref null $A))
+  ;; CHECK:      (func $from-nullable-tee (type $8) (param $a (ref null $A))
   ;; CHECK-NEXT:  (local $b (ref null $A))
   ;; CHECK-NEXT:  (local.set $a
   ;; CHECK-NEXT:   (local.tee $b
@@ -226,7 +258,7 @@
     )
   )
 
-  ;; CHECK:      (func $fallthrough-ref-as-non-null (type $2) (param $a (ref null $A)) (result i32)
+  ;; CHECK:      (func $fallthrough-ref-as-non-null (type $9) (param $a (ref null $A)) (result i32)
   ;; CHECK-NEXT:  (local.set $a
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (call $get-nullable)
@@ -249,7 +281,7 @@
     )
   )
 
-  ;; CHECK:      (func $merge-two-non-null (type $6) (param $c i32) (result i32)
+  ;; CHECK:      (func $merge-two-non-null (type $Func) (param $c i32) (result i32)
   ;; CHECK-NEXT:  (local $a anyref)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $c)
@@ -292,7 +324,7 @@
   )
 
 
-  ;; CHECK:      (func $merge-one-nullable-one-non-null (type $7) (param $a (ref null $A)) (param $c i32) (result i32)
+  ;; CHECK:      (func $merge-one-nullable-one-non-null (type $13) (param $a (ref null $A)) (param $c i32) (result i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $c)
   ;; CHECK-NEXT:   (then
@@ -330,7 +362,7 @@
     )
   )
 
-  ;; CHECK:      (func $contradiction-before-non-null (type $8) (param $p (ref any))
+  ;; CHECK:      (func $contradiction-before-non-null (type $36) (param $p (ref any))
   ;; CHECK-NEXT:  (local $a anyref)
   ;; CHECK-NEXT:  (local $b anyref)
   ;; CHECK-NEXT:  (local.set $a
@@ -373,7 +405,7 @@
     )
   )
 
-  ;; CHECK:      (func $contradiction-before-non-null-nullable-param (type $9) (param $p anyref)
+  ;; CHECK:      (func $contradiction-before-non-null-nullable-param (type $37) (param $p anyref)
   ;; CHECK-NEXT:  (local $a anyref)
   ;; CHECK-NEXT:  (local $b anyref)
   ;; CHECK-NEXT:  (local.set $a
@@ -382,14 +414,15 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (if
-  ;; CHECK-NEXT:   (ref.is_null
-  ;; CHECK-NEXT:    (local.get $p)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:   (then
-  ;; CHECK-NEXT:    (local.set $b
-  ;; CHECK-NEXT:     (ref.as_non_null
-  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:    (block
+  ;; CHECK-NEXT:     (local.set $b
+  ;; CHECK-NEXT:      (ref.as_non_null
+  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (block
@@ -429,7 +462,7 @@
     )
   )
 
-  ;; CHECK:      (func $loop-struct-get-tee-bound (type $1) (param $a (ref null $A))
+  ;; CHECK:      (func $loop-struct-get-tee-bound (type $8) (param $a (ref null $A))
   ;; CHECK-NEXT:  (local $i i32)
   ;; CHECK-NEXT:  (local $nonnull (ref $A))
   ;; CHECK-NEXT:  (loop $loop
@@ -497,7 +530,7 @@
     )
   )
 
-  ;; CHECK:      (func $loop-array-len-bound (type $10) (param $arr (ref $Array))
+  ;; CHECK:      (func $loop-array-len-bound (type $38) (param $arr (ref $Array))
   ;; CHECK-NEXT:  (local $i i32)
   ;; CHECK-NEXT:  (loop $loop
   ;; CHECK-NEXT:   (if
@@ -550,6 +583,2436 @@
           (br $loop)
         )
       )
+    )
+  )
+
+  ;; ===========================================================================
+  ;; Non-nullability inferred from trapping-on-null instructions
+  ;; ===========================================================================
+
+  ;; CHECK:      (func $ref-as-non-null (type $8) (param $a (ref null $A))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-as-non-null (param $a (ref null $A))
+    ;; ref.as_non_null traps on null, proving $a is non-null afterward.
+    (drop
+      (ref.as_non_null
+        (local.get $a)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $a)
+      )
+    )
+    (drop
+      (ref.eq
+        (local.get $a)
+        (ref.null eq)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-as-convert-does-not-trap (type $39) (param $a anyref) (param $e externref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (extern.convert_any
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (any.convert_extern
+  ;; CHECK-NEXT:    (local.get $e)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $e)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-as-convert-does-not-trap (param $a anyref) (param $e externref)
+    ;; any.convert_extern and extern.convert_any do not trap on null, so we
+    ;; must not infer non-nullability.
+    (drop
+      (extern.convert_any
+        (local.get $a)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $a)
+      )
+    )
+    (drop
+      (any.convert_extern
+        (local.get $e)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $e)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-as-non-null-known-null (type $9) (param $a (ref null $A)) (result i32)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.as_non_null
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-as-non-null-known-null (param $a (ref null $A)) (result i32)
+    ;; ref.as_non_null on a known-null local traps, so subsequent code is
+    ;; unreachable.
+    (local.set $a
+      (ref.null $A)
+    )
+    (drop
+      (ref.as_non_null
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $ref-as-non-null-in-unreachable (type $8) (param $a (ref null $A))
+  ;; CHECK-NEXT:  (local $c i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.as_non_null
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-as-non-null-in-unreachable (param $a (ref null $A))
+    (local $c i32)
+    ;; $c defaults to 0, so the then arm is unreachable.
+    (if
+      (local.get $c)
+      (then
+        (drop
+          (ref.as_non_null
+            (local.get $a)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $struct-get (type $9) (param $a (ref null $A)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-get (param $a (ref null $A)) (result i32)
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-known-null (type $9) (param $a (ref null $A)) (result i32)
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block ;; (replaces unreachable StructGet we can't emit)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-known-null (param $a (ref null $A)) (result i32)
+    ;; struct.get on a known-null local traps, so subsequent code is
+    ;; unreachable.
+    (local.set $a
+      (ref.null $A)
+    )
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-already-non-null (type $40) (param $a (ref $A)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-already-non-null (param $a (ref $A)) (result i32)
+    ;; Already non-nullable local: no-op for trapOnNull.
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-non-local-get (type $9) (param $a (ref null $A)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.tee $a
+  ;; CHECK-NEXT:     (call $get-nullable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-non-local-get (param $a (ref null $A)) (result i32)
+    ;; The ref is a local.tee of a nullable call, not a bare local.get;
+    ;; trapOnNull does not currently look through fallthroughs.
+    (drop
+      (struct.get $A 0
+        (local.tee $a
+          (call $get-nullable)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-then-overwrite (type $8) (param $a (ref null $A))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $a
+  ;; CHECK-NEXT:   (call $get-nullable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-then-overwrite (param $a (ref null $A))
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    ;; Known non-null -> 0.
+    (drop
+      (ref.is_null
+        (local.get $a)
+      )
+    )
+    ;; Overwriting with a nullable value invalidates the constraint.
+    (local.set $a
+      (call $get-nullable)
+    )
+    (drop
+      (ref.is_null
+        (local.get $a)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-merge-both-arms (type $13) (param $a (ref null $A)) (param $c i32) (result i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $c)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (struct.get $A 0
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (struct.get $A 0
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-get-merge-both-arms (param $a (ref null $A)) (param $c i32) (result i32)
+    ;; Both arms trap on null $a -> $a is known non-null after the merge.
+    (if
+      (local.get $c)
+      (then
+        (drop
+          (struct.get $A 0
+            (local.get $a)
+          )
+        )
+      )
+      (else
+        (drop
+          (struct.get $A 0
+            (local.get $a)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-merge-one-arm (type $13) (param $a (ref null $A)) (param $c i32) (result i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $c)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (struct.get $A 0
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-merge-one-arm (param $a (ref null $A)) (param $c i32) (result i32)
+    ;; Only one arm traps on null $a -> cannot optimize after the merge.
+    (if
+      (local.get $c)
+      (then
+        (drop
+          (struct.get $A 0
+            (local.get $a)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-contradiction-prunes-branch (type $13) (param $a (ref null $A)) (param $c i32) (result i32)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (local.get $c)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.set $a
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block ;; (replaces unreachable StructGet we can't emit)
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (ref.null none)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (block
+  ;; CHECK-NEXT:     (local.set $x
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 42)
+  ;; CHECK-NEXT: )
+  (func $struct-get-contradiction-prunes-branch (param $a (ref null $A)) (param $c i32) (result i32)
+    (local $x i32)
+    ;; In the then arm, $a is set to null and dereferenced, so that arm is
+    ;; unreachable. Only the else arm reaches the end, proving $x == 42.
+    (if
+      (local.get $c)
+      (then
+        (local.set $a
+          (ref.null $A)
+        )
+        (drop
+          (struct.get $A 0
+            (local.get $a)
+          )
+        )
+        (local.set $x
+          (i32.const 1)
+        )
+      )
+      (else
+        (local.set $x
+          (i32.const 42)
+        )
+      )
+    )
+    (local.get $x)
+  )
+
+  ;; CHECK:      (func $struct-get-loop (type $17) (param $a (ref null $A)) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $l
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br_if $l
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-loop (param $a (ref null $A)) (param $c i32)
+    ;; Proving $a non-null before a loop keeps it non-null inside the loop
+    ;; as long as the loop does not overwrite $a.
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (loop $l
+      (drop
+        (ref.is_null
+          (local.get $a)
+        )
+      )
+      (br_if $l
+        (local.get $c)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-loop-overwrite (type $17) (param $a (ref null $A)) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $l
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (ref.is_null
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $a
+  ;; CHECK-NEXT:    (call $get-nullable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br_if $l
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-loop-overwrite (param $a (ref null $A)) (param $c i32)
+    ;; Overwriting $a with a nullable value inside the loop prevents proving
+    ;; $a non-null at the top of the loop.
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (loop $l
+      (drop
+        (ref.is_null
+          (local.get $a)
+        )
+      )
+      (local.set $a
+        (call $get-nullable)
+      )
+      (br_if $l
+        (local.get $c)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $struct-get-loop-overwrite-non-null (type $17) (param $a (ref null $A)) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get $A 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $l
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $a
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (call $get-nullable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br_if $l
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-get-loop-overwrite-non-null (param $a (ref null $A)) (param $c i32)
+    ;; As above, but now the overwrite is non-null, so we can optimize at the
+    ;; loop top.
+    (drop
+      (struct.get $A 0
+        (local.get $a)
+      )
+    )
+    (loop $l
+      (drop
+        (ref.is_null
+          (local.get $a)
+        )
+      )
+      (local.set $a
+        (ref.as_non_null  ;; this was added
+          (call $get-nullable)
+        )
+      )
+      (br_if $l
+        (local.get $c)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $struct-set (type $22) (param $a (ref null $MutA)) (result i32)
+  ;; CHECK-NEXT:  (struct.set $MutA 0
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-set (param $a (ref null $MutA)) (result i32)
+    (struct.set $MutA 0
+      (local.get $a)
+      (i32.const 1)
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-set-check-in-value (type $22) (param $a (ref null $MutA)) (result i32)
+  ;; CHECK-NEXT:  (struct.set $MutA 0
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-set-check-in-value (param $a (ref null $MutA)) (result i32)
+    ;; The ref.is_null inside the value child executes *before* struct.set
+    ;; traps, so it must NOT be optimized; the ref.is_null *after* struct.set
+    ;; IS optimized to 0.
+    (struct.set $MutA 0
+      (local.get $a)
+      (ref.is_null
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-set-modify-in-later-child (type $23) (param $a (ref null $MutA)) (param $b (ref null $MutA)) (result i32)
+  ;; CHECK-NEXT:  (struct.set $MutA 0
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (local.set $a
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-set-modify-in-later-child (param $a (ref null $MutA)) (param $b (ref null $MutA)) (result i32)
+    ;; The value child overwrites $a before struct.set executes, so we must
+    ;; NOT infer $a != null afterward.
+    (struct.set $MutA 0
+      (local.get $a)
+      (block (result i32)
+        (local.set $a
+          (local.get $b)
+        )
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-set-modify-nested-in-later-child (type $41) (param $a (ref null $MutA)) (param $b (ref null $MutA)) (param $c i32) (result i32)
+  ;; CHECK-NEXT:  (struct.set $MutA 0
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.set $a
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-set-modify-nested-in-later-child (param $a (ref null $MutA)) (param $b (ref null $MutA)) (param $c i32) (result i32)
+    ;; Even a conditional set of $a nested inside a later child must prevent
+    ;; inferring $a != null.
+    (struct.set $MutA 0
+      (local.get $a)
+      (block (result i32)
+        (if
+          (local.get $c)
+          (then
+            (local.set $a
+              (local.get $b)
+            )
+          )
+        )
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-set-modify-other-local (type $23) (param $a (ref null $MutA)) (param $b (ref null $MutA)) (result i32)
+  ;; CHECK-NEXT:  (struct.set $MutA 0
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (local.set $b
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-set-modify-other-local (param $a (ref null $MutA)) (param $b (ref null $MutA)) (result i32)
+    ;; Modifying a *different* local $b in the value child does not interfere
+    ;; with $a, so $a is still proven non-null.
+    (struct.set $MutA 0
+      (local.get $a)
+      (block (result i32)
+        (local.set $b
+          (ref.null $MutA)
+        )
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-set-branch-in-value (type $42) (param $a (ref null $MutA)) (param $c i32) (result i32)
+  ;; CHECK-NEXT:  (block $out
+  ;; CHECK-NEXT:   (struct.set $MutA 0
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (br_if $out
+  ;; CHECK-NEXT:      (local.get $c)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (return
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-set-branch-in-value (param $a (ref null $MutA)) (param $c i32) (result i32)
+    ;; If the value child branches out to $out, struct.set never executes, so
+    ;; $out must NOT assume $a != null, whereas the code after struct.set DOES
+    ;; know $a != null.
+    (block $out
+      (struct.set $MutA 0
+        (local.get $a)
+        (block (result i32)
+          (br_if $out
+            (local.get $c)
+          )
+          (i32.const 1)
+        )
+      )
+      (return
+        (ref.is_null
+          (local.get $a)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-new-desc (type $24) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.new_default_desc $DescStruct
+  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-new-desc (param $d (ref null (exact $Desc))) (result i32)
+    ;; struct.new_default_desc traps if desc is null.
+    (drop
+      (struct.new_default_desc $DescStruct
+        (local.get $d)
+      )
+    )
+    (ref.is_null
+      (local.get $d)
+    )
+  )
+
+  ;; CHECK:      (func $struct-new-desc-modify-before-desc (type $43) (param $d (ref null (exact $Desc))) (param $other (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.new_desc $DescStruct
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $d
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-new-desc-modify-before-desc (param $d (ref null (exact $Desc))) (param $other (ref null (exact $Desc))) (result i32)
+    ;; Field operands execute before desc, so modifying $d in a field operand
+    ;; does not interfere with the subsequent local.get $d.
+    (drop
+      (struct.new_desc $DescStruct
+        (block (result i32)
+          (local.set $d
+            (local.get $other)
+          )
+          (i32.const 1)
+        )
+        (local.get $d)
+      )
+    )
+    (ref.is_null
+      (local.get $d)
+    )
+  )
+
+  ;; CHECK:      (func $struct-new-desc-known-null (type $24) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (local.set $d
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.new_default_desc $DescStruct
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-new-desc-known-null (param $d (ref null (exact $Desc))) (result i32)
+    (local.set $d
+      (ref.null $Desc)
+    )
+    (drop
+      (struct.new_default_desc $DescStruct
+        (local.get $d)
+      )
+    )
+    (ref.is_null
+      (local.get $d)
+    )
+  )
+
+  ;; CHECK:      (func $struct-rmw (type $25) (param $s (ref null $SharedStruct)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.add $SharedStruct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-rmw (param $s (ref null $SharedStruct)) (result i32)
+    (drop
+      (struct.atomic.rmw.add $SharedStruct 0
+        (local.get $s)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $struct-rmw-modify (type $26) (param $s (ref null $SharedStruct)) (param $other (ref null $SharedStruct)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.add $SharedStruct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $s
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $s)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-rmw-modify (param $s (ref null $SharedStruct)) (param $other (ref null $SharedStruct)) (result i32)
+    (drop
+      (struct.atomic.rmw.add $SharedStruct 0
+        (local.get $s)
+        (block (result i32)
+          (local.set $s
+            (local.get $other)
+          )
+          (i32.const 1)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $struct-cmpxchg (type $25) (param $s (ref null $SharedStruct)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $SharedStruct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $struct-cmpxchg (param $s (ref null $SharedStruct)) (result i32)
+    (drop
+      (struct.atomic.rmw.cmpxchg $SharedStruct 0
+        (local.get $s)
+        (i32.const 1)
+        (i32.const 2)
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $struct-cmpxchg-modify (type $26) (param $s (ref null $SharedStruct)) (param $other (ref null $SharedStruct)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.atomic.rmw.cmpxchg $SharedStruct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $s
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $s)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-cmpxchg-modify (param $s (ref null $SharedStruct)) (param $other (ref null $SharedStruct)) (result i32)
+    (drop
+      (struct.atomic.rmw.cmpxchg $SharedStruct 0
+        (local.get $s)
+        (i32.const 1)
+        (block (result i32)
+          (local.set $s
+            (local.get $other)
+          )
+          (i32.const 2)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $array-get (type $11) (param $arr (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get $Array
+  ;; CHECK-NEXT:    (local.get $arr)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-get (param $arr (ref null $Array)) (result i32)
+    (drop
+      (array.get $Array
+        (local.get $arr)
+        (i32.const 0)
+      )
+    )
+    (ref.is_null
+      (local.get $arr)
+    )
+  )
+
+  ;; CHECK:      (func $array-get-modify (type $14) (param $arr (ref null $Array)) (param $other (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get $Array
+  ;; CHECK-NEXT:    (local.get $arr)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $arr
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $arr)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-get-modify (param $arr (ref null $Array)) (param $other (ref null $Array)) (result i32)
+    (drop
+      (array.get $Array
+        (local.get $arr)
+        (block (result i32)
+          (local.set $arr
+            (local.get $other)
+          )
+          (i32.const 0)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $arr)
+    )
+  )
+
+  ;; CHECK:      (func $array-set (type $11) (param $arr (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.set $Array
+  ;; CHECK-NEXT:   (local.get $arr)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-set (param $arr (ref null $Array)) (result i32)
+    (array.set $Array
+      (local.get $arr)
+      (i32.const 0)
+      (i32.const 1)
+    )
+    (ref.is_null
+      (local.get $arr)
+    )
+  )
+
+  ;; CHECK:      (func $array-set-modify (type $14) (param $arr (ref null $Array)) (param $other (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.set $Array
+  ;; CHECK-NEXT:   (local.get $arr)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (local.set $arr
+  ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $arr)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-set-modify (param $arr (ref null $Array)) (param $other (ref null $Array)) (result i32)
+    (array.set $Array
+      (local.get $arr)
+      (i32.const 0)
+      (block (result i32)
+        (local.set $arr
+          (local.get $other)
+        )
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $arr)
+    )
+  )
+
+  ;; CHECK:      (func $array-len (type $11) (param $arr (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.len
+  ;; CHECK-NEXT:    (local.get $arr)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-len (param $arr (ref null $Array)) (result i32)
+    (drop
+      (array.len
+        (local.get $arr)
+      )
+    )
+    (ref.is_null
+      (local.get $arr)
+    )
+  )
+
+  ;; CHECK:      (func $array-copy (type $14) (param $dest (ref null $Array)) (param $src (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.copy $Array $Array
+  ;; CHECK-NEXT:   (local.get $dest)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (local.get $src)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-copy (param $dest (ref null $Array)) (param $src (ref null $Array)) (result i32)
+    ;; array.copy traps on null destRef or srcRef (even with length 0).
+    (array.copy $Array $Array
+      (local.get $dest)
+      (i32.const 0)
+      (local.get $src)
+      (i32.const 0)
+      (i32.const 0)
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $dest)
+      )
+      (ref.is_null
+        (local.get $src)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-copy-modify-dest-only (type $27) (param $dest (ref null $Array)) (param $src (ref null $Array)) (param $other (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.copy $Array $Array
+  ;; CHECK-NEXT:   (local.get $dest)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (local.set $dest
+  ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $src)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $dest)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-copy-modify-dest-only (param $dest (ref null $Array)) (param $src (ref null $Array)) (param $other (ref null $Array)) (result i32)
+    ;; destIndex modifies $dest (invalidating $dest), while $src is untouched
+    ;; and still proven non-null.
+    (array.copy $Array $Array
+      (local.get $dest)
+      (block (result i32)
+        (local.set $dest
+          (local.get $other)
+        )
+        (i32.const 0)
+      )
+      (local.get $src)
+      (i32.const 0)
+      (i32.const 0)
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $dest)
+      )
+      (ref.is_null
+        (local.get $src)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-copy-modify-src-only (type $27) (param $dest (ref null $Array)) (param $src (ref null $Array)) (param $other (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.copy $Array $Array
+  ;; CHECK-NEXT:   (local.get $dest)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (local.get $src)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (local.set $src
+  ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $src)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-copy-modify-src-only (param $dest (ref null $Array)) (param $src (ref null $Array)) (param $other (ref null $Array)) (result i32)
+    ;; length modifies $src (invalidating $src), while $dest is untouched and
+    ;; still proven non-null.
+    (array.copy $Array $Array
+      (local.get $dest)
+      (i32.const 0)
+      (local.get $src)
+      (i32.const 0)
+      (block (result i32)
+        (local.set $src
+          (local.get $other)
+        )
+        (i32.const 0)
+      )
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $dest)
+      )
+      (ref.is_null
+        (local.get $src)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $array-copy-same-local-modified-between (type $14) (param $a (ref null $Array)) (param $other (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.copy $Array $Array
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.is_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.set $a
+  ;; CHECK-NEXT:     (local.get $other)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.is_null
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-copy-same-local-modified-between (param $a (ref null $Array)) (param $other (ref null $Array)) (result i32)
+    ;; destRef reads old $a, destIndex overwrites $a, then srcRef reads new $a.
+    ;; destRef cannot prove $a != null, but srcRef still proves the new $a != null.
+    (array.copy $Array $Array
+      (local.get $a)
+      (block (result i32)
+        ;; We cannot prove anything here - $a is on the stack, but not yet
+        ;; used, so it might be null or not (the possible trap is later).
+        (drop
+          (ref.is_null
+            (local.get $a)
+          )
+        )
+        (local.set $a
+          (local.get $other)
+        )
+        ;; It can still be null here, or not.
+        (drop
+          (ref.is_null
+            (local.get $a)
+          )
+        )
+        (i32.const 0)
+      )
+      (local.get $a)
+      (i32.const 0)
+      (i32.const 0)
+    )
+    ;; But here it cannot be null.
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-rmw (type $28) (param $a (ref null $SharedArray)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.add $SharedArray
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-rmw (param $a (ref null $SharedArray)) (result i32)
+    (drop
+      (array.atomic.rmw.add $SharedArray
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-rmw-modify (type $29) (param $a (ref null $SharedArray)) (param $other (ref null $SharedArray)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.add $SharedArray
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $a
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-rmw-modify (param $a (ref null $SharedArray)) (param $other (ref null $SharedArray)) (result i32)
+    (drop
+      (array.atomic.rmw.add $SharedArray
+        (local.get $a)
+        (i32.const 0)
+        (block (result i32)
+          (local.set $a
+            (local.get $other)
+          )
+          (i32.const 1)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg (type $28) (param $a (ref null $SharedArray)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.cmpxchg $SharedArray
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg (param $a (ref null $SharedArray)) (result i32)
+    (drop
+      (array.atomic.rmw.cmpxchg $SharedArray
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+        (i32.const 2)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-cmpxchg-modify (type $29) (param $a (ref null $SharedArray)) (param $other (ref null $SharedArray)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.atomic.rmw.cmpxchg $SharedArray
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $a
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $array-cmpxchg-modify (param $a (ref null $SharedArray)) (param $other (ref null $SharedArray)) (result i32)
+    (drop
+      (array.atomic.rmw.cmpxchg $SharedArray
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+        (block (result i32)
+          (local.set $a
+            (local.get $other)
+          )
+          (i32.const 2)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-non-null (type $30) (param $a anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast (ref $A)
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $ref-cast-non-null (param $a anyref) (result i32)
+    ;; Cast to non-nullable ref traps on null -> proves $a != null.
+    (drop
+      (ref.cast (ref $A)
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-nullable (type $30) (param $a anyref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast (ref null $A)
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-nullable (param $a anyref) (result i32)
+    ;; Cast to nullable ref allows null -> must NOT prove $a != null.
+    (drop
+      (ref.cast (ref null $A)
+        (local.get $a)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-desc-non-null (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast_desc_eq (ref (exact $DescStruct))
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-desc-non-null (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; Non-nullable ref.cast_desc_eq traps if either ref or desc is null.
+    (drop
+      (ref.cast_desc_eq (ref (exact $DescStruct))
+        (local.get $r)
+        (local.get $d)
+      )
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $r)
+      )
+      (ref.is_null
+        (local.get $d)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-desc-nullable (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast_desc_eq (ref null (exact $DescStruct))
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:    (local.get $d)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-desc-nullable (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; Nullable ref.cast_desc_eq allows null ref, but still traps on null desc.
+    (drop
+      (ref.cast_desc_eq (ref null (exact $DescStruct))
+        (local.get $r)
+        (local.get $d)
+      )
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $r)
+      )
+      (ref.is_null
+        (local.get $d)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-desc-modify-ref (type $44) (param $r anyref) (param $other anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.cast_desc_eq (ref (exact $DescStruct))
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:    (block (result (ref null (exact $Desc)))
+  ;; CHECK-NEXT:     (local.set $r
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $d)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $r)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-desc-modify-ref (param $r anyref) (param $other anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; Modifying $r inside the desc child prevents proving $r != null.
+    (drop
+      (ref.cast_desc_eq (ref (exact $DescStruct))
+        (local.get $r)
+        (block (result (ref null (exact $Desc)))
+          (local.set $r
+            (local.get $other)
+          )
+          (local.get $d)
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $r)
+    )
+  )
+
+  ;; CHECK:      (func $ref-cast-desc-known-null (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (local.set $d
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block ;; (replaces unreachable RefCast we can't emit)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (local.get $r)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (ref.null none)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $ref-cast-desc-known-null (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    (local.set $d
+      (ref.null $Desc)
+    )
+    (drop
+      (ref.cast_desc_eq (ref null (exact $DescStruct))
+        (local.get $r)
+        (local.get $d)
+      )
+    )
+    (ref.is_null
+      (local.get $r)
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-desc-eq (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $out (result (ref null (exact $DescStruct)))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast_desc_eq $out anyref (ref null (exact $DescStruct))
+  ;; CHECK-NEXT:      (local.get $r)
+  ;; CHECK-NEXT:      (local.get $d)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.add
+  ;; CHECK-NEXT:      (ref.is_null
+  ;; CHECK-NEXT:       (local.get $r)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-desc-eq (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; br_on_cast_desc_eq traps on null desc before branching, so both the
+    ;; fallthrough and the branch target know $d != null (while $r is not
+    ;; constrained here).
+    (drop
+      (block $out (result (ref null (exact $DescStruct)))
+        (drop
+          (br_on_cast_desc_eq $out anyref (ref null (exact $DescStruct))
+            (local.get $r)
+            (local.get $d)
+          )
+        )
+        (return
+          (i32.add
+            ;; TODO: we could infer this: the cast allows a null, so if we did
+            ;;       not branch, $r cannot be null.
+            (ref.is_null
+              (local.get $r)
+            )
+            (ref.is_null
+              (local.get $d)
+            )
+          )
+        )
+      )
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $r)
+      )
+      (ref.is_null
+        (local.get $d)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-desc-eq-fail (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $out (result anyref)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (br_on_cast_desc_eq_fail $out anyref (ref null (exact $DescStruct))
+  ;; CHECK-NEXT:      (local.get $r)
+  ;; CHECK-NEXT:      (local.get $d)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.add
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $r)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-desc-eq-fail (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; br_on_cast_desc_eq_fail also traps on null desc before branching.
+    (drop
+      (block $out (result anyref)
+        (drop
+          (br_on_cast_desc_eq_fail $out anyref (ref null (exact $DescStruct))
+            (local.get $r)
+            (local.get $d)
+          )
+        )
+        (return
+          (ref.is_null
+            (local.get $d)
+          )
+        )
+      )
+    )
+    (i32.add
+      (ref.is_null
+        (local.get $r)
+      )
+      (ref.is_null
+        (local.get $d)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $br-on-cast-desc-eq-known-null (type $10) (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+  ;; CHECK-NEXT:  (local.set $d
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $out (result (ref none))
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block ;; (replaces unreachable BrOn we can't emit)
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (local.get $r)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (ref.null none)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br-on-cast-desc-eq-known-null (param $r anyref) (param $d (ref null (exact $Desc))) (result i32)
+    ;; With known-null desc, both the branch target and fallthrough are
+    ;; unreachable.
+    (local.set $d
+      (ref.null $Desc)
+    )
+    (drop
+      (block $out (result (ref null (exact $DescStruct)))
+        (drop
+          (br_on_cast_desc_eq $out anyref (ref null (exact $DescStruct))
+            (local.get $r)
+            (local.get $d)
+          )
+        )
+        (return
+          (ref.is_null
+            (local.get $r)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $r)
+    )
+  )
+
+  ;; CHECK:      (func $ref-get-desc (type $45) (param $s (ref null $DescStruct)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.get_desc $DescStruct
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $ref-get-desc (param $s (ref null $DescStruct)) (result i32)
+    (drop
+      (ref.get_desc $DescStruct
+        (local.get $s)
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $i31-get-s (type $18) (param $x i31ref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i31.get_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $i31-get-s (param $x i31ref) (result i32)
+    (drop
+      (i31.get_s
+        (local.get $x)
+      )
+    )
+    (ref.is_null
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $i31-get-u (type $18) (param $x i31ref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i31.get_u
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $i31-get-u (param $x i31ref) (result i32)
+    (drop
+      (i31.get_u
+        (local.get $x)
+      )
+    )
+    (ref.is_null
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $i31-get-known-null (type $18) (param $x i31ref) (result i32)
+  ;; CHECK-NEXT:  (local.set $x
+  ;; CHECK-NEXT:   (ref.null none)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i31.get_s
+  ;; CHECK-NEXT:    (ref.null none)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $i31-get-known-null (param $x i31ref) (result i32)
+    (local.set $x
+      (ref.null i31)
+    )
+    (drop
+      (i31.get_s
+        (local.get $x)
+      )
+    )
+    (ref.is_null
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $call-ref (type $15) (param $f (ref null $Func)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call_ref $Func
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (local.get $f)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $call-ref (param $f (ref null $Func)) (result i32)
+    (drop
+      (call_ref $Func
+        (i32.const 1)
+        (local.get $f)
+      )
+    )
+    (ref.is_null
+      (local.get $f)
+    )
+  )
+
+  ;; CHECK:      (func $call-ref-modify-in-operand (type $46) (param $f (ref null $Func)) (param $other (ref null $Func)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call_ref $Func
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $f
+  ;; CHECK-NEXT:      (local.get $other)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $f)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $call-ref-modify-in-operand (param $f (ref null $Func)) (param $other (ref null $Func)) (result i32)
+    ;; Operands execute before target, so modifying $f in an operand does not
+    ;; prevent proving $f != null from the subsequent local.get $f.
+    (drop
+      (call_ref $Func
+        (block (result i32)
+          (local.set $f
+            (local.get $other)
+          )
+          (i32.const 1)
+        )
+        (local.get $f)
+      )
+    )
+    (ref.is_null
+      (local.get $f)
+    )
+  )
+
+  ;; CHECK:      (func $call-ref-try-table (type $15) (param $f (ref null $Func)) (result i32)
+  ;; CHECK-NEXT:  (block $catch
+  ;; CHECK-NEXT:   (try_table (catch $tag $catch)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call_ref $Func
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:      (local.get $f)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $call-ref-try-table (param $f (ref null $Func)) (result i32)
+    ;; Null target traps before invoking the callee, so both normal return and
+    ;; the catch handler know $f != null.
+    (block $catch
+      (try_table (catch $tag $catch)
+        (drop
+          (call_ref $Func
+            (i32.const 1)
+            (local.get $f)
+          )
+        )
+        (return
+          (ref.is_null
+            (local.get $f)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $f)
+    )
+  )
+
+  ;; CHECK:      (func $call-ref-try-table-throwing-operand (type $15) (param $f (ref null $Func)) (result i32)
+  ;; CHECK-NEXT:  (block $catch
+  ;; CHECK-NEXT:   (try_table (catch $tag $catch)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call_ref $Func
+  ;; CHECK-NEXT:      (call $may-throw)
+  ;; CHECK-NEXT:      (local.get $f)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (ref.is_null
+  ;; CHECK-NEXT:   (local.get $f)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call-ref-try-table-throwing-operand (param $f (ref null $Func)) (result i32)
+    ;; If an operand can throw before call_ref executes, the catch handler
+    ;; must NOT assume $f != null, whereas the normal return path DOES know
+    ;; $f != null.
+    (block $catch
+      (try_table (catch $tag $catch)
+        (drop
+          (call_ref $Func
+            (call $may-throw)
+            (local.get $f)
+          )
+        )
+        (return
+          (ref.is_null
+            (local.get $f)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $f)
+    )
+  )
+
+  ;; CHECK:      (func $call-ref-known-null-try-table (type $15) (param $f (ref null $Func)) (result i32)
+  ;; CHECK-NEXT:  (local.set $f
+  ;; CHECK-NEXT:   (ref.null nofunc)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block $catch
+  ;; CHECK-NEXT:   (try_table (catch $tag $catch)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (block ;; (replaces unreachable CallRef we can't emit)
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (ref.null nofunc)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (return
+  ;; CHECK-NEXT:     (block
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:   (unreachable)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $call-ref-known-null-try-table (param $f (ref null $Func)) (result i32)
+    ;; Calling a known-null funcref traps rather than throwing, so both normal
+    ;; return and the catch block are unreachable.
+    (local.set $f
+      (ref.null $Func)
+    )
+    (block $catch
+      (try_table (catch $tag $catch)
+        (drop
+          (call_ref $Func
+            (i32.const 1)
+            (local.get $f)
+          )
+        )
+        (return
+          (ref.is_null
+            (local.get $f)
+          )
+        )
+      )
+    )
+    (ref.is_null
+      (local.get $f)
+    )
+  )
+
+  ;; CHECK:      (func $array-fill (type $11) (param $a (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.fill $Array
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (i32.const 2)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-fill (param $a (ref null $Array)) (result i32)
+    (array.fill $Array
+      (local.get $a)
+      (i32.const 0)
+      (i32.const 1)
+      (i32.const 2)
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-init-data (type $11) (param $a (ref null $Array)) (result i32)
+  ;; CHECK-NEXT:  (array.init_data $Array $data
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-init-data (param $a (ref null $Array)) (result i32)
+    (array.init_data $Array $data
+      (local.get $a)
+      (i32.const 0)
+      (i32.const 0)
+      (i32.const 1)
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-init-elem (type $47) (param $a (ref null $FuncArray)) (result i32)
+  ;; CHECK-NEXT:  (array.init_elem $FuncArray $elem
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-init-elem (param $a (ref null $FuncArray)) (result i32)
+    (array.init_elem $FuncArray $elem
+      (local.get $a)
+      (i32.const 0)
+      (i32.const 0)
+      (i32.const 0)
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-load (type $19) (param $a (ref null $I8Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.load (type $I8Array)
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-load (param $a (ref null $I8Array)) (result i32)
+    (drop
+      (i32.load (type $I8Array)
+        (local.get $a)
+        (i32.const 0)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $array-store (type $19) (param $a (ref null $I8Array)) (result i32)
+  ;; CHECK-NEXT:  (i32.store (type $I8Array)
+  ;; CHECK-NEXT:   (local.get $a)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $array-store (param $a (ref null $I8Array)) (result i32)
+    (i32.store (type $I8Array)
+      (local.get $a)
+      (i32.const 0)
+      (i32.const 1)
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $struct-wait (type $48) (param $s (ref null $SharedStruct)) (param $wq (ref null (shared waitqueue)))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.wait $SharedStruct 0
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (local.get $wq)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i64.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $struct-wait (param $s (ref null $SharedStruct)) (param $wq (ref null (shared waitqueue)))
+    (drop
+      (struct.wait $SharedStruct 0
+        (local.get $s)
+        (local.get $wq)
+        (i32.const 0)
+        (i64.const 0)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $wq)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $waitqueue-notify (type $49) (param $wq (ref null (shared waitqueue))) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (waitqueue.notify
+  ;; CHECK-NEXT:    (local.get $wq)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $waitqueue-notify (param $wq (ref null (shared waitqueue))) (result i32)
+    (drop
+      (waitqueue.notify
+        (local.get $wq)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $wq)
+    )
+  )
+
+  ;; CHECK:      (func $string-new-lossy-utf8-array (type $19) (param $a (ref null $I8Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.new_lossy_utf8_array
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $string-new-lossy-utf8-array (param $a (ref null $I8Array)) (result i32)
+    (drop
+      (string.new_lossy_utf8_array
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $string-new-wtf16-array (type $50) (param $a (ref null $I16Array)) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.new_wtf16_array
+  ;; CHECK-NEXT:    (local.get $a)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $string-new-wtf16-array (param $a (ref null $I16Array)) (result i32)
+    (drop
+      (string.new_wtf16_array
+        (local.get $a)
+        (i32.const 0)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $a)
+    )
+  )
+
+  ;; CHECK:      (func $string-measure (type $16) (param $s1 stringref) (param $s2 stringref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.measure_utf8
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.measure_wtf16
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $string-measure (param $s1 stringref) (param $s2 stringref)
+    (drop
+      (string.measure_utf8
+        (local.get $s1)
+      )
+    )
+    (drop
+      (string.measure_wtf16
+        (local.get $s2)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s2)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $string-encode (type $51) (param $s1 stringref) (param $a8 (ref null $I8Array)) (param $s2 stringref) (param $a16 (ref null $I16Array))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.encode_lossy_utf8_array
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:    (local.get $a8)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.encode_wtf16_array
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:    (local.get $a16)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $string-encode (param $s1 stringref) (param $a8 (ref null $I8Array)) (param $s2 stringref) (param $a16 (ref null $I16Array))
+    (drop
+      (string.encode_lossy_utf8_array
+        (local.get $s1)
+        (local.get $a8)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (string.encode_wtf16_array
+        (local.get $s2)
+        (local.get $a16)
+        (i32.const 0)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $a8)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s2)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $a16)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $string-concat (type $16) (param $s1 stringref) (param $s2 stringref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.concat
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $string-concat (param $s1 stringref) (param $s2 stringref)
+    (drop
+      (string.concat
+        (local.get $s1)
+        (local.get $s2)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s2)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $string-compare (type $16) (param $s1 stringref) (param $s2 stringref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.compare
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $string-compare (param $s1 stringref) (param $s2 stringref)
+    (drop
+      (string.compare
+        (local.get $s1)
+        (local.get $s2)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s2)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $string-eq-and-test-do-not-trap (type $16) (param $s1 stringref) (param $s2 stringref)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.eq
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (string.test
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $s1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.is_null
+  ;; CHECK-NEXT:    (local.get $s2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $string-eq-and-test-do-not-trap (param $s1 stringref) (param $s2 stringref)
+    (drop
+      (string.eq
+        (local.get $s1)
+        (local.get $s2)
+      )
+    )
+    (drop
+      (string.test
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s1)
+      )
+    )
+    (drop
+      (ref.is_null
+        (local.get $s2)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $string-wtf16-get (type $31) (param $s stringref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (stringview_wtf16.get_codeunit
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $string-wtf16-get (param $s stringref) (result i32)
+    (drop
+      (stringview_wtf16.get_codeunit
+        (local.get $s)
+        (i32.const 0)
+      )
+    )
+    (ref.is_null
+      (local.get $s)
+    )
+  )
+
+  ;; CHECK:      (func $string-slice-wtf (type $31) (param $s stringref) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (stringview_wtf16.slice
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT: )
+  (func $string-slice-wtf (param $s stringref) (result i32)
+    (drop
+      (stringview_wtf16.slice
+        (local.get $s)
+        (i32.const 0)
+        (i32.const 1)
+      )
+    )
+    (ref.is_null
+      (local.get $s)
     )
   )
 )

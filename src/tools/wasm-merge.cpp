@@ -918,6 +918,9 @@ Input source maps can be specified by adding an -ism option right after the modu
     }
   }
 
+  // Merge the start functions before fusing, so updateNames() updates them.
+  mergeStartFunctions();
+
   // Fuse imports and exports now that everything is all together in the merged
   // module.
   fuseImportsAndExports(options.passOptions);
@@ -928,9 +931,6 @@ Input source maps can be specified by adding an -ism option right after the modu
 
   // Update types after combing and linking everything.
   updateTypes(merged);
-
-  // Merge the start functions, after everything else is set up.
-  mergeStartFunctions();
 
   {
     PassRunner passRunner(&merged);
