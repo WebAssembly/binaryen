@@ -108,9 +108,10 @@ There are a few differences between Binaryen IR and the WebAssembly language:
      this is guaranteed to be valid for wasm parsers.)
 
    * Binaryen supports a `stringref` type. This is similar to the currently-
-     inactive [stringref proposal], with two main differences: `stringref` is a
-     subtype of `externref` rather than `anyref`, and there are no `stringview`
-     types. `stringview_wtf16.get_codeunit` and `stringview_wtf16.slice` take
+     inactive [stringref proposal], with three main differences: `stringref` is
+     a subtype of `externref` rather than `anyref`, `fromCharCode` is a valid
+     operation, and there are no `stringview` types.
+     `stringview_wtf16.get_codeunit` and `stringview_wtf16.slice` take
      `stringref` directly in both the IR and binary format without emitting
      `string.as_wtf16`, though `string.as_wtf16` is still accepted and ignored
      when reading. These choices simplify optimizing code that uses [js string

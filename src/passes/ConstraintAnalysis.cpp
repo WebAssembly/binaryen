@@ -320,6 +320,7 @@ struct ConstraintAnalysis
         trapOnNull(curr, curr->ref);
         break;
       case StringNewFromCodePoint:
+      case StringNewFromCharCode:
         break;
     }
   }
