@@ -15,6 +15,7 @@
  */
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cstdint>
 
@@ -24,7 +25,6 @@
 #include "ir/literal-utils.h"
 #include "ir/load-utils.h"
 #include "ir/match.h"
-#include "support/bits.h"
 #include "support/index.h"
 #include "support/utilities.h"
 #include "wasm-builder.h"
@@ -216,7 +216,7 @@ Index Provider::getMaxBits(Expression* curr) const {
           }
           int32_t rhs = c->value.geti32();
           uint32_t absRhs = rhs < 0 ? -uint32_t(rhs) : uint32_t(rhs);
-          auto bitsRight = Index(ceilLog2(absRhs));
+          auto bitsRight = Index(std::bit_width(absRhs - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 32;
@@ -224,7 +224,8 @@ Index Provider::getMaxBits(Expression* curr) const {
       case RemUInt32: {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
-          auto bitsRight = Index(ceilLog2(c->value.geti32()));
+          auto bitsRight =
+            Index(std::bit_width(uint32_t(c->value.geti32()) - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 32;
@@ -314,7 +315,7 @@ Index Provider::getMaxBits(Expression* curr) const {
           }
           int64_t rhs = c->value.geti64();
           uint64_t absRhs = rhs < 0 ? -uint64_t(rhs) : uint64_t(rhs);
-          auto bitsRight = Index(ceilLog2(absRhs));
+          auto bitsRight = Index(std::bit_width(absRhs - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 64;
@@ -322,7 +323,8 @@ Index Provider::getMaxBits(Expression* curr) const {
       case RemUInt64: {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
-          auto bitsRight = Index(ceilLog2(c->value.geti64()));
+          auto bitsRight =
+            Index(std::bit_width(uint64_t(c->value.geti64()) - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 64;
