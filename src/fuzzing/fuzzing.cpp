@@ -433,6 +433,9 @@ void TranslateToFuzzReader::build() {
   addImportLoggingSupport();
   addImportCallingSupport();
   addImportSleepSupport();
+  if (allowMemory) {
+    addHashMemorySupport();
+  }
 
   // First, modify initial functions. That includes removing imports. Then,
   // use the imported module, which are function imports that we allow.
@@ -445,7 +448,6 @@ void TranslateToFuzzReader::build() {
   }
   if (allowMemory) {
     finalizeMemory();
-    addHashMemorySupport();
   }
   finalizeTable();
   shuffleExports();
@@ -2820,7 +2822,7 @@ void TranslateToFuzzReader::addInvocations(Function* func) {
     }
     invocations.push_back(invoke);
     // log out memory in some cases
-    if (hashMemoryName && oneIn(2)) {
+    if (hashMemoryName && oneIn(5)) {
       invocations.push_back(makeMemoryHashLogging());
     }
   }
@@ -3036,10 +3038,10 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
 Expression* TranslateToFuzzReader::_makenone() {
   auto choice = upTo(100);
   if (choice < LOGGING_PERCENT) {
-    if (!hashMemoryName || choice < LOGGING_PERCENT / 2) {
-      return makeImportLogging();
-    } else {
+    if (hashMemoryName && choice < LOGGING_PERCENT / 4) {
       return makeMemoryHashLogging();
+    } else {
+      return makeImportLogging();
     }
   }
   using Self = TranslateToFuzzReader;
