@@ -14,8 +14,11 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <optional>
+#include <vector>
 
+#include "ir/bits.h"
 #include "ir/constraint.h"
 #include "ir/find_all.h"
 #include "ir/properties.h"
@@ -397,6 +400,120 @@ Result provesPair(const Constraint& a, const Constraint& b) {
   return Unknown;
 }
 
+// The type of a constant in some constraints, if there is one.
+std::optional<Type> getConstantType(const AndedConstraintSet& set,
+                                    const Constraint& b) {
+  if (auto* bConstant = std::get_if<Literal>(&b.term)) {
+    return bConstant->type;
+  }
+  for (auto& a : set) {
+    if (auto* aConstant = std::get_if<Literal>(&a.term)) {
+      return aConstant->type;
+    }
+  }
+  return {};
+}
+
+// Whether several constraints, all together, prove b, using spans as in
+// provesPair. This finds things that no single constraint proves, for example
+// that x >=s 0 and x <s 100 together prove x <u 100 (each alone allows x to be
+// 100 or more as an unsigned value).
+Result provesUsingSpans(const AndedConstraintSet& set, const Constraint& b) {
+  // We need a type. Find it from a constant.
+  auto type = getConstantType(set, b);
+  if (!type) {
+    return Unknown;
+  }
+
+  // Intersect the proven spans of all the constraints. Each one's proven spans
+  // are a superset of the values for which it holds, so the intersection is a
+  // superset of the values for which all of them hold.
+  using SpanU = Span<uint64_t>;
+  std::vector<SpanU> values = {SpanU::full()};
+  for (auto& a : set) {
+    auto aProvenSpans = a.getProvenSpans(type);
+    if (!aProvenSpans) {
+      // Nothing to narrow by.
+      continue;
+    }
+    std::vector<SpanU> narrowed;
+    for (auto& value : values) {
+      for (auto& span : *aProvenSpans) {
+        auto both = value.intersection(span);
+        if (!both.isEmpty()) {
+          narrowed.push_back(both);
+        }
+      }
+    }
+    values = std::move(narrowed);
+  }
+
+  // As in provesPair: b is true if its exact spans contain all the values, and
+  // false if its proven spans contain none of them.
+  if (auto bSpans = b.getSpans(type)) {
+    auto contained = [&](const SpanU& value) {
+      return std::any_of(
+        bSpans->begin(), bSpans->end(), [&](const SpanU& span) {
+          return span.contains(value);
+        });
+    };
+    if (std::all_of(values.begin(), values.end(), contained)) {
+      return True;
+    }
+  }
+  if (auto bProvenSpans = b.getProvenSpans(type)) {
+    auto overlaps = [&](const SpanU& value) {
+      return std::any_of(
+        bProvenSpans->begin(), bProvenSpans->end(), [&](const SpanU& span) {
+          return span.hasOverlap(value);
+        });
+    };
+    if (std::none_of(values.begin(), values.end(), overlaps)) {
+      return False;
+    }
+  }
+
+  return Unknown;
+}
+
+// When x is non-negative, x <s y implies x <u y: y is then non-negative too,
+// and for two non-negative values the signed and unsigned comparisons agree.
+// The same for <=.
+Result provesUnsignedFromSigned(const AndedConstraintSet& set,
+                                const Constraint& b) {
+  using namespace Abstract;
+
+  if (!std::holds_alternative<Index>(b.term)) {
+    return Unknown;
+  }
+  auto type = getConstantType(set, b);
+  if (!type || !type->isInteger()) {
+    return Unknown;
+  }
+  auto zero = Literal::makeZero(*type);
+  if (provesUsingSpans(set, Constraint{GeS, {zero}}) != True) {
+    return Unknown;
+  }
+  for (auto& a : set) {
+    if (a.term != b.term) {
+      continue;
+    }
+    Op unsignedOp;
+    if (a.op == LtS) {
+      unsignedOp = LtU;
+    } else if (a.op == LeS) {
+      unsignedOp = LeU;
+    } else {
+      continue;
+    }
+    auto result = provesPair(Constraint{unsignedOp, a.term}, b);
+    if (result != Unknown) {
+      return result;
+    }
+  }
+  return Unknown;
+}
+
 } // anonymous namespace
 
 Result AndedConstraintSet::proves(const Constraint& condition) const {
@@ -414,10 +531,24 @@ Result AndedConstraintSet::proves(const Constraint& condition) const {
     }
   }
 
-  // TODO smarts for multiple constraints
+  // TODO smarts for multiple constraints (but see provesUsingAll)
 
   // Otherwise, who knows.
   return Unknown;
+}
+
+Result AndedConstraintSet::provesUsingAll(const Constraint& condition) const {
+  auto result = proves(condition);
+  if (result != Unknown || size() < 2) {
+    return result;
+  }
+
+  // Several constraints may determine it together.
+  result = provesUsingSpans(*this, condition);
+  if (result != Unknown) {
+    return result;
+  }
+  return provesUnsignedFromSigned(*this, condition);
 }
 
 Result AndedConstraintSet::proves(const AndedConstraintSet& other) const {
@@ -882,22 +1013,22 @@ struct ParsedLocalConstraint {
 std::optional<ParsedLocalConstraint>
 localConstraintParseInternal(Expression* curr,
                              LocalOperations& localOperations,
-                             ParsedLocalConstraint::Kind allowed) {
+                             ParsedLocalConstraint::Kind allowed,
+                             bool negated = false) {
   auto parseEqZArgument =
     [&](Expression* value) -> std::optional<ParsedLocalConstraint> {
-    // Only exact constraints can be negated (for a proven-only constraint,
-    // |value => constraint|, so |!value| does not imply |!constraint|).
+    // Negate the comparison before inferring a possibly weaker constraint.
     if (auto parsed = localConstraintParseInternal(
-          value, localOperations, ParsedLocalConstraint::Exact)) {
-      return ParsedLocalConstraint{parsed->constraint.negate(),
-                                   ParsedLocalConstraint::Exact};
+          value, localOperations, allowed, !negated)) {
+      return parsed;
     }
     if (auto local = LocalOperations::getLocal(value)) {
       localOperations.parse(value);
       // Canonicalize EqZ to Eq of 0.
       auto zero = Literal::makeZero(value->type);
       return ParsedLocalConstraint{
-        LocalConstraint{*local, Constraint{Abstract::Eq, {zero}}},
+        LocalConstraint{
+          *local, Constraint{negated ? Abstract::Ne : Abstract::Eq, {zero}}},
         ParsedLocalConstraint::Exact};
     }
     return {};
@@ -919,6 +1050,9 @@ localConstraintParseInternal(Expression* curr,
     [&](Abstract::Op op,
         Expression* left,
         Expression* right) -> std::optional<ParsedLocalConstraint> {
+    if (negated) {
+      op = Abstract::negateRelational(op);
+    }
     auto leftLocal = LocalOperations::getLocal(left);
     auto rightLocal = LocalOperations::getLocal(right);
     std::optional<ParsedLocalConstraint> result;
@@ -938,12 +1072,11 @@ localConstraintParseInternal(Expression* curr,
     }
     if (!result && allowed == ParsedLocalConstraint::Proven &&
         (leftLocal || rightLocal) && left->type.isInteger() &&
-        left->type == right->type &&
-        (op == Abstract::LtS || op == Abstract::LtU || op == Abstract::GtS ||
-         op == Abstract::GtU)) {
-      // Even if we couldn't parse an exact constraint, a strict integer
-      // inequality comparing a local to an arbitrary expression still proves a
-      // one-way non-overflow bound (e.g. x <_s expr => x <_s INT_MAX).
+        left->type == right->type) {
+      // An inequality against an arbitrary expression can still prove a
+      // one-way bound, e.g. x <s expr implies x <s INT_MAX. For an unsigned
+      // upper bound, use what we know about the expression's bits. This also
+      // recovers the sign information after folding two signed range checks.
       auto local = leftLocal ? *leftLocal : *rightLocal;
       auto boundOp = leftLocal ? op : Abstract::flipRelational(op);
       auto type = left->type;
@@ -956,13 +1089,24 @@ localConstraintParseInternal(Expression* curr,
           bound = Literal::makeSignedMin(type);
           break;
         case Abstract::LtU:
-          bound = Literal::makeUnsignedMax(type);
+        case Abstract::LeU: {
+          auto maxBits = Bits::getMaxBits(leftLocal ? right : left);
+          if (maxBits < type.getByteSize() * 8) {
+            auto max = (uint64_t(1) << maxBits) - 1;
+            bound =
+              type == Type::i32 ? Literal(int32_t(max)) : Literal(int64_t(max));
+          } else if (boundOp == Abstract::LtU) {
+            bound = Literal::makeUnsignedMax(type);
+          } else {
+            return {};
+          }
           break;
+        }
         case Abstract::GtU:
           bound = Literal::makeZero(type);
           break;
         default:
-          WASM_UNREACHABLE("unexpected op");
+          return {};
       }
       result = ParsedLocalConstraint{
         LocalConstraint{local, Constraint{boundOp, {bound}}},
@@ -1069,16 +1213,33 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
   return ret;
 }
 
-ParsedAndedConstraints
-ParsedAndedConstraints::parseCondition(Expression* curr) {
+ParsedAndedConstraints ParsedAndedConstraints::parseCondition(Expression* curr,
+                                                              bool negated) {
   // A get or tee by itself is a check for not being null.
   if (auto local = LocalOperations::getLocal(curr)) {
     auto value = Literal::makeZero(curr->type);
-    return {LocalConstraint{*local, Constraint{Abstract::Ne, {value}}}};
+    return {LocalConstraint{
+      *local, Constraint{negated ? Abstract::Eq : Abstract::Ne, {value}}}};
   }
 
-  // Otherwise, parse normally.
-  return parse(curr);
+  if (negated) {
+    // Parse the opposite comparison directly so we can infer one-way bounds
+    // from it. Such bounds would be lost if we negated the parsed result.
+    LocalOperations localOperations;
+    if (auto parsed = localConstraintParseInternal(
+          curr, localOperations, ParsedLocalConstraint::Proven, true);
+        parsed && !localOperations.hasLocalInterference()) {
+      ParsedAndedConstraints ret{parsed->constraint};
+      ret.hasUnknown = parsed->kind == ParsedLocalConstraint::Proven;
+      return ret;
+    }
+  }
+
+  auto ret = parse(curr);
+  if (negated) {
+    ret.negate();
+  }
+  return ret;
 }
 
 void ParsedAndedConstraints::negate() {
@@ -1434,7 +1595,7 @@ Result BasicBlockConstraintMap::proves(LocalConstraint condition) const {
   }
 
   if (auto iter = map.find(condition.local); iter != map.end()) {
-    return iter->value.proves(condition.constraint);
+    return iter->value.provesUsingAll(condition.constraint);
   }
   return Unknown;
 }

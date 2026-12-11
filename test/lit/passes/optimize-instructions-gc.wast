@@ -12,14 +12,14 @@
     (field $i64 (mut i64))
   ))
 
+  ;; CHECK:      (type $array (array (mut i8)))
+
   ;; CHECK:      (type $A (sub (struct (field i32))))
   (type $A (sub (struct (field i32))))
 
-  ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
-
-  ;; CHECK:      (type $array (array (mut i8)))
   (type $array (array (mut i8)))
 
+  ;; CHECK:      (type $B (sub $A (struct (field i32) (field i32) (field f32))))
   (type $B (sub $A (struct (field i32) (field i32) (field f32))))
 
   ;; CHECK:      (type $B-child (sub $B (struct (field i32) (field i32) (field f32) (field i64))))
@@ -4448,5 +4448,70 @@
       )
     )
   )
-)
 
+  ;; CHECK:      (func $or-i64-array-len (type $52) (param $x i64) (param $array (ref $array)) (result i32)
+  ;; CHECK-NEXT:  (i64.le_u
+  ;; CHECK-NEXT:   (i64.extend_i32_u
+  ;; CHECK-NEXT:    (array.len
+  ;; CHECK-NEXT:     (local.get $array)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-i64-array-len (param $x i64) (param $array (ref $array)) (result i32)
+    ;; An i64 index against a zero-extended i32 length: the bound has at most
+    ;; 32 bits.
+    (i32.or
+      (i64.lt_s (local.get $x) (i64.const 0))
+      (i64.ge_s
+        (local.get $x)
+        (i64.extend_i32_u (array.len (local.get $array)))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $or-array-len (type $53) (param $x i32) (param $array (ref $array)) (result i32)
+  ;; CHECK-NEXT:  (i32.or
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.le_s
+  ;; CHECK-NEXT:    (array.len
+  ;; CHECK-NEXT:     (local.get $array)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-array-len (param $x i32) (param $array (ref $array)) (result i32)
+    ;; An i32 length may have its top bit set. Not optimized.
+    (i32.or
+      (i32.lt_s (local.get $x) (i32.const 0))
+      (i32.ge_s (local.get $x) (array.len (local.get $array)))
+    )
+  )
+
+  ;; CHECK:      (func $or-i64-nullable-array-len (type $54) (param $x i64) (param $array (ref null $array)) (result i32)
+  ;; CHECK-NEXT:  (i64.le_u
+  ;; CHECK-NEXT:   (i64.extend_i32_u
+  ;; CHECK-NEXT:    (array.len
+  ;; CHECK-NEXT:     (local.get $array)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $or-i64-nullable-array-len (param $x i64) (param $array (ref null $array)) (result i32)
+    ;; As $or-i64-array-len, with a nullable array. The array.len, which may
+    ;; trap, is kept.
+    (i32.or
+      (i64.lt_s (local.get $x) (i64.const 0))
+      (i64.ge_s
+        (local.get $x)
+        (i64.extend_i32_u (array.len (local.get $array)))
+      )
+    )
+  )
+)
