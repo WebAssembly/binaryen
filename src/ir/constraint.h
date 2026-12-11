@@ -29,6 +29,7 @@
 #define wasm_ir_constraint_h
 
 #include <compare>
+#include <type_traits>
 #include <variant>
 
 #include "ir/abstract.h"
@@ -48,15 +49,17 @@ struct Term : public std::variant<Index, Literal, Type> {
     if (auto cmp = index() <=> other.index(); cmp != 0) {
       return cmp;
     }
-    if (auto* a = std::get_if<Index>(this)) {
-      return *a <=> std::get<Index>(other);
-    }
-    if (auto* a = std::get_if<Literal>(this)) {
-      return *a <=> std::get<Literal>(other);
-    }
-    // As in Literal::operator<=>, getID() is not deterministic between runs for
-    // compound types.
-    return std::get<Type>(*this).getID() <=> std::get<Type>(other).getID();
+    return std::visit(
+      [&]<typename T>(const T& arg) {
+        if constexpr (std::is_same_v<T, Type>) {
+          // As in Literal::operator<=>, getID() is not deterministic between
+          // runs for compound types.
+          return arg.getID() <=> std::get<Type>(other).getID();
+        } else {
+          return arg <=> std::get<T>(other);
+        }
+      },
+      *this);
   }
 };
 
