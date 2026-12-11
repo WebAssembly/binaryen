@@ -18,6 +18,9 @@
 // Operations on Stack IR.
 //
 
+#include <algorithm>
+#include <ranges>
+
 #include "ir/branch-utils.h"
 #include "ir/iteration.h"
 #include "ir/local-graph.h"
@@ -362,22 +365,23 @@ void StackIROptimizer::threadSetAcrossBlocks(Index setIndex,
   // Record the new block parameter on each crossed block, scanning from
   // innermost to outermost since `beginInstIndex` increases monotonically along
   // `state.scopeStack`.
-  for (auto scopeIt = state.scopeStack.rbegin();
-       scopeIt != state.scopeStack.rend() && scopeIt->beginInstIndex > setIndex;
-       ++scopeIt) {
-    assert(insts[scopeIt->beginInstIndex]->isControlFlowBegin() &&
-           insts[scopeIt->beginInstIndex]->origin->is<Block>());
-    scopeIt->paramSets.push_back({setIndex, type});
-    auto savedIt = std::find(
-      scopeIt->savedValues.begin(), scopeIt->savedValues.end(), setIndex);
-    if (savedIt != scopeIt->savedValues.end()) {
+  auto crossedScopes = state.scopeStack | std::views::reverse |
+                       std::views::take_while([&](const auto& scope) {
+                         return scope.beginInstIndex > setIndex;
+                       });
+  for (auto& scope : crossedScopes) {
+    assert(insts[scope.beginInstIndex]->isControlFlowBegin() &&
+           insts[scope.beginInstIndex]->origin->is<Block>());
+    scope.paramSets.push_back({setIndex, type});
+    auto savedIt = std::ranges::find(scope.savedValues, setIndex);
+    if (savedIt != scope.savedValues.end()) {
       // `setIndex` is not necessarily at the back of `savedValues`: any
       // candidate sets pushed after `setIndex` sit above this value on the
       // outer stack at `BlockBegin` and would be consumed by the block if left
       // on the stack, so erase `setIndex` and everything above it. (`savedIt`
       // may already have been erased if an even deeper outer set was threaded
       // earlier in this block.)
-      scopeIt->savedValues.erase(savedIt, scopeIt->savedValues.end());
+      scope.savedValues.erase(savedIt, scope.savedValues.end());
     }
   }
 }
