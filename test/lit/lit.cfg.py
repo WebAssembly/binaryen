@@ -63,10 +63,12 @@ def which(program):
                     return exe_file + '.bat'
 
 # v8 may be provided by jsvu, or it may be "d8". It may also not exist at all,
-# in which case the relevant lit tests should be skipped.
+# in which case the lit tests that require v8 (marked with "REQUIRES: v8") are
+# skipped.
 V8 = os.environ.get('V8') or which('v8') or which('d8')
 if V8:
     config.substitutions.append(('v8', V8))
+    config.available_features.add('v8')
 
 # Detect Puppeteer (either full `puppeteer` or `puppeteer-core` with a system
 # Chrome) so browser DevTools lit tests run when available and are skipped

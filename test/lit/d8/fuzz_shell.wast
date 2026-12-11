@@ -2,7 +2,7 @@
 
 ;; This fails on windows-ARM on CI for unclear reasons. v8 is somehow not
 ;; properly installed.
-;; REQUIRES: linux
+;; REQUIRES: linux, v8
 
 (module
   (func $test (export "test") (result i32)
