@@ -176,8 +176,6 @@ template<typename Key, typename T> struct InsertOrderedMap {
     }
     return *this;
   }
-
-  bool operator==(const InsertOrderedMap&) const = default;
 };
 
 } // namespace wasm
