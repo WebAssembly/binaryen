@@ -34,10 +34,14 @@
 namespace wasm::Bits {
 
 Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
+  Builder builder(wasm);
   if (value->type == Type::i32) {
     if (bytes == 1 || bytes == 2) {
+      if (wasm.features.hasSignExt()) {
+        return builder.makeUnary(bytes == 1 ? ExtendS8Int32 : ExtendS16Int32,
+                                 value);
+      }
       auto shifts = bytes == 1 ? 24 : 16;
-      Builder builder(wasm);
       return builder.makeBinary(
         ShrSInt32,
         builder.makeBinary(
@@ -47,12 +51,18 @@ Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
         LiteralUtils::makeFromInt32(shifts, Type::i32, wasm));
     }
     assert(bytes == 4);
-    return value; // nothing to do
+    // Nothing to do.
+    return value;
   } else {
     assert(value->type == Type::i64);
     if (bytes == 1 || bytes == 2 || bytes == 4) {
+      if (wasm.features.hasSignExt()) {
+        return builder.makeUnary(
+          bytes == 1 ? ExtendS8Int64
+                     : (bytes == 2 ? ExtendS16Int64 : ExtendS32Int64),
+          value);
+      }
       auto shifts = bytes == 1 ? 56 : (bytes == 2 ? 48 : 32);
-      Builder builder(wasm);
       return builder.makeBinary(
         ShrSInt64,
         builder.makeBinary(
@@ -62,7 +72,8 @@ Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
         LiteralUtils::makeFromInt32(shifts, Type::i64, wasm));
     }
     assert(bytes == 8);
-    return value; // nothing to do
+    // Nothing to do.
+    return value;
   }
 }
 
