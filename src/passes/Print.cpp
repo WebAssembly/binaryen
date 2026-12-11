@@ -2678,8 +2678,8 @@ struct PrintExpressionContents
   }
   template<typename ResumeType>
   static void handleResumeTable(std::ostream& o, ResumeType* curr) {
-    static_assert(std::is_base_of<ResumeType, Resume>::value ||
-                  std::is_base_of<ResumeType, ResumeThrow>::value);
+    static_assert(std::is_base_of_v<ResumeType, Resume> ||
+                  std::is_base_of_v<ResumeType, ResumeThrow>);
     for (Index i = 0; i < curr->handlerTags.size(); i++) {
       o << " (";
       printMedium(o, "on ");
