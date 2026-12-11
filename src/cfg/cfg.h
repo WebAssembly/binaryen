@@ -14,21 +14,20 @@
  * limitations under the License.
  */
 
-// A generic CFG / basic block utility. Unlike the utilities in src/cfg/, this
-// is a generic representation of a CFG rather than a generic builder of
-// CFG-like objects. It lives here in src/analysis/ because it is primarily
-// meant for use in the static analysis framework. Other Binaryen code will find
-// it more idiomatic to use the utilities in src/cfg/.
+// A generic CFG / basic block utility. Unlike cfg-traversal.h, this is a
+// generic representation of a CFG rather than a generic builder of CFG-like
+// objects. Most Binaryen code will find it more idiomatic to use CFGWalker
+// directly.
 
-#ifndef wasm_analysis_cfg_h
-#define wasm_analysis_cfg_h
+#ifndef wasm_cfg_cfg_h
+#define wasm_cfg_cfg_h
 
 #include <iostream>
 #include <vector>
 
 #include "wasm.h"
 
-namespace wasm::analysis {
+namespace wasm {
 
 struct CFG;
 
@@ -110,6 +109,6 @@ private:
   std::unordered_map<Expression*, Index> map;
 };
 
-} // namespace wasm::analysis
+} // namespace wasm
 
-#endif // wasm_analysis_cfg_h
+#endif // wasm_cfg_cfg_h

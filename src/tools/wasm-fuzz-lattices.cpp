@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include <iostream>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -28,18 +30,13 @@
 #include "analysis/lattices/inverted.h"
 #include "analysis/lattices/lift.h"
 #include "analysis/lattices/shared.h"
-#include "analysis/lattices/stack.h"
 #include "analysis/lattices/tuple.h"
 #include "analysis/lattices/valtype.h"
 #include "analysis/lattices/vector.h"
-#include "analysis/liveness-transfer-function.h"
-#include "analysis/reaching-definitions-transfer-function.h"
-#include "analysis/transfer-function.h"
-
-#include "fuzzing/fuzzing.h"
 #include "fuzzing/random.h"
 #include "support/bits.h"
 #include "support/command-line.h"
+#include "support/utilities.h"
 
 namespace wasm {
 using RandEngine = std::mt19937_64;
@@ -278,7 +275,7 @@ RandomLattice::RandomLattice(Random& rand, size_t depth) : rand(rand) {
 
 RandomFullLattice::Element RandomFullLattice::makeElement() const noexcept {
   if (std::get_if<Bool>(lattice.get())) {
-    return ElementImpl{rand.pick(true, false)};
+    return ElementImpl{Bool::Element(rand.pick(true, false))};
   }
   if (std::get_if<UInt32>(lattice.get())) {
     return ElementImpl{rand.upToSquared(33)};
@@ -668,208 +665,6 @@ void checkLatticeProperties(Random& rand, bool verbose) {
   }
 }
 
-// Utility class which provides methods to check properties of the transfer
-// function and lattice of an analysis.
-template<Lattice L, TransferFunction<L> TxFn> struct AnalysisChecker {
-  L& lattice;
-  TxFn& txfn;
-  std::string latticeName;
-  std::string txfnName;
-  uint64_t latticeElementSeed;
-  Name funcName;
-
-  AnalysisChecker(L& lattice,
-                  TxFn& txfn,
-                  std::string latticeName,
-                  std::string txfnName,
-                  uint64_t latticeElementSeed,
-                  Name funcName)
-    : lattice(lattice), txfn(txfn), latticeName(latticeName),
-      txfnName(txfnName), latticeElementSeed(latticeElementSeed),
-      funcName(funcName) {}
-
-  void printFailureInfo(std::ostream& os) {
-    os << "Error for " << txfnName << " and " << latticeName
-       << " at lattice element seed " << latticeElementSeed << " and function "
-       << funcName << ".\n";
-  }
-
-  // Prints information about a particular test case consisting of a randomly
-  // generated function and triple of randomly generate lattice elements.
-  void printVerboseFunctionCase(std::ostream& os,
-                                typename L::Element& x,
-                                typename L::Element& y,
-                                typename L::Element& z) {
-    os << "Using lattice element seed " << latticeElementSeed << "\nGenerated "
-       << latticeName << " elements:\n";
-    x.print(os);
-    os << ",\n";
-    y.print(os);
-    os << ",\n";
-    z.print(os);
-    os << "\nfor " << funcName << " to test " << txfnName << ".\n\n";
-  }
-
-public:
-  // Given two input - output lattice pairs of a transfer function, checks if
-  // the transfer function is monotonic. If this is violated, then we print out
-  // the CFG block input which caused the transfer function to exhibit
-  // non-monotonic behavior.
-  void checkMonotonicity(const BasicBlock& bb,
-                         typename L::Element& first,
-                         typename L::Element& second,
-                         typename L::Element& firstResult,
-                         typename L::Element& secondResult) {
-    LatticeComparison beforeCmp = lattice.compare(first, second);
-    LatticeComparison afterCmp = lattice.compare(firstResult, secondResult);
-
-    // Cases in which monotonicity is preserved.
-    if (beforeCmp == LatticeComparison::NO_RELATION) {
-      // If there is no relation in the first place, we can't expect anything.
-      return;
-    } else if (beforeCmp == LatticeComparison::LESS &&
-               (afterCmp == LatticeComparison::LESS ||
-                afterCmp == LatticeComparison::EQUAL)) {
-      // x < y and f(x) <= f(y)
-      return;
-    } else if (beforeCmp == LatticeComparison::GREATER &&
-               (afterCmp == LatticeComparison::GREATER ||
-                afterCmp == LatticeComparison::EQUAL)) {
-      // x > y and f(x) >= f(y)
-      return;
-    } else if (beforeCmp == LatticeComparison::EQUAL &&
-               afterCmp == LatticeComparison::EQUAL) {
-      // x = y and f(x) = f(y)
-      return;
-    }
-
-    std::stringstream ss;
-    printFailureInfo(ss);
-
-    ss << "Elements ";
-    first.print(ss);
-    ss << " -> ";
-    firstResult.print(ss);
-    ss << " and ";
-    second.print(ss);
-    ss << " -> ";
-    secondResult.print(ss);
-    ss << "\n show that the transfer function is not monotone when given the "
-          "input:\n";
-    bb.print(ss);
-    ss << "\n";
-
-    Fatal() << ss.str();
-  }
-
-  // Checks transfer function relevant properties given a CFG and three input
-  // states. It does this by applying the transfer function on each CFG block
-  // using the same three input states each time and then checking properties on
-  // the inputs and outputs.
-  void checkTransferFunction(CFG& cfg,
-                             typename L::Element x,
-                             typename L::Element y,
-                             typename L::Element z) {
-    for (const auto& bb : cfg) {
-      // Apply transfer function on each lattice element.
-      auto xResult = x;
-      txfn.transfer(bb, xResult);
-      auto yResult = y;
-      txfn.transfer(bb, yResult);
-      auto zResult = z;
-      txfn.transfer(bb, zResult);
-
-      // Check monotonicity for every pair of transfer function outputs.
-      checkMonotonicity(bb, x, y, xResult, yResult);
-      checkMonotonicity(bb, x, z, xResult, zResult);
-      checkMonotonicity(bb, y, z, yResult, zResult);
-    }
-  }
-};
-
-// Struct to set up and check liveness analysis lattice and transfer function.
-struct LivenessChecker {
-  LivenessTransferFunction txfn;
-  FiniteIntPowersetLattice lattice;
-  AnalysisChecker<FiniteIntPowersetLattice, LivenessTransferFunction> checker;
-  LivenessChecker(Function* func, uint64_t latticeElementSeed, Name funcName)
-    : lattice(func->getNumLocals()), checker(lattice,
-                                             txfn,
-                                             "FiniteIntPowersetLattice",
-                                             "LivenessTransferFunction",
-                                             latticeElementSeed,
-                                             funcName) {}
-
-  FiniteIntPowersetLattice::Element getRandomElement(Random& rand) {
-    FiniteIntPowersetLattice::Element result = lattice.getBottom();
-
-    // Uses rand to randomly select which members are to be included (i. e. flip
-    // bits in the bitvector).
-    for (size_t i = 0; i < lattice.getSetSize(); ++i) {
-      result.set(i, rand.oneIn(2));
-    }
-    return result;
-  }
-
-  // Runs all checks for liveness analysis.
-  void runChecks(CFG& cfg, Random& rand, bool verbose) {
-    FiniteIntPowersetLattice::Element x = getRandomElement(rand);
-    FiniteIntPowersetLattice::Element y = getRandomElement(rand);
-    FiniteIntPowersetLattice::Element z = getRandomElement(rand);
-
-    if (verbose) {
-      checker.printVerboseFunctionCase(std::cout, x, y, z);
-    }
-
-    checker.checkTransferFunction(cfg, x, y, z);
-  }
-};
-
-// Struct to set up and check reaching definitions analysis lattice and transfer
-// function.
-struct ReachingDefinitionsChecker {
-  LocalGraph::GetSetsMap getSetsMap;
-  LocalGraph::Locations locations;
-  ReachingDefinitionsTransferFunction txfn;
-  AnalysisChecker<FinitePowersetLattice<LocalSet*>,
-                  ReachingDefinitionsTransferFunction>
-    checker;
-  ReachingDefinitionsChecker(Function* func,
-                             uint64_t latticeElementSeed,
-                             Name funcName)
-    : txfn(func, getSetsMap, locations),
-      checker(txfn.lattice,
-              txfn,
-              "FinitePowersetLattice<LocalSet*>",
-              "ReachingDefinitionsTransferFunction",
-              latticeElementSeed,
-              funcName) {}
-
-  FinitePowersetLattice<LocalSet*>::Element getRandomElement(Random& rand) {
-    FinitePowersetLattice<LocalSet*>::Element result = txfn.lattice.getBottom();
-
-    // Uses rand to randomly select which members are to be included (i. e. flip
-    // bits in the bitvector).
-    for (size_t i = 0; i < txfn.lattice.getSetSize(); ++i) {
-      result.set(i, rand.oneIn(2));
-    }
-    return result;
-  }
-
-  // Runs all checks for reaching definitions analysis.
-  void runChecks(CFG& cfg, Random& rand, bool verbose) {
-    FinitePowersetLattice<LocalSet*>::Element x = getRandomElement(rand);
-    FinitePowersetLattice<LocalSet*>::Element y = getRandomElement(rand);
-    FinitePowersetLattice<LocalSet*>::Element z = getRandomElement(rand);
-
-    if (verbose) {
-      checker.printVerboseFunctionCase(std::cout, x, y, z);
-    }
-
-    checker.checkTransferFunction(cfg, x, y, z);
-  }
-};
-
 // Uninteresting implementation details for RandomFullLattice and RandomLattice.
 
 RandomFullLattice::Element RandomFullLattice::getBottom() const noexcept {
@@ -982,76 +777,17 @@ struct Fuzzer {
 
   Fuzzer(bool verbose) : verbose(verbose) {}
 
-  // Helper function to run per-function tests. latticeElementSeed is used to
-  // generate three lattice elements randomly. It is also used to select which
-  // analysis is to be tested for the function.
-  void
-  runOnFunction(Module* wasm, Function* func, uint64_t latticeElementSeed) {
-    RandEngine getFuncRand(latticeElementSeed);
-
-    // Fewer bytes are needed to generate three random lattices.
-    std::vector<char> funcBytes(128);
-    for (size_t i = 0; i < funcBytes.size(); i += sizeof(uint64_t)) {
-      Bits::writeLE<uint64_t>(getFuncRand(), funcBytes.data() + i);
-    }
-
-    Random rand(std::move(funcBytes));
-    checkLatticeProperties(rand, verbose);
-
-    CFG cfg = CFG::fromFunction(func, wasm);
-
-    switch (rand.upTo(2)) {
-      case 0: {
-        LivenessChecker livenessChecker(func, latticeElementSeed, func->name);
-        livenessChecker.runChecks(cfg, rand, verbose);
-        break;
-      }
-      case 1: {
-        ReachingDefinitionsChecker reachingDefinitionsChecker(
-          func, latticeElementSeed, func->name);
-        reachingDefinitionsChecker.runChecks(cfg, rand, verbose);
-        break;
-      }
-    }
-  }
-
-  // Generates a module. The module is used as an input to fuzz transfer
-  // functions as well as randomly generated lattice element states. Lattice
-  // properties are also fuzzed from the randomly generated states.
-  void run(uint64_t seed,
-           uint64_t* latticeElementSeed = nullptr,
-           std::string* funcName = nullptr) {
+  void run(uint64_t seed) {
     RandEngine getRand(seed);
     std::cout << "Running with seed " << seed << "\n";
 
-    // 4kb of random bytes should be enough for anyone!
-    std::vector<char> bytes(4096);
+    std::vector<char> bytes(128);
     for (size_t i = 0; i < bytes.size(); i += sizeof(uint64_t)) {
       Bits::writeLE<uint64_t>(getRand(), bytes.data() + i);
     }
 
-    Module testModule;
-    TranslateToFuzzReader reader(FuzzParams(), testModule, std::move(bytes));
-    reader.build();
-
-    if (verbose) {
-      std::cout << "Generated test module: \n";
-      std::cout << testModule;
-      std::cout << "\n";
-    }
-
-    // If a specific function and lattice element seed is specified, only run
-    // that.
-    if (latticeElementSeed && funcName) {
-      runOnFunction(
-        &testModule, testModule.getFunction(*funcName), *latticeElementSeed);
-      return;
-    }
-
-    ModuleUtils::iterDefinedFunctions(testModule, [&](Function* func) {
-      uint64_t funcSeed = getRand();
-      runOnFunction(&testModule, func, funcSeed);
-    });
+    Random rand(std::move(bytes));
+    checkLatticeProperties(rand, verbose);
   }
 };
 
@@ -1064,7 +800,7 @@ int main(int argc, const char* argv[]) {
 
   Options options("wasm-fuzz-lattices",
                   "Fuzz lattices for reflexivity, transitivity, and "
-                  "anti-symmetry, and transfer functions for monotonicity.");
+                  "anti-symmetry.");
 
   std::optional<uint64_t> seed;
   options.add("--seed",
@@ -1075,25 +811,6 @@ int main(int argc, const char* argv[]) {
               [&](Options*, const std::string& arg) {
                 seed = uint64_t(std::stoull(arg));
               });
-
-  std::optional<uint64_t> latticeElementSeed;
-  options.add("--lattice-element-seed",
-              "",
-              "Seed which generated the lattice elements to be checked.",
-              WasmFuzzTypesOption,
-              Options::Arguments::One,
-              [&](Options*, const std::string& arg) {
-                latticeElementSeed = uint64_t(std::stoull(arg));
-              });
-
-  std::optional<std::string> functionName;
-  options.add(
-    "--function-name",
-    "",
-    "Name of the function in the module generated by --seed to be checked.",
-    WasmFuzzTypesOption,
-    Options::Arguments::One,
-    [&](Options*, const std::string& arg) { functionName = arg; });
 
   bool verbose = false;
   options.add("--verbose",
@@ -1107,13 +824,8 @@ int main(int argc, const char* argv[]) {
 
   Fuzzer fuzzer{verbose};
   if (seed) {
-    if (latticeElementSeed && functionName) {
-      // Run test a single function and lattice element seed.
-      fuzzer.run(*seed, &(*latticeElementSeed), &(*functionName));
-    } else {
-      // Run just a single workload with the given seed.
-      fuzzer.run(*seed);
-    }
+    // Run just a single workload with the given seed.
+    fuzzer.run(*seed);
   } else {
     // Continuously run workloads with new randomly generated seeds.
     size_t i = 0;

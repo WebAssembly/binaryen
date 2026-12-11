@@ -580,7 +580,6 @@ add_subdirectory(src/passes)
 add_subdirectory(src/parser)
 add_subdirectory(src/support)
 add_subdirectory(src/wasm)
-add_subdirectory(src/analysis)
 add_subdirectory(src/fuzzing)
 
 if(BUILD_TOOLS)
