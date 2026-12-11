@@ -2550,6 +2550,62 @@ struct OptimizeInstructions
     // TODO: more opts like StructCmpxchg
   }
 
+  void visitSIMDExtract(SIMDExtract* curr) {
+    if (curr->type == Type::unreachable) {
+      return;
+    }
+    auto lane = getSIMDLaneInfo(curr->op);
+
+    // extract_lane N (splat x)  =>  x
+    //
+    // (For narrow integer lanes x is also extended like the extract does.)
+    if (auto* splat = curr->vec->dynCast<Unary>()) {
+      if (splat->op == lane.splat) {
+        if (auto* value = makeExtractedLaneValue(curr->op, splat->value)) {
+          return replaceCurrent(value);
+        }
+      }
+    }
+
+    if (auto* replace = curr->vec->dynCast<SIMDReplace>()) {
+      if (replace->op == lane.replace) {
+        if (curr->index != replace->index) {
+          // extract_lane N (replace_lane M vec x)  =>  extract_lane N vec
+          if (!effects(replace->value).hasUnremovableSideEffects()) {
+            curr->vec = replace->vec;
+            return replaceCurrent(curr);
+          }
+        } else if (auto* value =
+                     makeExtractedLaneValue(curr->op, replace->value)) {
+          // extract_lane N (replace_lane N vec x)  =>  x
+          //
+          // vec executes right before x, so if we cannot remove it we can keep
+          // it in a drop.
+          if (effects(replace->vec).hasUnremovableSideEffects()) {
+            Builder builder(*getModule());
+            value = builder.makeSequence(builder.makeDrop(replace->vec), value);
+          }
+          return replaceCurrent(value);
+        }
+      }
+    }
+  }
+
+  void visitSIMDReplace(SIMDReplace* curr) {
+    if (curr->type == Type::unreachable) {
+      return;
+    }
+
+    // replace_lane N (replace_lane N vec x) y  =>  replace_lane N vec y
+    if (auto* inner = curr->vec->dynCast<SIMDReplace>()) {
+      if (inner->op == curr->op && inner->index == curr->index &&
+          !effects(inner->value).hasUnremovableSideEffects()) {
+        curr->vec = inner->vec;
+        return replaceCurrent(curr);
+      }
+    }
+  }
+
   bool optimizeKnownCastResult(RefCast* curr, Type refType) {
     Builder builder(*getModule());
     // Given what we know about the type of the value, determine what we know
@@ -4492,6 +4548,66 @@ private:
     binary->op = std::is_same<T, float>::value ? MulFloat32 : MulFloat64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(invDivisor));
     return binary;
+  }
+
+  // The splat and replace_lane operations that write lanes of the shape that a
+  // SIMD extract_lane reads.
+  struct SIMDLaneInfo {
+    UnaryOp splat;
+    SIMDReplaceOp replace;
+  };
+
+  static SIMDLaneInfo getSIMDLaneInfo(SIMDExtractOp op) {
+    switch (op) {
+      case ExtractLaneSVecI8x16:
+      case ExtractLaneUVecI8x16:
+        return {SplatVecI8x16, ReplaceLaneVecI8x16};
+      case ExtractLaneSVecI16x8:
+      case ExtractLaneUVecI16x8:
+        return {SplatVecI16x8, ReplaceLaneVecI16x8};
+      case ExtractLaneVecF16x8:
+        return {SplatVecF16x8, ReplaceLaneVecF16x8};
+      case ExtractLaneVecI32x4:
+        return {SplatVecI32x4, ReplaceLaneVecI32x4};
+      case ExtractLaneVecF32x4:
+        return {SplatVecF32x4, ReplaceLaneVecF32x4};
+      case ExtractLaneVecI64x2:
+        return {SplatVecI64x2, ReplaceLaneVecI64x2};
+      case ExtractLaneVecF64x2:
+        return {SplatVecF64x2, ReplaceLaneVecF64x2};
+    }
+    WASM_UNREACHABLE("unexpected op");
+  }
+
+  // Given a scalar that is written to a lane of a vector (by a splat or a
+  // replace_lane of the same lane shape as |op|), returns the value that |op|
+  // then extracts from that lane, or nullptr if we cannot compute it.
+  Expression* makeExtractedLaneValue(SIMDExtractOp op, Expression* value) {
+    if (value->type == Type::unreachable) {
+      // Dead code is not worth optimizing, and the helpers below do not handle
+      // it. (The value can be unreachable while its parents are not yet, if it
+      // was optimized earlier in this walk, as we only refinalize at the end.)
+      return nullptr;
+    }
+    switch (op) {
+      case ExtractLaneSVecI8x16:
+        return Bits::makeSignExt(value, 1, *getModule());
+      case ExtractLaneUVecI8x16:
+        return makeZeroExt(value, 8);
+      case ExtractLaneSVecI16x8:
+        return Bits::makeSignExt(value, 2, *getModule());
+      case ExtractLaneUVecI16x8:
+        return makeZeroExt(value, 16);
+      case ExtractLaneVecI32x4:
+      case ExtractLaneVecI64x2:
+      case ExtractLaneVecF32x4:
+      case ExtractLaneVecF64x2:
+        return value;
+      case ExtractLaneVecF16x8:
+        // The value is demoted to f16 when written, which loses precision.
+        return nullptr;
+    }
+    WASM_UNREACHABLE("unexpected op");
   }
 
   Expression* makeZeroExt(Expression* curr, int32_t bits) {
