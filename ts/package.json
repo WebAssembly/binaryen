@@ -1,20 +1,30 @@
 {
   "name": "binaryen.ts",
-  "description": "Browser & Node.js builds of Binaryen, a compiler infrastructure and toolchain library for WebAssembly.",
   "version": "0.1.0",
-  "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/WebAssembly/binaryen.git"
-  },
+  "description": "Browser & Node.js builds of Binaryen, a compiler infrastructure and toolchain library for WebAssembly.",
   "keywords": [
     "webassembly",
     "wasm",
     "typescript",
     "javascript"
   ],
-  "type": "module",
+  "license": "Apache-2.0",
+  "files": [
+    "./build/",
+    "./dist/"
+  ],
   "main": "./dist/binaryen.js",
+  "imports": {
+    "#binaryen-raw": {
+      "types": "./src/types/binaryen_js.d.ts",
+      "default": "./build/binaryen_js.js"
+    }
+  },
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WebAssembly/binaryen.git"
+  },
   "scripts": {
     "make": "emcmake cmake -S ../ -B ../build/ && emmake make -C ../build/ binaryen_js",
     "postmake": "rm -rf ./build/ && mkdir -p ./build/ && cp -R ../build/bin/binaryen_js.* ./build/",
@@ -26,16 +36,6 @@
     "test:only": "tsx --test --test-only './test/**/*.test.ts'",
     "ci": "npm run compile && npm run lint && npm run docs && npm run test",
     "prepublishOnly": "npm run make && npm run check && npm run ci"
-  },
-  "files": [
-    "./build/",
-    "./dist/"
-  ],
-  "imports": {
-    "#binaryen-raw": {
-      "types": "./src/types/binaryen_js.d.ts",
-      "default": "./build/binaryen_js.js"
-    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
