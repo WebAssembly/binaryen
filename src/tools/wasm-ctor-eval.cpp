@@ -261,7 +261,10 @@ public:
   }
 };
 
-// Build an artificial `env` module for imported functions.
+// Build an artificial `env` module with stubs matching the imported function
+// signatures. The stubs trap if called because the real functions are supplied
+// at runtime. EvallingImportResolver supplies stub globals separately, and
+// EvallingModuleRunner rejects reads from them.
 std::unique_ptr<Module> buildEnvModule(Module& wasm) {
   auto env = std::make_unique<Module>();
   env->name = "env";
@@ -1526,8 +1529,9 @@ void evalCtors(Module& wasm,
 }
 
 static bool canEval(Module& wasm) {
-  // Flattening would write zeros over host bytes between active segments.
-  // Keep those segments intact. Passive segments still require tracking drops.
+  // Leave active segments on imported memory at their original offsets.
+  // Flattening can zero bytes in host memory outside those segments.
+  // Passive segments are still unsupported because we do not serialize drops.
   if (wasm.memories.size() == 1 && wasm.memories[0]->imported() &&
       std::all_of(wasm.dataSegments.begin(),
                   wasm.dataSegments.end(),
