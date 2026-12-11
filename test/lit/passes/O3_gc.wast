@@ -4,13 +4,19 @@
 (module
   ;; CHECK:      (type $A (sub (struct)))
   (type $A (sub (struct)))
+  ;; CHECK:      (type $array (array (mut i32)))
+
   ;; CHECK:      (type $B (sub $A (struct)))
   (type $B (sub $A (struct)))
 
-  ;; CHECK:      (import "env" "get" (func $get (type $2) (result (ref null $A))))
+  (type $array (array (mut i32)))
+
+  ;; CHECK:      (import "env" "get" (func $get (type $3) (result (ref null $A))))
   (import "env" "get" (func $get (result (ref null $A))))
 
-  ;; CHECK:      (func $test (type $3) (param $0 (ref null $A)) (param $1 (ref null $A)) (result i32)
+  (import "env" "out-of-bounds" (func $out-of-bounds))
+
+  ;; CHECK:      (func $test (type $4) (param $0 (ref null $A)) (param $1 (ref null $A)) (result i32)
   ;; CHECK-NEXT:  (ref.test (ref null $B)
   ;; CHECK-NEXT:   (select (result (ref null $A))
   ;; CHECK-NEXT:    (call $get)
@@ -44,5 +50,139 @@
         )
       )
     )
+  )
+
+  ;; CHECK:      (func $range-check-in-loop (type $5) (param $0 (ref $array)) (result i32)
+  ;; CHECK-NEXT:  (local $1 i32)
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (local.set $2
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $2)
+  ;; CHECK-NEXT:       (array.get $array
+  ;; CHECK-NEXT:        (local.get $0)
+  ;; CHECK-NEXT:        (local.get $1)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $1
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $1)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $2)
+  ;; CHECK-NEXT: )
+  (func $range-check-in-loop (export "range-check-in-loop") (param $array (ref $array)) (result i32)
+    (local $i i32)
+    (local $sum i32)
+    ;; A range check inside a loop over [0, 100). optimize-instructions turns
+    ;; the check into one unsigned comparison, and constraint-analysis must
+    ;; still be able to prove that it never fails, so the check is removed.
+    (loop $loop
+      (if
+        (i32.lt_s (local.get $i) (i32.const 100))
+        (then
+          (if
+            (i32.or
+              (i32.lt_s (local.get $i) (i32.const 0))
+              (i32.ge_s (local.get $i) (i32.const 100))
+            )
+            (then
+              (call $out-of-bounds)
+            )
+          )
+          (local.set $sum
+            (i32.add
+              (local.get $sum)
+              (array.get $array (local.get $array) (local.get $i))
+            )
+          )
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $loop)
+        )
+      )
+    )
+    (local.get $sum)
+  )
+
+  ;; CHECK:      (func $range-check-in-loop-local (type $6) (param $0 (ref $array)) (param $1 i32) (result i32)
+  ;; CHECK-NEXT:  (local $2 i32)
+  ;; CHECK-NEXT:  (local $3 i32)
+  ;; CHECK-NEXT:  (local.set $1
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.gt_s
+  ;; CHECK-NEXT:     (local.get $1)
+  ;; CHECK-NEXT:     (local.get $2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (local.set $3
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $3)
+  ;; CHECK-NEXT:       (array.get $array
+  ;; CHECK-NEXT:        (local.get $0)
+  ;; CHECK-NEXT:        (local.get $2)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $2
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $2)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $3)
+  ;; CHECK-NEXT: )
+  (func $range-check-in-loop-local (export "range-check-in-loop-local") (param $array (ref $array)) (param $m i32) (result i32)
+    (local $i i32)
+    (local $sum i32)
+    (local $n i32)
+    ;; As above, with a bound in a local that is known to be non-negative.
+    (local.set $n (i32.and (local.get $m) (i32.const 65535)))
+    (loop $loop
+      (if
+        (i32.lt_s (local.get $i) (local.get $n))
+        (then
+          (if
+            (i32.or
+              (i32.lt_s (local.get $i) (i32.const 0))
+              (i32.ge_s (local.get $i) (local.get $n))
+            )
+            (then
+              (call $out-of-bounds)
+            )
+          )
+          (local.set $sum
+            (i32.add
+              (local.get $sum)
+              (array.get $array (local.get $array) (local.get $i))
+            )
+          )
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $loop)
+        )
+      )
+    )
+    (local.get $sum)
   )
 )

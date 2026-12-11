@@ -17,6 +17,13 @@
 //
 // Optimize combinations of instructions
 //
+// If called with
+//
+//   --pass-arg=optimize-instructions-assume-small-arrays
+//
+// then no array is assumed to have 2^31 or more elements, which lets more
+// signed range checks against an array length become a single unsigned one.
+//
 
 #include <algorithm>
 #include <cmath>
@@ -83,27 +90,35 @@ struct LocalInfo {
 
   Index maxBits = -1;
   Index signExtKeptBits = 0;
+  bool nonNegativeWithSmallArrays = false;
 };
 
 struct LocalScanner : PostWalker<LocalScanner> {
   std::vector<LocalInfo>& localInfo;
   const PassOptions& passOptions;
+  bool assumeSmallArrays;
 
   LocalScanner(std::vector<LocalInfo>& localInfo,
-               const PassOptions& passOptions)
-    : localInfo(localInfo), passOptions(passOptions) {}
+               const PassOptions& passOptions,
+               bool assumeSmallArrays)
+    : localInfo(localInfo), passOptions(passOptions),
+      assumeSmallArrays(assumeSmallArrays) {}
 
   void doWalkFunction(Function* func) {
     // prepare
     localInfo.resize(func->getNumLocals());
     for (Index i = 0; i < func->getNumLocals(); i++) {
       auto& info = localInfo[i];
+      auto type = func->getLocalType(i);
       if (func->isParam(i)) {
-        info.maxBits = getBitsForType(func->getLocalType(i)); // worst-case
+        info.maxBits = getBitsForType(type); // worst-case
         // We will never know anything.
         info.signExtKeptBits = LocalInfo::kUnknown;
+        info.nonNegativeWithSmallArrays = false;
       } else {
         info.maxBits = info.signExtKeptBits = 0; // we are open to learning
+        info.nonNegativeWithSmallArrays =
+          assumeSmallArrays && type == Type::i32;
       }
     }
     // walk
@@ -130,8 +145,14 @@ struct LocalScanner : PostWalker<LocalScanner> {
     auto* value =
       Properties::getFallthrough(curr->value, passOptions, *getModule());
     auto& info = localInfo[curr->index];
-    info.maxBits = std::max(info.maxBits, Bits::getMaxBits(value));
-    info.maxBits = std::min(info.maxBits, getBitsForType(type));
+    auto maxBits = Bits::getMaxBits(value);
+    auto typeBits = getBitsForType(type);
+    info.maxBits = std::min(std::max(info.maxBits, maxBits), typeBits);
+    // In opt-in mode, a zero-initialized i32 local stays nonnegative if all
+    // assignments are either array lengths or independently nonnegative.
+    info.nonNegativeWithSmallArrays =
+      info.nonNegativeWithSmallArrays &&
+      (maxBits < typeBits || value->is<ArrayLen>());
     auto keptBits = Bits::getSignExtKeptBits(value);
     if (keptBits == 0) {
       keptBits = LocalInfo::kUnknown;
@@ -233,6 +254,9 @@ struct OptimizeInstructions
   // execute, and it could be wrong.
   bool neverReorder;
 
+  // See optimize-instructions-assume-small-arrays above.
+  bool assumeSmallArrays;
+
   // In rare cases we make a change to a type, and will do a refinalize.
   bool refinalize = false;
 
@@ -240,10 +264,12 @@ struct OptimizeInstructions
     fastMath = getPassOptions().fastMath;
     neverFold = neverReorder =
       hasArgument("optimize-instructions-never-fold-or-reorder");
+    assumeSmallArrays =
+      hasArgument("optimize-instructions-assume-small-arrays");
 
     // First, scan locals.
     {
-      LocalScanner scanner(localInfo, getPassOptions());
+      LocalScanner scanner(localInfo, getPassOptions(), assumeSmallArrays);
       scanner.setModule(getModule());
       scanner.walkFunction(func);
     }
@@ -889,6 +915,9 @@ struct OptimizeInstructions
     }
 
     if (curr->op == AndInt32 || curr->op == OrInt32) {
+      if (auto* ret = combineRangeCheck(curr)) {
+        return replaceCurrent(ret);
+      }
       if (curr->op == AndInt32) {
         if (auto* ret = combineAnd(curr)) {
           return replaceCurrent(ret);
@@ -4103,6 +4132,104 @@ private:
       return builder.makeIf(
         left, right, builder.makeConst(Literal(int32_t(0))));
     }
+  }
+
+  // A signed range check whose lower bound is zero can be done with a single
+  // unsigned comparison when the upper bound is known to be non-negative:
+  //
+  //   (x <s 0)  | (x >=s n)    ==>    x >=u n
+  //   (x <s 0)  | (x >s n)     ==>    x >u n
+  //   (x >=s 0) & (x <s n)     ==>    x <u n
+  //   (x >=s 0) & (x <=s n)    ==>    x <=u n
+  //
+  // A negative x is large as an unsigned value, and for a non-negative x both
+  // comparisons agree. The checks may be in either order, with x on either
+  // side of the upper one.
+  Expression* combineRangeCheck(Binary* curr) {
+    assert(curr->op == AndInt32 || curr->op == OrInt32);
+
+    using namespace Abstract;
+
+    auto* left = curr->left->dynCast<Binary>();
+    auto* right = curr->right->dynCast<Binary>();
+    if (!left || !right) {
+      return nullptr;
+    }
+    bool isOr = curr->op == OrInt32;
+
+    for (auto* lower : {left, right}) {
+      auto* upper = lower == left ? right : left;
+      auto type = lower->left->type;
+      if (!type.isInteger() || upper->left->type != type ||
+          upper->right->type != type) {
+        continue;
+      }
+
+      // The lower check is x <s 0 in an or, and x >=s 0 in an and.
+      auto* zero = lower->right->dynCast<Const>();
+      if (!zero || !zero->value.isZero() ||
+          lower->op != getBinary(type, isOr ? LtS : GeS)) {
+        continue;
+      }
+
+      // The upper check is true for large x in an or (x >=s n, x >s n) and for
+      // small x in an and (x <s n, x <=s n). If x is on the right then the
+      // operation is the reverse one (n <=s x, etc.).
+      auto isOneOf = [&](Op a, Op b) {
+        return upper->op == getBinary(type, a) ||
+               upper->op == getBinary(type, b);
+      };
+      bool xOnLeft = isOr ? isOneOf(GeS, GtS) : isOneOf(LtS, LeS);
+      bool xOnRight = isOr ? isOneOf(LeS, LtS) : isOneOf(GtS, GeS);
+      if (!xOnLeft && !xOnRight) {
+        continue;
+      }
+      auto*& upperX = xOnLeft ? upper->left : upper->right;
+      auto* bound = xOnLeft ? upper->right : upper->left;
+
+      // The bound must be known to be non-negative, that is, its sign bit must
+      // be zero. An array length is, if we may assume small arrays.
+      bool boundIsNonNegative = bits.getMaxBits(bound) < getBitsForType(type);
+      if (!boundIsNonNegative && assumeSmallArrays) {
+        auto* value = getFallthrough(bound);
+        auto* get = value->dynCast<LocalGet>();
+        boundIsNonNegative = value->is<ArrayLen>() ||
+                             (get && get->index < localInfo.size() &&
+                              localInfo[get->index].nonNegativeWithSmallArrays);
+      }
+      if (!boundIsNonNegative) {
+        continue;
+      }
+
+      // We remove the second read of x. The bound may run between the two
+      // reads, so it must not change what the second one reads. The second
+      // read has no effects we must keep (areConsecutiveInputsEqualAndFoldable
+      // checks), so if the bound branches away, nothing is lost.
+      bool lowerFirst = lower == left;
+      auto* firstX = lowerFirst ? lower->left : upperX;
+      auto* secondX = lowerFirst ? upperX : lower->left;
+      bool boundInBetween = lowerFirst != xOnLeft;
+      if (boundInBetween && effects(bound).orderedBefore(effects(secondX))) {
+        continue;
+      }
+      if (!areConsecutiveInputsEqualAndFoldable(firstX, secondX)) {
+        continue;
+      }
+
+      // Reuse the upper check, with the first x in it (the first x may be a
+      // tee that the second one reads). x and the bound keep their order.
+      upper->op = makeUnsignedBinaryOp(upper->op);
+      if (lowerFirst && !xOnLeft) {
+        // The order was x, 0, n, x. Reverse the check so that x stays first.
+        upper->op = reverseRelationalOp(upper->op);
+        upper->left = firstX;
+        upper->right = bound;
+      } else {
+        upperX = firstX;
+      }
+      return upper;
+    }
+    return nullptr;
   }
 
   // We can combine `and` operations, e.g.

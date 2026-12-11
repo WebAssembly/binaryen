@@ -145,6 +145,11 @@ struct AndedConstraintSet : inplace_vector<Constraint, MaxConstraints> {
   // https://en.wikipedia.org/wiki/Material_conditional#Truth_table
   Result proves(const Constraint& condition) const;
 
+  // As proves(), but also combines constraints (x >=s 0 and x <s 100 prove
+  // x <u 100). Only for queries: when building sets, it can hide contradictions
+  // that later break joins.
+  Result provesUsingAll(const Constraint& condition) const;
+
   // Check an entire other set.
   Result proves(const AndedConstraintSet& other) const;
 
@@ -273,8 +278,10 @@ struct ParsedAndedConstraints : public SmallVector<LocalConstraint, 1> {
   static ParsedAndedConstraints parse(Expression* curr);
 
   // Parse in a condition context, i.e., where (local.get $x) is the same as
-  // $x != 0 (e.g., in an if condition, or a br_on ref).
-  static ParsedAndedConstraints parseCondition(Expression* curr);
+  // $x != 0 (e.g., in an if condition, or a br_on ref). If negated, infer
+  // constraints that hold when the condition is false.
+  static ParsedAndedConstraints parseCondition(Expression* curr,
+                                               bool negated = false);
 
   // Negate the entire list of constraints. If we fail to generate something
   // that can be represented as a list of ANDed constraints, the list will be
