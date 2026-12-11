@@ -973,3 +973,111 @@
   )
  )
 )
+
+;; Test that removing return values from a caller with (return (drop (call ...)))
+;; does not invalidate dropped-call tracking for callees processed later in the
+;; same iteration, including callees with uninhabitable return types.
+(module
+ ;; CHECK:      (type $0 (func))
+
+ ;; CHECK:      (type $1 (func (param i32)))
+
+ ;; CHECK:      (type $2 (func (result i32)))
+
+ ;; CHECK:      (export "kept" (func $kept))
+
+ ;; CHECK:      (export "main" (func $main))
+
+ ;; CHECK:      (func $A (type $0)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block (result i32)
+ ;; CHECK-NEXT:    (if
+ ;; CHECK-NEXT:     (i32.const 1)
+ ;; CHECK-NEXT:     (then
+ ;; CHECK-NEXT:      (drop
+ ;; CHECK-NEXT:       (call $B
+ ;; CHECK-NEXT:        (unreachable)
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (return)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (block
+ ;; CHECK-NEXT:     (call $C)
+ ;; CHECK-NEXT:     (unreachable)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (drop
+ ;; CHECK-NEXT:     (call $kept)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (drop
+ ;; CHECK-NEXT:     (i32.const 0)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (i32.const 0)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $A (result i32)
+  ;; When $A's return value is removed, ReturnUtils::removeReturns restructures
+  ;; this (return (drop (call $B ...))). The dropped calls to $B and $C (which
+  ;; are processed after $A) must still be unwrapped cleanly without restoring a
+  ;; value onto the void return.
+  (if
+   (i32.const 1)
+   (then
+    (return
+     (drop
+      (call $B
+       (unreachable)
+      )
+     )
+    )
+   )
+  )
+  (drop
+   (call $C)
+  )
+  (drop
+   (call $kept)
+  )
+  (drop
+   (i32.const 0)
+  )
+  (i32.const 0)
+ )
+ ;; CHECK:      (func $B (type $1) (param $x i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (local.get $x)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $B (param $x i32) (result i32)
+  (local.get $x)
+ )
+ ;; CHECK:      (func $C (type $0)
+ ;; CHECK-NEXT:  (unreachable)
+ ;; CHECK-NEXT: )
+ (func $C (result (ref none))
+  (unreachable)
+ )
+ ;; CHECK:      (func $kept (type $2) (result i32)
+ ;; CHECK-NEXT:  (i32.const 42)
+ ;; CHECK-NEXT: )
+ (func $kept (export "kept") (result i32)
+  (i32.const 42)
+ )
+ ;; CHECK:      (func $main (type $0)
+ ;; CHECK-NEXT:  (call $A)
+ ;; CHECK-NEXT:  (call $B
+ ;; CHECK-NEXT:   (i32.const 1)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $main (export "main")
+  (drop
+   (call $A)
+  )
+  (drop
+   (call $B
+    (i32.const 1)
+   )
+  )
+ )
+)

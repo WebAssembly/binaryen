@@ -76,9 +76,9 @@ struct DAEFunctionInfo {
   SortedVector<Index> unusedParams;
   // Maps a function name to the calls going to it.
   std::unordered_map<Name, std::vector<Call*>> calls;
-  // Map of all calls that are dropped, to their drops' locations (so that
-  // if we can optimize out the drop, we can replace the drop there).
-  std::unordered_map<Call*, Expression**> droppedCalls;
+  // Set of all calls that are dropped (so that if we can optimize out the
+  // drop, we can replace the drop there).
+  std::unordered_set<Call*> droppedCalls;
   // Whether this function contains any tail calls (including indirect tail
   // calls) and the set of functions this function tail calls. Tail-callers and
   // tail-callees cannot have their dropped returns removed because of the
@@ -146,7 +146,7 @@ struct DAEScanner
 
   void visitDrop(Drop* curr) {
     if (auto* call = curr->value->dynCast<Call>()) {
-      info->droppedCalls[call] = getCurrentPointer();
+      info->droppedCalls.insert(call);
     }
   }
 
@@ -193,6 +193,44 @@ struct DAEScanner
       }
     }
   }
+};
+
+// Unwraps drops around calls whose return values have been removed.
+struct DropRemover : public WalkerPass<PostWalker<DropRemover>> {
+  bool isFunctionParallel() override { return true; }
+  bool requiresNonNullableLocalFixups() override { return false; }
+
+  std::unique_ptr<Pass> create() override {
+    return std::make_unique<DropRemover>(callsToUnwrap);
+  }
+
+  DropRemover(const std::unordered_map<Call*, bool>& callsToUnwrap)
+    : callsToUnwrap(callsToUnwrap) {}
+
+  void visitDrop(Drop* curr) {
+    if (auto* call = curr->value->dynCast<Call>()) {
+      auto iter = callsToUnwrap.find(call);
+      if (iter != callsToUnwrap.end()) {
+        if (iter->second) {
+          // The callee's return type was uninhabitable, so insert an
+          // unreachable after the call to preserve that knowledge.
+          Builder builder(*getModule());
+          replaceCurrent(builder.makeSequence(call, builder.makeUnreachable()));
+        } else {
+          replaceCurrent(call);
+        }
+        // Update the call's type.
+        if (call->type != Type::unreachable) {
+          call->type = Type::none;
+        }
+      }
+    }
+  }
+
+private:
+  // Maps each call to unwrap to whether its callee's original return type was
+  // trivially uninhabitable.
+  const std::unordered_map<Call*, bool>& callsToUnwrap;
 };
 
 struct DAE : public Pass {
@@ -312,9 +350,8 @@ struct DAE : public Pass {
       for (auto& callee : info.tailCallees) {
         tailCallees[indexes[callee]] = true;
       }
-      for (auto& [call, dropp] : info.droppedCalls) {
-        allDroppedCalls[call] = dropp;
-      }
+      allDroppedCalls.insert(info.droppedCalls.begin(),
+                             info.droppedCalls.end());
       for (auto& name : info.hasUnseenCalls) {
         hasUnseenCalls[indexes[name]] = true;
       }
@@ -479,7 +516,10 @@ struct DAE : public Pass {
     // modified allCalls (we can't modify a call site twice in one iteration,
     // once to remove a param, once to drop the return value).
     if (worthOptimizing.empty()) {
+      std::unordered_map<Call*, bool> callsToUnwrap;
+      std::unordered_set<Function*> callersToUnwrap;
       std::unordered_set<Function*> callersToRefinalize;
+      std::vector<Function*> funcsToRemoveReturns;
       for (Index index = 0; index < numFunctions; index++) {
         auto& func = module->functions[index];
         if (func->imported()) {
@@ -509,12 +549,21 @@ struct DAE : public Pass {
         if (!allDropped) {
           continue;
         }
-        if (removeReturnValue(func.get(), calls, module)) {
-          // Replacing the drop of the call with an unreachable changes the type
-          // from none to unreachable, so we must refinalize the callers, and we
-          // should also optimize them.
-          for (auto caller : callers[index]) {
-            auto* callerFunc = module->getFunction(caller);
+        // Record calls to unwrap and functions whose returns should be
+        // removed, rather than mutating the AST in place here. Both
+        // ReturnUtils::removeReturns and earlier AST edits like
+        // applyConstantValues can restructure enclosing expressions such as
+        // (return (drop (call ...))) and invalidate raw parent slot pointers.
+        bool wasReturnUninhabitable =
+          removeReturnValue(func.get(), calls, callsToUnwrap);
+        funcsToRemoveReturns.push_back(func.get());
+        for (auto caller : callers[index]) {
+          auto* callerFunc = module->getFunction(caller);
+          callersToUnwrap.insert(callerFunc);
+          if (wasReturnUninhabitable) {
+            // Replacing the drop of the call with an unreachable changes the
+            // type from none to unreachable, so we must refinalize the callers,
+            // and we should also optimize them.
             callersToRefinalize.insert(callerFunc);
             worthOptimizing.insert(callerFunc);
           }
@@ -524,6 +573,16 @@ struct DAE : public Pass {
         worthOptimizing.insert(func.get());
         markStale(name);
         markCallersStale(index);
+      }
+      // Unwrap drops before removing return values so that ReturnUtils sees the
+      // unwrapped calls (avoiding extra drops on (return (drop (call ...)))).
+      if (!callersToUnwrap.empty()) {
+        PassUtils::FilteredPassRunner runner(getPassRunner(), callersToUnwrap);
+        runner.add(std::make_unique<DropRemover>(callsToUnwrap));
+        runner.run();
+      }
+      for (auto* func : funcsToRemoveReturns) {
+        ReturnUtils::removeReturns(func, *module);
       }
       refinalize(callersToRefinalize);
     }
@@ -548,11 +607,12 @@ struct DAE : public Pass {
   }
 
 private:
-  std::unordered_map<Call*, Expression**> allDroppedCalls;
+  std::unordered_set<Call*> allDroppedCalls;
 
   // Returns `true` if the caller should be optimized.
-  bool
-  removeReturnValue(Function* func, std::vector<Call*>& calls, Module* module) {
+  bool removeReturnValue(Function* func,
+                         const std::vector<Call*>& calls,
+                         std::unordered_map<Call*, bool>& callsToUnwrap) {
     // If the result type is uninhabitable, then the caller knows the call will
     // never return. That useful information would be lost if we did nothing
     // else when removing the return value, but we will insert an `unreachable`
@@ -562,28 +622,10 @@ private:
     bool wasReturnUninhabitable =
       GCTypeUtils::isTriviallyUninhabitable(func->getResults());
     func->setResults(Type::none);
-    // Remove the drops on the calls. Note that we must do this before updating
-    // returns in ReturnUpdater, as there may be recursive calls of this
-    // function to itself. So we first use the information in allDroppedCalls
-    // before the ReturnUpdater potentially invalidates that information as it
-    // modifies the function.
     for (auto* call : calls) {
-      auto iter = allDroppedCalls.find(call);
-      assert(iter != allDroppedCalls.end());
-      Expression** location = iter->second;
-      if (wasReturnUninhabitable) {
-        Builder builder(*module);
-        *location = builder.makeSequence(call, builder.makeUnreachable());
-      } else {
-        *location = call;
-      }
-      // Update the call's type.
-      if (call->type != Type::unreachable) {
-        call->type = Type::none;
-      }
+      assert(allDroppedCalls.contains(call));
+      callsToUnwrap[call] = wasReturnUninhabitable;
     }
-    // Remove any return values.
-    ReturnUtils::removeReturns(func, *module);
     // It's definitely worth optimizing the caller after inserting the
     // unreachable.
     return wasReturnUninhabitable;
