@@ -479,6 +479,7 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
   if (!backedgeBreak || backedgeBreak->condition) {
     return false;
   }
+  assert(!backedgeBreak->value);
 
   // The immediately preceding instruction before `brIdx` inside the loop body
   // must be the backedge `local.set $localIdx`.
@@ -490,7 +491,7 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
       break;
     }
   }
-  if (!backedgeSet || backedgeSet->isTee() || backedgeSet->index != localIdx) {
+  if (!backedgeSet || backedgeSet->index != localIdx) {
     return false;
   }
 
@@ -502,11 +503,14 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
     return false;
   }
 
-  // If neither set has any other active uses, remove the local operations
+  // If `entrySet` has no other active uses, remove the local operations
   // completely; otherwise replace the leading `local.get` with `local.tee` so
-  // both `local.set`s are still eliminated.
-  bool isSingleUse = hasOnlyActiveInfluence(entrySet, bodyGet, state) &&
-                     hasOnlyActiveInfluence(backedgeSet, bodyGet, state);
+  // both `local.set`s are still eliminated. Since `backedgeSet` flows
+  // exclusively through `br $loop` into `bodyGet` (where `entrySet` also
+  // enters), every influence of `backedgeSet` is also an influence of
+  // `entrySet`.
+  bool isSingleUse = hasOnlyActiveInfluence(entrySet, bodyGet, state);
+  assert(!isSingleUse || hasOnlyActiveInfluence(backedgeSet, bodyGet, state));
 
   // When keeping the write via `local.tee` inside the loop, moving the write
   // past intervening instructions is unsafe if an external read can observe
@@ -532,20 +536,14 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
           auto* origin = insts[scope.beginInstIndex]->origin;
           return origin->is<Try>() || origin->is<TryTable>();
         });
-      auto nextScopeIt = std::ranges::upper_bound(
-        state.scopeStack, entrySetIdx, {}, &BlockScope::beginInstIndex);
       for (Index scanIdx = entrySetIdx + 1; scanIdx < loopBeginIdx; ++scanIdx) {
         auto* scanInst = insts[scanIdx];
         if (!scanInst) {
           continue;
         }
         // Crossed enclosing Blocks entered after `entrySetIdx` are allowed;
-        // any other control-flow delimiter belongs to an inner construct.
-        if (nextScopeIt != state.scopeStack.end() &&
-            scanIdx == nextScopeIt->beginInstIndex) {
-          assert(scanInst->isControlFlowBegin() &&
-                 scanInst->origin->is<Block>());
-          ++nextScopeIt;
+        // any closed inner Block will still be rejected at its ControlFlowEnd.
+        if (scanInst->isControlFlowBegin() && scanInst->origin->is<Block>()) {
           continue;
         }
         if (inTry || scanInst->isControlFlow()) {
@@ -565,7 +563,6 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
           return false;
         }
       }
-      assert(nextScopeIt == state.scopeStack.end());
     }
   }
 
