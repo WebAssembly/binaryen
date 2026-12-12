@@ -1473,14 +1473,15 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
               }
             }
           }
-        } else if (list.size() == 1 && curr->name.is()) {
-          // A valueless br_if to the end of an otherwise empty block goes
-          // there either way. Preserve evaluation of its condition.
-          if (auto* br = list.front()->dynCast<Break>();
+        }
+        // A trailing br_if to this block reaches its end either way. For a
+        // valueless branch, only the condition needs to be evaluated.
+        if (curr->name.is() && !list.empty()) {
+          if (auto* br = list.back()->dynCast<Break>();
               br && br->condition && br->type == Type::none &&
               br->name == curr->name) {
             BranchHints::clear(br, getFunction());
-            list.front() = Builder(*getModule()).makeDrop(br->condition);
+            list.back() = Builder(*getModule()).makeDrop(br->condition);
           }
         }
       }

@@ -441,7 +441,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $nothing)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -457,7 +457,7 @@
   ;; NO_UN-NEXT:    (local.get $y)
   ;; NO_UN-NEXT:   )
   ;; NO_UN-NEXT:   (call $nothing)
-  ;; NO_UN-NEXT:   (br_if $out
+  ;; NO_UN-NEXT:   (drop
   ;; NO_UN-NEXT:    (local.get $y)
   ;; NO_UN-NEXT:   )
   ;; NO_UN-NEXT:  )

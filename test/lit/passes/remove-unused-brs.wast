@@ -398,7 +398,14 @@
       )
     )
   )
+
   ;; CHECK:      (func $br_if-to-own-end (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (block $a
+  ;; CHECK-NEXT:   (call $nothing)
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (call $get-i32)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (block $b
   ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
@@ -407,10 +414,41 @@
   ;; CHECK-NEXT:  (call $nothing)
   ;; CHECK-NEXT: )
   (func $br_if-to-own-end (param $x i32)
+    (block $a
+      (call $nothing)
+      (br_if $a (call $get-i32))
+    )
     (block $b
       (br_if $b (local.get $x))
     )
     (call $nothing)
+  )
+
+  ;; CHECK:      (func $br_if-to-own-end-negative (type $3) (param $x i32)
+  ;; CHECK-NEXT:  (block $outer
+  ;; CHECK-NEXT:   (block $inner
+  ;; CHECK-NEXT:    (br_if $outer
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $nothing)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (block $b
+  ;; CHECK-NEXT:   (br_if $b
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br_if-to-own-end-negative (param $x i32)
+    (block $outer
+      (block $inner
+        (br_if $outer (local.get $x))
+      )
+      (call $nothing)
+    )
+    (block $b
+      (br_if $b (unreachable))
+    )
   )
 
   ;; CHECK:      (func $restructure-br_if-constant-branch-2 (type $3) (param $x i32)
