@@ -3,7 +3,9 @@
 ;; Check that block parameters emitted by StackIR round-trip cleanly through
 ;; IRBuilder without introducing extra scratch locals or wrapper blocks, and
 ;; that re-emitting StackIR after round-tripping reproduces the same
-;; parameterized blocks.
+;; parameterized blocks. Loop parameters also round-trip validly through
+;; IRBuilder, though IRBuilder lowers them to a scratch local and wrapper
+;; blocks rather than reproducing parameterized loops.
 
 ;; RUN: wasm-opt %s -all --optimize-level=3 --generate-stack-ir --optimize-stack-ir --print-stack-ir | filecheck %s --check-prefix=STACK-IR
 ;; RUN: wasm-opt %s -all --optimize-level=3 --generate-stack-ir --optimize-stack-ir --roundtrip -S -o - | filecheck %s --check-prefix=RTRIP-IR
@@ -942,7 +944,9 @@
   ;; RTRIP-STACK-IR-NEXT: )
   (func $loop-param-multi-use-tee (param $init i32) (param $limit i32) (result i32)
     ;; Multi-use loop induction values threaded via loop (param i32) and
-    ;; local.tee round-trip through IRBuilder and re-emit as StackIR.
+    ;; local.tee round-trip validly through IRBuilder, which lowers loop
+    ;; inputs to a scratch local and wrapper blocks rather than reproducing
+    ;; loop (param i32) when StackIR is re-emitted.
     (local $x i32)
     (local.set $x
       (local.get $init)
@@ -1082,7 +1086,8 @@
   ;; RTRIP-STACK-IR-NEXT: )
   (func $loop-param-intervening-statement (param $init i32) (param $n i32) (result i32)
     ;; A multi-use loop induction value separated from loop entry by an
-    ;; intervening statement round-trips cleanly through IRBuilder.
+    ;; intervening statement round-trips validly through IRBuilder via its
+    ;; scratch-local and wrapper-block lowering.
     (local $x i32)
     (local $limit i32)
     (local.set $x
@@ -1230,8 +1235,10 @@
   ;; RTRIP-STACK-IR-NEXT:  end
   ;; RTRIP-STACK-IR-NEXT: )
   (func $loop-param-compose-block-param (param $init i32) (param $n i32) (result i32)
-    ;; Both an outer value consumed after the loop and the loop induction value
-    ;; compose cleanly across block $exit and round-trip through IRBuilder.
+    ;; An outer value consumed after the loop and the loop induction value
+    ;; compose across block $exit and round-trip validly through IRBuilder:
+    ;; block $exit (param i32) re-emits on StackIR while loop (param i32)
+    ;; lowers to a scratch local and wrapper blocks.
     (local $outer i32)
     (local $x i32)
     (local.set $outer
