@@ -118,9 +118,7 @@ struct UnneededSetRemover : public PostWalker<UnneededSetRemover> {
   }
 };
 
-} // namespace wasm
-
-namespace wasm::LocalUtils {
+namespace LocalUtils {
 
 // Check if a value-producing expression returns a local's value directly (a
 // local.get or reachable local.tee).
@@ -143,5 +141,7 @@ inline std::optional<Index> getLocal(Expression* curr) {
 }
 
 } // namespace wasm::LocalUtils
+
+} // namespace wasm
 
 #endif // wasm_ir_local_utils_h
