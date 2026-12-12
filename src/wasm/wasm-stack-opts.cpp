@@ -551,6 +551,8 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
             midGet && midGet->index == localIdx) {
           return false;
         }
+        // TODO: We could ignore branches that do not skip the loop, but it
+        // doesn't help much in practice.
         bool hasBranch = false;
         BranchUtils::operateOnScopeNameUses(scanInst->origin, [&](Name& name) {
           if (name.is()) {
