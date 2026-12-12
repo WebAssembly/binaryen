@@ -569,7 +569,7 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
   if (!canRemoveSet(entrySetIdx,
                     bodyGetIdx,
                     bodyGetIdx + 1,
-                    isSingleUse ? Index(-1) : bodyGetIdx)) {
+                    isSingleUse ? std::nullopt : std::optional(bodyGetIdx))) {
     return false;
   }
 
@@ -795,7 +795,7 @@ bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
 bool StackIROptimizer::canRemoveSet(Index setIndex,
                                     Index removedStart,
                                     Index removedEnd,
-                                    Index replacementTeeIndex) {
+                                    std::optional<Index> replacementTeeIndex) {
   // The set must be before the removed instructions.
   assert(setIndex < removedStart);
   assert(removedStart <= removedEnd);

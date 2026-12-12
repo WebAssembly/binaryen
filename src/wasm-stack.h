@@ -17,6 +17,8 @@
 #ifndef wasm_wasm_stack_h
 #define wasm_wasm_stack_h
 
+#include <optional>
+
 #include "ir/branch-utils.h"
 #include "ir/find_all.h"
 #include "ir/module-utils.h"
@@ -705,7 +707,7 @@ private:
   bool canRemoveSet(Index setIndex,
                     Index removedStart,
                     Index removedEnd,
-                    Index replacementTeeIndex = Index(-1));
+                    std::optional<Index> replacementTeeIndex = std::nullopt);
   bool isConsumedBySymmetricOp(Index getIndex);
 };
 
