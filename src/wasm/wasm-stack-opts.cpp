@@ -408,14 +408,14 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
 
   // Find the first non-null instruction inside the loop body, which must be
   // `local.get $localIdx`.
-  auto bodyIndices = std::views::iota(loopBeginIdx + 1, insts.size());
-  auto bodyGetIt = std::ranges::find_if(
-    bodyIndices, [&](Index idx) { return insts[idx] != nullptr; });
-  if (bodyGetIt == bodyIndices.end()) {
-    return false;
+  LocalGet* bodyGet = nullptr;
+  Index bodyGetIdx = loopBeginIdx + 1;
+  for (; bodyGetIdx < insts.size(); ++bodyGetIdx) {
+    if (insts[bodyGetIdx] != nullptr) {
+      bodyGet = insts[bodyGetIdx]->origin->dynCast<LocalGet>();
+      break;
+    }
   }
-  Index bodyGetIdx = *bodyGetIt;
-  auto* bodyGet = insts[bodyGetIdx]->origin->dynCast<LocalGet>();
   if (!bodyGet) {
     return false;
   }
