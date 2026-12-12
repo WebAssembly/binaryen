@@ -472,14 +472,13 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
     }
   }
 
-  if (branchUseCount != 1 || brIdx == Index(-1)) {
+  if (branchUseCount != 1) {
     return false;
   }
   auto* backedgeBreak = insts[brIdx]->origin->dynCast<Break>();
-  if (!backedgeBreak || backedgeBreak->condition || backedgeBreak->value) {
+  if (!backedgeBreak || backedgeBreak->condition) {
     return false;
   }
-  assert(backedgeBreak->name == loop->name);
 
   // The immediately preceding instruction before `brIdx` inside the loop body
   // must be the backedge `local.set $localIdx`.
