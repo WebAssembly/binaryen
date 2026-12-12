@@ -427,17 +427,20 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
 
   // Search backwards through the contiguous suffix of candidate sets on top of
   // `values` for the most recent `local.set $localIdx`.
-  auto candidateSets =
-    values | std::views::reverse |
-    std::views::take_while([](Index idx) { return idx != null; });
-  auto entryIt = std::ranges::find_if(candidateSets, [&](Index idx) {
-    return insts[idx]->origin->cast<LocalSet>()->index == localIdx;
-  });
-  if (entryIt == candidateSets.end()) {
+  LocalSet* entrySet = nullptr;
+  size_t entryValueIdx = values.size();
+  while (entryValueIdx > 0 && values[entryValueIdx - 1] != null) {
+    --entryValueIdx;
+    auto* set = insts[values[entryValueIdx]]->origin->cast<LocalSet>();
+    if (set->index == localIdx) {
+      entrySet = set;
+      break;
+    }
+  }
+  if (!entrySet) {
     return false;
   }
-  Index entrySetIdx = *entryIt;
-  auto* entrySet = insts[entrySetIdx]->origin->cast<LocalSet>();
+  Index entrySetIdx = values[entryValueIdx];
 
   // Scan the loop body to collect all reads of `localIdx` and find the sole
   // backedge branch to `loop->name`.
@@ -480,15 +483,14 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
 
   // The immediately preceding instruction before `brIdx` inside the loop body
   // must be the backedge `local.set $localIdx`.
-  auto precedingIndices =
-    std::views::iota(loopBeginIdx + 1, brIdx) | std::views::reverse;
-  auto backedgeIt = std::ranges::find_if(
-    precedingIndices, [&](Index idx) { return insts[idx] != nullptr; });
-  if (backedgeIt == precedingIndices.end()) {
-    return false;
+  LocalSet* backedgeSet = nullptr;
+  Index backedgeSetIdx = brIdx - 1;
+  for (; backedgeSetIdx > loopBeginIdx; --backedgeSetIdx) {
+    if (insts[backedgeSetIdx] != nullptr) {
+      backedgeSet = insts[backedgeSetIdx]->origin->dynCast<LocalSet>();
+      break;
+    }
   }
-  Index backedgeSetIdx = *backedgeIt;
-  auto* backedgeSet = insts[backedgeSetIdx]->origin->dynCast<LocalSet>();
   if (!backedgeSet || backedgeSet->isTee() || backedgeSet->index != localIdx) {
     return false;
   }
@@ -578,7 +580,7 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
   threadSetAcrossBlocks(entrySetIdx, paramType, state);
   // Clear `entrySetIdx` and any candidate sets pushed above it on the entry
   // value stack so none of them can later be threaded past the loop entry.
-  values.resize(size_t(&*entryIt - values.data()));
+  values.resize(entryValueIdx);
   loopInst->params = paramType;
   insts[entrySetIdx] = nullptr;
   insts[backedgeSetIdx] = nullptr;
