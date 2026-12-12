@@ -57,6 +57,7 @@
 
   ;; \02 - 2 protoconfigs
   ;;   Base:
+  ;;   \7f - parentidx -1
   ;;   \01 - 1 constructorconfig
   ;;     \04Base - "Base"
   ;;     \00 - 0 static methods
@@ -64,16 +65,15 @@
   ;;     \00\08getValue - method "getValue"
   ;;     \01\05value    - getter "value"
   ;;     \02\05value    - setter "value"
-  ;;   \7f - parentidx -1
   ;;   Derived:
+  ;;   \00 - parentidx 0 (Base)
   ;;   \01 - 1 constructorconfig
   ;;     \07Derived - "Derived"
   ;;     \01 - 1 static method
   ;;       \00\0cstaticMethod
   ;;   \01 - 1 methodconfig
   ;;     \00\08getExtra
-  ;;   \00 - parentidx 0 (Base)
-  (data $data "\02\01\04Base\00\03\00\08getValue\01\05value\02\05value\7f\01\07Derived\01\00\0cstaticMethod\01\00\08getExtra\00")
+  (data $data "\02\7f\01\04Base\00\03\00\08getValue\01\05value\02\05value\00\01\07Derived\01\00\0cstaticMethod\01\00\08getExtra")
 
   (global $Base.vtable (export "Base.vtable") (ref (exact $Base.vtable))
     (struct.new $Base.vtable
