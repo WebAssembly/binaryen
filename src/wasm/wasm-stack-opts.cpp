@@ -541,12 +541,7 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
         if (!scanInst) {
           continue;
         }
-        // Crossed enclosing Blocks entered after `entrySetIdx` are allowed;
-        // any closed inner Block will still be rejected at its ControlFlowEnd.
-        if (scanInst->isControlFlowBegin() && scanInst->origin->is<Block>()) {
-          continue;
-        }
-        if (inTry || scanInst->isControlFlow()) {
+        if (inTry && scanInst->op == StackInst::Basic) {
           return false;
         }
         if (auto* midGet = scanInst->origin->dynCast<LocalGet>();
