@@ -26,6 +26,7 @@
 #include "ir/local-graph.h"
 #include "ir/properties.h"
 #include "pass.h"
+#include "wasm-builder.h"
 #include "wasm-stack.h"
 #include "wasm.h"
 
@@ -65,13 +66,11 @@ struct StackIROptimizer::Local2StackState {
   explicit Local2StackState(Function* func) : localGraph(func) {}
 };
 
-StackIROptimizer::StackIROptimizer(Function* func,
+StackIROptimizer::StackIROptimizer(Module& wasm,
+                                   Function* func,
                                    StackIR& insts,
-                                   const PassOptions& passOptions,
-                                   FeatureSet features,
-                                   MixedArena& allocator)
-  : func(func), insts(insts), passOptions(passOptions), features(features),
-    allocator(allocator) {}
+                                   const PassOptions& passOptions)
+  : wasm(wasm), func(func), insts(insts), passOptions(passOptions) {}
 
 void StackIROptimizer::run() {
   dce();
@@ -243,7 +242,7 @@ void StackIROptimizer::local2Stack() {
     if (inst->isControlFlowBegin()) {
       assert(inst->params == Type::none);
       std::vector<Index> innerValues;
-      if (features.hasMultivalue() && inst->origin->is<Block>()) {
+      if (wasm.features.hasMultivalue() && inst->origin->is<Block>()) {
         // Initialize `innerValues` with the contiguous suffix of candidate
         // LocalSets at the top of the outer stack so inner LocalGets can thread
         // them across Block entry as input parameters. Stop at the first
@@ -256,7 +255,7 @@ void StackIROptimizer::local2Stack() {
           start--;
         }
         innerValues.assign(values.begin() + start, values.end());
-      } else if (features.hasMultivalue() && inst->origin->is<Loop>() &&
+      } else if (wasm.features.hasMultivalue() && inst->origin->is<Loop>() &&
                  tryParameterizeLoop(instIndex, values, state)) {
         // Push a placeholder representing the loop parameter passed on entry
         // and across the backedge so the first instruction inside the loop
@@ -450,8 +449,6 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
     if (!scanInst) {
       continue;
     }
-    // Each Loop expression has a distinct pointer, so nested loops' end
-    // markers will not match `loop`.
     if (scanInst->origin == loop && scanInst->isControlFlowEnd()) {
       break;
     }
@@ -589,11 +586,8 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
     insts[bodyGetIdx] = nullptr;
   } else {
     assert(bodyGet->type == paramType);
-    auto* teeLocalSet = allocator.alloc<LocalSet>();
-    teeLocalSet->index = localIdx;
-    teeLocalSet->value = bodyGet;
-    teeLocalSet->makeTee(paramType);
-    insts[bodyGetIdx]->origin = teeLocalSet;
+    insts[bodyGetIdx]->origin =
+      Builder(wasm).makeLocalTee(localIdx, bodyGet, paramType);
   }
   state.erasedGets.insert(bodyGet);
   return true;

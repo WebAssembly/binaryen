@@ -663,18 +663,16 @@ private:
 struct LazyLocalGraph;
 
 class StackIROptimizer {
+  Module& wasm;
   Function* func;
   StackIR& insts;
   const PassOptions& passOptions;
-  FeatureSet features;
-  MixedArena& allocator;
 
 public:
-  StackIROptimizer(Function* func,
+  StackIROptimizer(Module& wasm,
+                   Function* func,
                    StackIR& insts,
-                   const PassOptions& passOptions,
-                   FeatureSet features,
-                   MixedArena& allocator);
+                   const PassOptions& passOptions);
 
   void run();
   std::vector<bool> getUsedLocals();

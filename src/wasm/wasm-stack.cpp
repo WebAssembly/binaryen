@@ -3606,8 +3606,7 @@ ModuleStackIR::ModuleStackIR(Module& wasm, const PassOptions& options)
                info.stackIR = std::move(stackIRGen.getStackIR());
 
                if (options.optimizeStackIR) {
-                 StackIROptimizer optimizer(
-                   func, info.stackIR, options, wasm.features, wasm.allocator);
+                 StackIROptimizer optimizer(wasm, func, info.stackIR, options);
                  optimizer.run();
                  // Keep all locals when DWARF sections are present so local
                  // indices stay unchanged for DWARF debug info, matching
