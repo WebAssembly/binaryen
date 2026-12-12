@@ -425,8 +425,11 @@ private:
     // The branch label name for this scope. Always fresh, never shadowed.
     Name label;
 
-    // For Try/Catch/CatchAll scopes, we need to separately track a label used
-    // for branches, since the normal label is only used for delegates.
+    // For Try/Catch/CatchAll scopes, and for Loop scopes with input parameters
+    // that have value-carrying branches requiring a trampoline block, we
+    // separately track a secondary branch label. Try/Catch/CatchAll use `label`
+    // for delegates/rethrows, and Loops use `label` for the loop itself and
+    // direct lowered unconditional `br`s.
     Name branchLabel;
 
     // The name to use if we end up needing a label for this scope. Unlike
@@ -747,9 +750,21 @@ private:
   // `block`, but otherwise we will have to allocate a new block.
   Result<Expression*> finishScope(Block* block = nullptr);
 
-  Result<Name> getLabelName(Index label, bool forDelegate = false);
+  enum class LabelUse {
+    // Normal branch (uses `branchLabel` for Try/Catch/CatchAll and for Loops
+    // with input parameters that require a trampoline).
+    Branch,
+    // Direct branch to a Loop's own label (used when lowering unconditional
+    // `br` to a Loop with input parameters without a trampoline).
+    DirectLoop,
+    // Reference from `delegate` or `rethrow` to a Try's own label (does not
+    // mark `labelUsed`).
+    Delegate,
+  };
+
+  Result<Name> getLabelName(Index label, LabelUse use = LabelUse::Branch);
   Result<Name> getDelegateLabelName(Index label) {
-    return getLabelName(label, true);
+    return getLabelName(label, LabelUse::Delegate);
   }
   Result<Index> addScratchLocal(Type);
   Result<> makeScratchLocalGet(Index local);
@@ -787,6 +802,7 @@ private:
                                                              size_t extraArity);
   Expression* fixExtraOutput(ScopeCtx& scope, Name label, Expression* expr);
   void fixLoopWithInput(Loop* loop,
+                        Name trampolineLabel,
                         Type inputType,
                         const std::vector<Index>& scratch);
 
