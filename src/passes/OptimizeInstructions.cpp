@@ -875,7 +875,7 @@ struct OptimizeInstructions
       using namespace Abstract;
       using namespace Match;
       Expression *x, *y;
-      wasm::RefTest* test;
+      RefTest* test;
       if (matches(curr,
                   binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) ||
           matches(curr,
@@ -6321,7 +6321,7 @@ private:
       //
       bool nullResult;
       Expression *x, *y;
-      wasm::RefTest* test;
+      RefTest* test;
       if (matches(curr->condition, refIsNull(any(&x))) &&
           matches(curr->ifTrue, bval(&nullResult)) &&
           matches(curr->ifFalse, refTest(&test, any(&y)))) {

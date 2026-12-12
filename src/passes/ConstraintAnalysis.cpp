@@ -704,8 +704,8 @@ struct ConstraintAnalysis
 
     if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
       auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
-                  ? Abstract::NotRefTest
-                  : Abstract::RefTest;
+                  ? Abstract::NotTypeTest
+                  : Abstract::TypeTest;
       return {LocalConstraint{*local, Constraint{op, {brOn->castType}}}};
     }
 
@@ -836,7 +836,7 @@ struct ConstraintAnalysis
       if (isCastValue && set->value->type.isRef() &&
           set->value->type != localType) {
         constraints.approximateAnd(
-          set->index, Constraint{Abstract::RefTest, {set->value->type}});
+          set->index, Constraint{Abstract::TypeTest, {set->value->type}});
       }
       return;
     }
@@ -847,7 +847,7 @@ struct ConstraintAnalysis
         if (auto local = LocalUtils::getLocal(cast->ref);
             local && relevantLocals[*local]) {
           constraints.approximateAnd(
-            *local, Constraint{Abstract::RefTest, {cast->type}});
+            *local, Constraint{Abstract::TypeTest, {cast->type}});
         }
       }
     }

@@ -56,8 +56,8 @@ std::ostream& operator<<(std::ostream& o, Op op) {
     HANDLE(GtU)
     HANDLE(GeS)
     HANDLE(GeU)
-    HANDLE(RefTest)
-    HANDLE(NotRefTest)
+    HANDLE(TypeTest)
+    HANDLE(NotTypeTest)
     default:
       WASM_UNREACHABLE("bad abstract op");
   }

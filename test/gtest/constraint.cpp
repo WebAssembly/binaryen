@@ -2423,7 +2423,7 @@ TEST(ConstraintTest, ParseProvenBounds) {
   }
 }
 
-TEST(ConstraintTest, TestRefTest) {
+TEST(ConstraintTest, TestTypeTest) {
   // Build a supertype, a subtype, and an unrelated other type.
   TypeBuilder tb(3);
   tb[0] = Struct({Field(Type::i32, Immutable)});
@@ -2445,45 +2445,46 @@ TEST(ConstraintTest, TestRefTest) {
   Type otherNullRef(types[2], Nullable);
   Type noneNonNull(HeapType::none, NonNullable);
 
-  // Positive RefTest implications.
-  AndedConstraintSet isSub{{Abstract::RefTest, {subRef}}};
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {subRef}}), True);
-  EXPECT_EQ(isSub.proves({Abstract::NotRefTest, {subRef}}), False);
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {subNullRef}}), True);
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {superRef}}), True);
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {superNullRef}}), True);
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {otherRef}}), False);
-  EXPECT_EQ(isSub.proves({Abstract::RefTest, {otherNullRef}}), False);
-  EXPECT_EQ(isSub.proves({Abstract::NotRefTest, {otherRef}}), True);
+  // Positive TypeTest implications.
+  AndedConstraintSet isSub{{Abstract::TypeTest, {subRef}}};
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {subRef}}), True);
+  EXPECT_EQ(isSub.proves({Abstract::NotTypeTest, {subRef}}), False);
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {subNullRef}}), True);
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {superRef}}), True);
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {superNullRef}}), True);
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {otherRef}}), False);
+  EXPECT_EQ(isSub.proves({Abstract::TypeTest, {otherNullRef}}), False);
+  EXPECT_EQ(isSub.proves({Abstract::NotTypeTest, {otherRef}}), True);
 
   // Supertype does not prove subtype, and unrelated nullable types can both
   // match null.
-  AndedConstraintSet isSuper{{Abstract::RefTest, {superRef}}};
-  EXPECT_EQ(isSuper.proves({Abstract::RefTest, {subRef}}), Unknown);
-  EXPECT_EQ(isSuper.proves({Abstract::NotRefTest, {subRef}}), Unknown);
+  AndedConstraintSet isSuper{{Abstract::TypeTest, {superRef}}};
+  EXPECT_EQ(isSuper.proves({Abstract::TypeTest, {subRef}}), Unknown);
+  EXPECT_EQ(isSuper.proves({Abstract::NotTypeTest, {subRef}}), Unknown);
 
-  AndedConstraintSet isSuperNull{{Abstract::RefTest, {superNullRef}}};
-  EXPECT_EQ(isSuperNull.proves({Abstract::RefTest, {otherNullRef}}), Unknown);
-  EXPECT_EQ(isSuperNull.proves({Abstract::RefTest, {otherRef}}), False);
+  AndedConstraintSet isSuperNull{{Abstract::TypeTest, {superNullRef}}};
+  EXPECT_EQ(isSuperNull.proves({Abstract::TypeTest, {otherNullRef}}), Unknown);
+  EXPECT_EQ(isSuperNull.proves({Abstract::TypeTest, {otherRef}}), False);
 
   // Exact supertype is disjoint from strict subtype unless both are nullable.
-  AndedConstraintSet isExactSuper{{Abstract::RefTest, {exactSuperRef}}};
-  EXPECT_EQ(isExactSuper.proves({Abstract::RefTest, {superRef}}), True);
-  EXPECT_EQ(isExactSuper.proves({Abstract::RefTest, {subRef}}), False);
-  AndedConstraintSet isExactSuperNull{{Abstract::RefTest, {exactSuperNullRef}}};
-  EXPECT_EQ(isExactSuperNull.proves({Abstract::RefTest, {subNullRef}}),
+  AndedConstraintSet isExactSuper{{Abstract::TypeTest, {exactSuperRef}}};
+  EXPECT_EQ(isExactSuper.proves({Abstract::TypeTest, {superRef}}), True);
+  EXPECT_EQ(isExactSuper.proves({Abstract::TypeTest, {subRef}}), False);
+  AndedConstraintSet isExactSuperNull{
+    {Abstract::TypeTest, {exactSuperNullRef}}};
+  EXPECT_EQ(isExactSuperNull.proves({Abstract::TypeTest, {subNullRef}}),
             Unknown);
 
-  // Negated RefTest implications.
-  AndedConstraintSet notSuper{{Abstract::NotRefTest, {superRef}}};
-  EXPECT_EQ(notSuper.proves({Abstract::RefTest, {superRef}}), False);
-  EXPECT_EQ(notSuper.proves({Abstract::RefTest, {subRef}}), False);
-  EXPECT_EQ(notSuper.proves({Abstract::NotRefTest, {subRef}}), True);
-  EXPECT_EQ(notSuper.proves({Abstract::RefTest, {superNullRef}}), Unknown);
-  EXPECT_EQ(notSuper.proves({Abstract::RefTest, {otherRef}}), Unknown);
+  // Negated TypeTest implications.
+  AndedConstraintSet notSuper{{Abstract::NotTypeTest, {superRef}}};
+  EXPECT_EQ(notSuper.proves({Abstract::TypeTest, {superRef}}), False);
+  EXPECT_EQ(notSuper.proves({Abstract::TypeTest, {subRef}}), False);
+  EXPECT_EQ(notSuper.proves({Abstract::NotTypeTest, {subRef}}), True);
+  EXPECT_EQ(notSuper.proves({Abstract::TypeTest, {superNullRef}}), Unknown);
+  EXPECT_EQ(notSuper.proves({Abstract::TypeTest, {otherRef}}), Unknown);
 
   // Immediate contradiction for uninhabited non-nullable bottom type.
-  AndedConstraintSet impossible{{Abstract::RefTest, {noneNonNull}}};
+  AndedConstraintSet impossible{{Abstract::TypeTest, {noneNonNull}}};
   EXPECT_TRUE(impossible.provesEverything());
 
   // AND keeps the narrower type; OR keeps the wider type.
@@ -2496,18 +2497,19 @@ TEST(ConstraintTest, TestRefTest) {
   Builder builder(wasm);
   auto* test = builder.makeRefTest(builder.makeLocalGet(0, anyref), superRef);
   EXPECT_EQ(LocalConstraint::parse(test),
-            (LocalConstraint{0, Constraint{Abstract::RefTest, {superRef}}}));
+            (LocalConstraint{0, Constraint{Abstract::TypeTest, {superRef}}}));
 
   auto* negated = builder.makeUnary(EqZInt32, test);
   auto parsedNeg = ParsedAndedConstraints::parse(negated);
   EXPECT_FALSE(parsedNeg.hasUnknown);
   ASSERT_EQ(parsedNeg.size(), 1);
-  EXPECT_EQ(parsedNeg[0],
-            (LocalConstraint{0, Constraint{Abstract::NotRefTest, {superRef}}}));
+  EXPECT_EQ(
+    parsedNeg[0],
+    (LocalConstraint{0, Constraint{Abstract::NotTypeTest, {superRef}}}));
   parsedNeg.negate();
   ASSERT_EQ(parsedNeg.size(), 1);
   EXPECT_EQ(parsedNeg[0],
-            (LocalConstraint{0, Constraint{Abstract::RefTest, {superRef}}}));
+            (LocalConstraint{0, Constraint{Abstract::TypeTest, {superRef}}}));
 
   auto* tee =
     builder.makeLocalTee(0, builder.makeCall("get", {}, anyref), anyref);
@@ -2519,7 +2521,7 @@ TEST(ConstraintTest, TestRefTest) {
 
   // Formatting does not abort.
   std::ostringstream oss;
-  oss << Constraint{Abstract::RefTest, {superRef}} << ' '
-      << Constraint{Abstract::NotRefTest, {superRef}};
+  oss << Constraint{Abstract::TypeTest, {superRef}} << ' '
+      << Constraint{Abstract::NotTypeTest, {superRef}};
   EXPECT_FALSE(oss.str().empty());
 }

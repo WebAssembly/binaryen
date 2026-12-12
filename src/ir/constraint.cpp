@@ -205,19 +205,19 @@ Result invertResult(Result r) {
   return Unknown;
 }
 
-// Evaluate whether a => b, where a and b are RefTest / NotRefTest operations on
-// reference types.
+// Evaluate whether a => b, where a and b are TypeTest / NotTypeTest operations
+// on reference types.
 Result
 provesTypePair(Abstract::Op aOp, Type aType, Abstract::Op bOp, Type bType) {
-  assert((aOp == Abstract::RefTest || aOp == Abstract::NotRefTest) &&
-         (bOp == Abstract::RefTest || bOp == Abstract::NotRefTest));
+  assert((aOp == Abstract::TypeTest || aOp == Abstract::NotTypeTest) &&
+         (bOp == Abstract::TypeTest || bOp == Abstract::NotTypeTest));
   assert(aType.isRef() && bType.isRef());
 
-  if (bOp == Abstract::NotRefTest) {
-    return invertResult(provesTypePair(aOp, aType, Abstract::RefTest, bType));
+  if (bOp == Abstract::NotTypeTest) {
+    return invertResult(provesTypePair(aOp, aType, Abstract::TypeTest, bType));
   }
 
-  if (aOp == Abstract::RefTest) {
+  if (aOp == Abstract::TypeTest) {
     if (Type::isSubType(aType, bType)) {
       return True;
     }
@@ -371,7 +371,7 @@ Result provesPair(const Constraint& a, const Constraint& b) {
     return False;
   }
 
-  // Comparisons of two types (RefTest / NotRefTest).
+  // Comparisons of two types (TypeTest / NotTypeTest).
   auto* aType = std::get_if<Type>(&a.term);
   auto* bType = std::get_if<Type>(&b.term);
   if (aType && bType) {
@@ -547,7 +547,7 @@ bool isImmediateContradiction(const Constraint& c) {
   using namespace Abstract;
 
   if (auto* t = std::get_if<Type>(&c.term)) {
-    return c.op == Abstract::RefTest && t->isNonNullableRef() &&
+    return c.op == Abstract::TypeTest && t->isNonNullableRef() &&
            t->isBottomRef();
   }
 
@@ -1037,7 +1037,7 @@ localConstraintParseInternal(Expression* curr,
       localOperations.parse(refTest->ref);
       return ParsedLocalConstraint{
         LocalConstraint{*local,
-                        Constraint{Abstract::RefTest, {refTest->castType}}},
+                        Constraint{Abstract::TypeTest, {refTest->castType}}},
         ParsedLocalConstraint::Exact};
     }
     return {};
