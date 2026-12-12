@@ -2310,6 +2310,7 @@
     (local $x i32)
     ;; A conditional backedge (br_if $loop) cannot be parameterized without
     ;; dropping the loop parameter on the fallthrough path, so $x must stay.
+    ;; TODO: Optimize br_if as well.
     (local.set $x
       (local.get $init)
     )
