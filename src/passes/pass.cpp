@@ -106,6 +106,10 @@ void PassRegistry::registerPasses() {
                "optimizes where we removed",
                createDAEOptimizingPass);
   registerPass("dae2", "Experimental reimplementation of DAE", createDAE2Pass);
+  registerPass("dae2-optimizing",
+               "Experimental reimplementation of DAE, and optimizes where we "
+               "removed",
+               createDAE2OptimizingPass);
   registerPass("abstract-type-refining",
                "refine and merge abstract (never-created) types",
                createAbstractTypeRefiningPass);
@@ -797,6 +801,10 @@ void PassRunner::addDefaultGlobalOptimizationPrePasses() {
   if (wasm->features.hasGC() && options.optimizeLevel >= 2) {
     if (options.worldMode == WorldMode::Closed) {
       addIfNoDWARFIssues("type-refining");
+      // TODO: Replace signature-pruning with dae2 once dae2 supports constant
+      // parameter propagation (which signature-pruning currently performs when
+      // there are no tables). Running pruning here in PrePasses removes dead
+      // parameters and vtable ref.funcs before gto and cfp.
       addIfNoDWARFIssues("signature-pruning");
       addIfNoDWARFIssues("signature-refining");
     }
@@ -841,10 +849,28 @@ void PassRunner::add(std::string passName, std::optional<std::string> passArg) {
 
 void PassRunner::addDefaultGlobalOptimizationPostPasses() {
   if (options.optimizeLevel >= 2 || options.shrinkLevel >= 1) {
+    // TODO: Replace dae and dae-optimizing with dae2 and dae2-optimizing
+    // once dae2 supports direct-call constant argument propagation and
+    // parameter/return type refinement. Running constant propagation and
+    // type refinement here before inlining shrinks callers and unlocks more
+    // inlining and cast optimizations.
     addIfNoDWARFIssues("dae-optimizing");
   }
   if (options.optimizeLevel >= 2 || options.shrinkLevel >= 2) {
     addIfNoDWARFIssues("inlining-optimizing");
+  }
+  // Run dae2-optimizing after inlining to prune dead parameters and results
+  // across direct and indirect calls, including forwarding cycles, that
+  // function optimizations and inlining exposed. Gate on closed-world GC
+  // for now because without both, dae2 cannot rewrite referenced function
+  // types and only optimizes unreferenced functions that dae-optimizing
+  // already covers.
+  // TODO: Enable this for open-world and non-GC modules once dae2 replaces
+  // dae-optimizing above (and consider moving dae2-optimizing before
+  // inlining once it replaces dae-optimizing).
+  if (wasm->features.hasGC() && options.worldMode == WorldMode::Closed &&
+      (options.optimizeLevel >= 2 || options.shrinkLevel >= 1)) {
+    addIfNoDWARFIssues("dae2-optimizing");
   }
 
   // Optimizations show more functions as duplicate, so run this here in Post.

@@ -326,6 +326,7 @@ struct ConstraintAnalysis
         trapOnNull(curr, curr->ref);
         break;
       case StringNewFromCodePoint:
+      case StringNewFromCharCode:
         break;
     }
   }
@@ -608,6 +609,10 @@ struct ConstraintAnalysis
     // Note that we don't need to try to parse a series of constraints with
     // ParsedAndedConstraints: if there is a tree of ANDed things, we will
     // simply optimize it as we walk it, each time handling one.
+    // TODO: We could still use ParsedAndedConstraints because it can represent
+    //       proven constraints, not just exact ones (when it sets hasUnknown,
+    //       we know it is inexact, but can still prove some things). However,
+    //       testing doesn't show a worthwhile benefit atm.
     auto parsed = LocalConstraint::parse(curr);
     if (!parsed) {
       return;

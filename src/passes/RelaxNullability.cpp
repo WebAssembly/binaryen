@@ -54,8 +54,8 @@ namespace {
 // anyway ignored by GlobalTypeRewriter. The following and their supertypes are
 // not relaxable:
 // * Tag types, since it would require rewriting catch blocks
-// * Types of functions that may be the target of @binaryen.js.called
-//   * TODO: we may be able to relax these when --traps-never-happen
+// * Types of functions that may be the target of @binaryen.js.called (unless
+// --traps-never-happen)
 // * Signatures for continuation types, since this would also require
 //   rewriting blocks and accounting for constraints from cont.bind.
 std::unordered_set<HeapType>
@@ -90,10 +90,11 @@ getUnrelaxableTypes(Module& wasm,
 bool isSignatureRewritable(Function* func,
                            const std::unordered_set<Function*>& referencedFuncs,
                            const std::unordered_set<Function*>& jsCalledFuncs) {
-  // The signatures of imported, exported, and JS-called functions aren't
-  // changed to preserve the API boundary. Exported functions are implicitly
-  // 'referenced' (i.e. they may be the target of a call_ref even if they never
-  // appear in a ref.func), so no need to check that a second time.
+  // The signatures of imported, exported, and (unless --traps-never-happen)
+  // JS-called functions aren't changed to preserve the API boundary. Exported
+  // functions are implicitly 'referenced' (i.e. they may be the target of a
+  // call_ref even if they never appear in a ref.func), so no need to check that
+  // a second time.
   //
   // Checking jsCalledFuncs here is usually redundant, since the annotation is
   // only meaningful if a reference to the function can escape somehow which is
@@ -458,8 +459,10 @@ struct RelaxNullability : Pass {
     }
 
     std::unordered_set<Function*> jsCalledFuncs;
-    for (Name name : Intrinsics(*module).getJSCalledFunctions()) {
-      jsCalledFuncs.insert(module->getFunction(name));
+    if (!getPassOptions().trapsNeverHappen) {
+      for (Name name : Intrinsics(*module).getJSCalledFunctions()) {
+        jsCalledFuncs.insert(module->getFunction(name));
+      }
     }
 
     auto unrelaxableTypes = getUnrelaxableTypes(*module, jsCalledFuncs);

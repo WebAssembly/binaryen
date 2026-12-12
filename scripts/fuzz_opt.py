@@ -2744,6 +2744,7 @@ opt_choices = [
     ("--dae",),
     ("--dae-optimizing",),
     ("--dae2",),
+    ("--dae2-optimizing",),
     ("--dce",),
     ("--directize",),
     ("--discard-global-effects",),

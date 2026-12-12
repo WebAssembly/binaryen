@@ -616,24 +616,16 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (i32.add
   ;; CHECK-NEXT:   (i32.add
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (local.get $2)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (local.get $2)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (i32.and
   ;; CHECK-NEXT:     (local.get $2)
   ;; CHECK-NEXT:     (i32.const 255)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (i32.shr_s
-  ;; CHECK-NEXT:    (i32.shl
-  ;; CHECK-NEXT:     (local.get $3)
-  ;; CHECK-NEXT:     (i32.const 16)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.const 16)
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (local.get $3)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
@@ -736,24 +728,16 @@
   ;; H2L-NEXT:  )
   ;; H2L-NEXT:  (i32.add
   ;; H2L-NEXT:   (i32.add
-  ;; H2L-NEXT:    (i32.shr_s
-  ;; H2L-NEXT:     (i32.shl
-  ;; H2L-NEXT:      (local.get $2)
-  ;; H2L-NEXT:      (i32.const 24)
-  ;; H2L-NEXT:     )
-  ;; H2L-NEXT:     (i32.const 24)
+  ;; H2L-NEXT:    (i32.extend8_s
+  ;; H2L-NEXT:     (local.get $2)
   ;; H2L-NEXT:    )
   ;; H2L-NEXT:    (i32.and
   ;; H2L-NEXT:     (local.get $2)
   ;; H2L-NEXT:     (i32.const 255)
   ;; H2L-NEXT:    )
   ;; H2L-NEXT:   )
-  ;; H2L-NEXT:   (i32.shr_s
-  ;; H2L-NEXT:    (i32.shl
-  ;; H2L-NEXT:     (local.get $3)
-  ;; H2L-NEXT:     (i32.const 16)
-  ;; H2L-NEXT:    )
-  ;; H2L-NEXT:    (i32.const 16)
+  ;; H2L-NEXT:   (i32.extend16_s
+  ;; H2L-NEXT:    (local.get $3)
   ;; H2L-NEXT:   )
   ;; H2L-NEXT:  )
   ;; H2L-NEXT: )
