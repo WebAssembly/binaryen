@@ -5,12 +5,12 @@
 (module
   ;; CHECK:      (type $6 (func (param i32) (result i32)))
 
+  ;; CHECK:      (type $1 (func (param i32)))
+
   ;; CHECK:      (type $FUNCSIG$v (func))
   (type $FUNCSIG$v (func))
 
   ;; CHECK:      (type $5 (func (result i32)))
-
-  ;; CHECK:      (type $3 (func (param i32)))
 
   ;; CHECK:      (type $10 (func (param i32 i32) (result i32)))
 
@@ -1857,7 +1857,7 @@
   ;; CHECK-NEXT:  local.get $b
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  i32.add
-  ;; CHECK-NEXT:  block $in (type $3) (param i32)
+  ;; CHECK-NEXT:  block $in (type $1) (param i32)
   ;; CHECK-NEXT:   br_if $in
   ;; CHECK-NEXT:  end
   ;; CHECK-NEXT: )
@@ -1895,7 +1895,7 @@
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  i32.add
   ;; CHECK-NEXT:  local.set $z
-  ;; CHECK-NEXT:  block $in (type $3) (param i32)
+  ;; CHECK-NEXT:  block $in (type $1) (param i32)
   ;; CHECK-NEXT:   br_if $in
   ;; CHECK-NEXT:  end
   ;; CHECK-NEXT:  local.get $z
@@ -2222,8 +2222,8 @@
 
   ;; CHECK:      (func $local-to-stack-loop-param-reused-local (type $6) (param $init i32) (result i32)
   ;; CHECK-NEXT:  local.get $init
-  ;; CHECK-NEXT:  block $exit1 (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop1 (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit1 (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop1 (type $1) (param i32)
   ;; CHECK-NEXT:    if
   ;; CHECK-NEXT:     br $exit1
   ;; CHECK-NEXT:    end
@@ -2293,7 +2293,7 @@
     )
   )
 
-  ;; CHECK:      (func $local-to-stack-loop-param-br-if-no (type $3) (param $init i32)
+  ;; CHECK:      (func $local-to-stack-loop-param-br-if-no (type $1) (param $init i32)
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $init
   ;; CHECK-NEXT:  local.set $x
@@ -2329,8 +2329,8 @@
   ;; CHECK:      (func $local-to-stack-loop-param-read-after-tee (type $6) (param $init i32) (result i32)
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $init
-  ;; CHECK-NEXT:  block $exit (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    if
   ;; CHECK-NEXT:     br $exit
@@ -2373,8 +2373,8 @@
   ;; CHECK:      (func $local-to-stack-loop-param-multi-use-tee (type $10) (param $init i32) (param $limit i32) (result i32)
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $init
-  ;; CHECK-NEXT:  block $exit (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    local.get $limit
   ;; CHECK-NEXT:    i32.ge_s
@@ -2568,8 +2568,8 @@
   ;; CHECK-NEXT:  local.get $init
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  local.set $limit
-  ;; CHECK-NEXT:  block $exit (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    local.get $limit
   ;; CHECK-NEXT:    i32.ge_s
@@ -2638,8 +2638,8 @@
   ;; CHECK-NEXT:   call $local-to-stack
   ;; CHECK-NEXT:   drop
   ;; CHECK-NEXT:  end
-  ;; CHECK-NEXT:  block $exit (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    local.get $cond
   ;; CHECK-NEXT:    i32.ge_s
@@ -2850,8 +2850,8 @@
   ;; CHECK-NEXT:  local.get $init
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  local.set $limit
-  ;; CHECK-NEXT:  block $exit (type $3) (param i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:  block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    local.get $limit
   ;; CHECK-NEXT:    i32.ge_s
@@ -2995,13 +2995,95 @@
     (local.get $x)
   )
 
+  ;; CHECK:      (func $local-to-stack-loop-param-intervening-try-non-throwing-read-after (type $10) (param $init i32) (param $limit i32) (result i32)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  block $caught
+  ;; CHECK-NEXT:   try_table (catch_all $caught)
+  ;; CHECK-NEXT:    local.get $init
+  ;; CHECK-NEXT:    local.get $limit
+  ;; CHECK-NEXT:    i32.const 1
+  ;; CHECK-NEXT:    i32.add
+  ;; CHECK-NEXT:    local.set $limit
+  ;; CHECK-NEXT:    block $exit (type $1) (param i32)
+  ;; CHECK-NEXT:     loop $loop (type $1) (param i32)
+  ;; CHECK-NEXT:      local.tee $x
+  ;; CHECK-NEXT:      local.get $limit
+  ;; CHECK-NEXT:      i32.ge_s
+  ;; CHECK-NEXT:      if
+  ;; CHECK-NEXT:       br $exit
+  ;; CHECK-NEXT:      end
+  ;; CHECK-NEXT:      local.get $x
+  ;; CHECK-NEXT:      call $local-to-stack
+  ;; CHECK-NEXT:      drop
+  ;; CHECK-NEXT:      local.get $x
+  ;; CHECK-NEXT:      i32.const 1
+  ;; CHECK-NEXT:      i32.add
+  ;; CHECK-NEXT:      br $loop
+  ;; CHECK-NEXT:     end
+  ;; CHECK-NEXT:     unreachable
+  ;; CHECK-NEXT:    end
+  ;; CHECK-NEXT:    local.get $x
+  ;; CHECK-NEXT:    return
+  ;; CHECK-NEXT:   end
+  ;; CHECK-NEXT:   unreachable
+  ;; CHECK-NEXT:  end
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-loop-param-intervening-try-non-throwing-read-after (param $init i32) (param $limit i32) (result i32)
+    (local $x i32)
+    ;; Inside try_table, a non-throwing intervening statement before the loop
+    ;; cannot jump to $caught, so local.set $x can still move to loop's tee.
+    (block $caught
+      (try_table (catch_all $caught)
+        (local.set $x
+          (local.get $init)
+        )
+        (local.set $limit
+          (i32.add
+            (local.get $limit)
+            (i32.const 1)
+          )
+        )
+        (block $exit
+          (loop $loop
+            (if
+              (i32.ge_s
+                (local.get $x)
+                (local.get $limit)
+              )
+              (then
+                (br $exit)
+              )
+            )
+            (drop
+              (call $local-to-stack
+                (local.get $x)
+              )
+            )
+            (local.set $x
+              (i32.add
+                (local.get $x)
+                (i32.const 1)
+              )
+            )
+            (br $loop)
+          )
+        )
+        (return
+          (local.get $x)
+        )
+      )
+    )
+    (local.get $x)
+  )
+
   ;; CHECK:      (func $local-to-stack-loop-param-compose-block-param (type $6) (param $init i32) (result i32)
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $init
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  block $exit (type $10) (param i32 i32) (result i32)
-  ;; CHECK-NEXT:   loop $loop (type $3) (param i32)
+  ;; CHECK-NEXT:   loop $loop (type $1) (param i32)
   ;; CHECK-NEXT:    local.tee $x
   ;; CHECK-NEXT:    local.get $init
   ;; CHECK-NEXT:    i32.lt_s

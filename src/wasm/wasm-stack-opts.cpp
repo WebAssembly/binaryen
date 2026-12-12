@@ -22,6 +22,7 @@
 #include <ranges>
 
 #include "ir/branch-utils.h"
+#include "ir/effects.h"
 #include "ir/iteration.h"
 #include "ir/local-graph.h"
 #include "ir/properties.h"
@@ -541,7 +542,9 @@ bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
         if (!scanInst) {
           continue;
         }
-        if (inTry && scanInst->op == StackInst::Basic) {
+        if (inTry && scanInst->op == StackInst::Basic &&
+            ShallowEffectAnalyzer(passOptions, wasm, scanInst->origin)
+              .throws()) {
           return false;
         }
         if (auto* midGet = scanInst->origin->dynCast<LocalGet>();
