@@ -6,25 +6,27 @@
 ;; operands only when traps never happen.
 
 (module
+  (type $struct (struct (field i32) (field v128)))
   (memory 1)
 
-  ;; The replaced value is not read.
-  ;; TNH:      (func $extract-replace-diff (type $0) (param $v v128) (param $p i32) (result i32)
+  ;; TNH:      (func $extract-replace-diff (type $1) (param $v v128) (param $p i32) (result i32)
   ;; TNH-NEXT:  (i32x4.extract_lane 0
   ;; TNH-NEXT:   (local.get $v)
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $extract-replace-diff (type $0) (param $v v128) (param $p i32) (result i32)
-  ;; NO_TNH-NEXT:  (i32x4.extract_lane 0
-  ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
-  ;; NO_TNH-NEXT:    (local.get $v)
-  ;; NO_TNH-NEXT:    (i32.load
-  ;; NO_TNH-NEXT:     (local.get $p)
-  ;; NO_TNH-NEXT:    )
+  ;; NO_TNH:      (func $extract-replace-diff (type $1) (param $v v128) (param $p i32) (result i32)
+  ;; NO_TNH-NEXT:  (drop
+  ;; NO_TNH-NEXT:   (i32.load
+  ;; NO_TNH-NEXT:    (local.get $p)
   ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:  )
+  ;; NO_TNH-NEXT:  (i32x4.extract_lane 0
+  ;; NO_TNH-NEXT:   (local.get $v)
   ;; NO_TNH-NEXT:  )
   ;; NO_TNH-NEXT: )
   (func $extract-replace-diff (param $v v128) (param $p i32) (result i32)
+    ;; The replaced value is not read. Under TNH the load is dropped; without
+    ;; TNH we preserve its possible trap before extracting.
     (i32x4.extract_lane 0
       (i32x4.replace_lane 1
         (local.get $v)
@@ -33,11 +35,10 @@
     )
   )
 
-  ;; The vector is not read. Without TNH we must still keep it in a drop.
-  ;; TNH:      (func $extract-replace-same (type $1) (param $p i32) (param $x i32) (result i32)
+  ;; TNH:      (func $extract-replace-same (type $2) (param $p i32) (param $x i32) (result i32)
   ;; TNH-NEXT:  (local.get $x)
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $extract-replace-same (type $1) (param $p i32) (param $x i32) (result i32)
+  ;; NO_TNH:      (func $extract-replace-same (type $2) (param $p i32) (param $x i32) (result i32)
   ;; NO_TNH-NEXT:  (drop
   ;; NO_TNH-NEXT:   (v128.load
   ;; NO_TNH-NEXT:    (local.get $p)
@@ -46,6 +47,7 @@
   ;; NO_TNH-NEXT:  (local.get $x)
   ;; NO_TNH-NEXT: )
   (func $extract-replace-same (param $p i32) (param $x i32) (result i32)
+    ;; The vector is not read. Without TNH we must still keep it in a drop.
     (i32x4.extract_lane 1
       (i32x4.replace_lane 1
         (v128.load (local.get $p))
@@ -54,14 +56,13 @@
     )
   )
 
-  ;; The inner replaced value is overwritten.
-  ;; TNH:      (func $replace-overwrite (type $2) (param $v v128) (param $p i32) (param $x i32) (result v128)
+  ;; TNH:      (func $replace-overwrite (type $3) (param $v v128) (param $p i32) (param $x i32) (result v128)
   ;; TNH-NEXT:  (i32x4.replace_lane 1
   ;; TNH-NEXT:   (local.get $v)
   ;; TNH-NEXT:   (local.get $x)
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $replace-overwrite (type $2) (param $v v128) (param $p i32) (param $x i32) (result v128)
+  ;; NO_TNH:      (func $replace-overwrite (type $3) (param $v v128) (param $p i32) (param $x i32) (result v128)
   ;; NO_TNH-NEXT:  (i32x4.replace_lane 1
   ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
   ;; NO_TNH-NEXT:    (local.get $v)
@@ -73,6 +74,7 @@
   ;; NO_TNH-NEXT:  )
   ;; NO_TNH-NEXT: )
   (func $replace-overwrite (param $v v128) (param $p i32) (param $x i32) (result v128)
+    ;; The inner replaced value is overwritten.
     (i32x4.replace_lane 1
       (i32x4.replace_lane 1
         (local.get $v)
@@ -82,9 +84,7 @@
     )
   )
 
-  ;; An unreachable is a trap that TNH lets us remove, but we leave unreachable
-  ;; code alone: removing the unreachable here would change the type.
-  ;; TNH:      (func $extract-replace-diff-unreachable (type $3) (param $v v128) (result i32)
+  ;; TNH:      (func $extract-replace-diff-unreachable (type $0) (param $v v128) (result i32)
   ;; TNH-NEXT:  (i32x4.extract_lane 0
   ;; TNH-NEXT:   (i32x4.replace_lane 1
   ;; TNH-NEXT:    (local.get $v)
@@ -92,7 +92,7 @@
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $extract-replace-diff-unreachable (type $3) (param $v v128) (result i32)
+  ;; NO_TNH:      (func $extract-replace-diff-unreachable (type $0) (param $v v128) (result i32)
   ;; NO_TNH-NEXT:  (i32x4.extract_lane 0
   ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
   ;; NO_TNH-NEXT:    (local.get $v)
@@ -101,6 +101,8 @@
   ;; NO_TNH-NEXT:  )
   ;; NO_TNH-NEXT: )
   (func $extract-replace-diff-unreachable (param $v v128) (result i32)
+    ;; An unreachable is a trap that TNH lets us remove, but we leave unreachable
+    ;; code alone: removing the unreachable here would change the type.
     (i32x4.extract_lane 0
       (i32x4.replace_lane 1
         (local.get $v)
@@ -109,7 +111,61 @@
     )
   )
 
-  ;; TNH:      (func $replace-overwrite-unreachable (type $4) (param $v v128) (param $x i32) (result v128)
+  ;; TNH:      (func $extract-replace-diff-becomes-unreachable (type $0) (param $v v128) (result i32)
+  ;; TNH-NEXT:  (i32x4.extract_lane 0
+  ;; TNH-NEXT:   (i32x4.replace_lane 1
+  ;; TNH-NEXT:    (local.get $v)
+  ;; TNH-NEXT:    (unreachable)
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:  )
+  ;; TNH-NEXT: )
+  ;; NO_TNH:      (func $extract-replace-diff-becomes-unreachable (type $0) (param $v v128) (result i32)
+  ;; NO_TNH-NEXT:  (i32x4.extract_lane 0
+  ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
+  ;; NO_TNH-NEXT:    (local.get $v)
+  ;; NO_TNH-NEXT:    (unreachable)
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:  )
+  ;; NO_TNH-NEXT: )
+  (func $extract-replace-diff-becomes-unreachable (param $v v128) (result i32)
+    ;; The struct.get of null becomes unreachable before refinalize. We must
+    ;; leave it alone even under TNH so the type still becomes unreachable.
+    (i32x4.extract_lane 0
+      (i32x4.replace_lane 1
+        (local.get $v)
+        (struct.get $struct 0 (ref.null none))
+      )
+    )
+  )
+
+  ;; TNH:      (func $extract-replace-same-becomes-unreachable (type $4) (param $x i32) (result i32)
+  ;; TNH-NEXT:  (i32x4.extract_lane 1
+  ;; TNH-NEXT:   (i32x4.replace_lane 1
+  ;; TNH-NEXT:    (unreachable)
+  ;; TNH-NEXT:    (local.get $x)
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:  )
+  ;; TNH-NEXT: )
+  ;; NO_TNH:      (func $extract-replace-same-becomes-unreachable (type $4) (param $x i32) (result i32)
+  ;; NO_TNH-NEXT:  (i32x4.extract_lane 1
+  ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
+  ;; NO_TNH-NEXT:    (unreachable)
+  ;; NO_TNH-NEXT:    (local.get $x)
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:  )
+  ;; NO_TNH-NEXT: )
+  (func $extract-replace-same-becomes-unreachable (param $x i32) (result i32)
+    ;; The struct.get of null becomes unreachable before refinalize. We must
+    ;; leave it alone even under TNH so the type still becomes unreachable.
+    (i32x4.extract_lane 1
+      (i32x4.replace_lane 1
+        (struct.get $struct 1 (ref.null none))
+        (local.get $x)
+      )
+    )
+  )
+
+  ;; TNH:      (func $replace-overwrite-unreachable (type $5) (param $v v128) (param $x i32) (result v128)
   ;; TNH-NEXT:  (i32x4.replace_lane 1
   ;; TNH-NEXT:   (i32x4.replace_lane 1
   ;; TNH-NEXT:    (local.get $v)
@@ -118,7 +174,7 @@
   ;; TNH-NEXT:   (local.get $x)
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $replace-overwrite-unreachable (type $4) (param $v v128) (param $x i32) (result v128)
+  ;; NO_TNH:      (func $replace-overwrite-unreachable (type $5) (param $v v128) (param $x i32) (result v128)
   ;; NO_TNH-NEXT:  (i32x4.replace_lane 1
   ;; NO_TNH-NEXT:   (i32x4.replace_lane 1
   ;; NO_TNH-NEXT:    (local.get $v)

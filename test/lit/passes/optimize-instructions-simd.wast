@@ -4,13 +4,12 @@
 (module
   (type $struct (struct (field i32)))
 
-  ;; CHECK:      (import "env" "effect-v128" (func $effect-v128 (type $3) (result v128)))
+  ;; CHECK:      (import "env" "effect-v128" (func $effect-v128 (type $4) (result v128)))
   (import "env" "effect-v128" (func $effect-v128 (result v128)))
-  ;; CHECK:      (import "env" "effect-f32" (func $effect-f32 (type $1) (result f32)))
+  ;; CHECK:      (import "env" "effect-f32" (func $effect-f32 (type $0) (result f32)))
   (import "env" "effect-f32" (func $effect-f32 (result f32)))
 
-  ;; extract_lane(splat(x)) => x for 32/64-bit lanes.
-  ;; CHECK:      (func $extract-splat (type $4) (param $i32 i32) (param $i64 i64) (param $f32 f32) (param $f64 f64)
+  ;; CHECK:      (func $extract-splat (type $5) (param $i32 i32) (param $i64 i64) (param $f32 f32) (param $f64 f64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.get $i32)
   ;; CHECK-NEXT:  )
@@ -25,6 +24,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-splat (param $i32 i32) (param $i64 i64) (param $f32 f32) (param $f64 f64)
+    ;; extract_lane(splat(x)) => x for 32/64-bit lanes.
     (drop
       (i32x4.extract_lane 2
         (i32x4.splat (local.get $i32))
@@ -47,8 +47,7 @@
     )
   )
 
-  ;; extract_lane(splat(x)) for narrow lanes needs mask or sign-extension.
-  ;; CHECK:      (func $extract-splat-narrow (type $5) (param $x i32)
+  ;; CHECK:      (func $extract-splat-narrow (type $6) (param $x i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.and
   ;; CHECK-NEXT:    (local.get $x)
@@ -73,6 +72,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-splat-narrow (param $x i32)
+    ;; extract_lane(splat(x)) for narrow lanes needs mask or sign-extension.
     (drop
       (i8x16.extract_lane_u 5
         (i8x16.splat (local.get $x))
@@ -95,8 +95,7 @@
     )
   )
 
-  ;; f16x8.splat narrows f32->f16 and extract widens f16->f32; must NOT fold.
-  ;; CHECK:      (func $extract-splat-f16-no-fold (type $6) (param $x f32) (result f32)
+  ;; CHECK:      (func $extract-splat-f16-no-fold (type $3) (param $x f32) (result f32)
   ;; CHECK-NEXT:  (f16x8.extract_lane 0
   ;; CHECK-NEXT:   (f16x8.splat
   ;; CHECK-NEXT:    (local.get $x)
@@ -104,12 +103,12 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-splat-f16-no-fold (param $x f32) (result f32)
+    ;; f16x8.splat narrows f32->f16 and extract widens f16->f32; must NOT fold.
     (f16x8.extract_lane 0
       (f16x8.splat (local.get $x))
     )
   )
 
-  ;; Mismatched lane type between extract and splat must NOT fold.
   ;; CHECK:      (func $extract-splat-mismatch (type $7) (param $x f32) (result i32)
   ;; CHECK-NEXT:  (i32x4.extract_lane 0
   ;; CHECK-NEXT:   (f32x4.splat
@@ -118,14 +117,12 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-splat-mismatch (param $x f32) (result i32)
+    ;; Mismatched lane type between extract and splat must NOT fold.
     (i32x4.extract_lane 0
       (f32x4.splat (local.get $x))
     )
   )
 
-  ;; The struct.get of a null is optimized to an unreachable before we visit
-  ;; its parents, which are not unreachable until we refinalize. We must not
-  ;; error on the unreachable splat operand, and leave this for DCE.
   ;; CHECK:      (func $extract-splat-becomes-unreachable (type $8) (result i32)
   ;; CHECK-NEXT:  (i8x16.extract_lane_s 5
   ;; CHECK-NEXT:   (i8x16.splat
@@ -134,6 +131,9 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-splat-becomes-unreachable (result i32)
+    ;; The struct.get of a null is optimized to an unreachable before we visit
+    ;; its parents, which are not unreachable until we refinalize. We must not
+    ;; error on the unreachable splat operand, and leave this for DCE.
     (i8x16.extract_lane_s 5
       (i8x16.splat
         (struct.get $struct 0 (ref.null none))
@@ -141,8 +141,6 @@
     )
   )
 
-  ;; extract_lane N (replace_lane N vec x) => x, extended for narrow lanes as
-  ;; with splat.
   ;; CHECK:      (func $extract-replace-same (type $9) (param $v v128) (param $i32 i32) (param $i64 i64) (param $f32 f32) (param $f64 f64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.extend8_s
@@ -169,6 +167,8 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-same (param $v v128) (param $i32 i32) (param $i64 i64) (param $f32 f32) (param $f64 f64)
+    ;; extract_lane N (replace_lane N vec x) => x, extended for narrow lanes as
+    ;; with splat.
     (drop
       (i8x16.extract_lane_s 7
         (i8x16.replace_lane 7 (local.get $v) (local.get $i32))
@@ -201,43 +201,53 @@
     )
   )
 
-  ;; An effectful vec is kept in a drop, and executes before the value as it
-  ;; did before.
-  ;; CHECK:      (func $extract-replace-same-effects (type $1) (result f32)
+  ;; CHECK:      (func $extract-replace-same-effects (type $0) (result f32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (call $effect-v128)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (call $effect-f32)
   ;; CHECK-NEXT: )
   (func $extract-replace-same-effects (result f32)
+    ;; An effectful vec is kept in a drop, and executes before the value as it
+    ;; did before.
     (f32x4.extract_lane 2
       (f32x4.replace_lane 2 (call $effect-v128) (call $effect-f32))
     )
   )
 
-  ;; The sign-extension is emitted as a pair of shifts. Normally those are then
-  ;; optimized into an extend8_s right away (as above), but here they end up
-  ;; nested in a block, which takes another cycle.
+  ;; CHECK:      (func $extract-replace-same-effect-child (type $3) (param $x f32) (result f32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect-f32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $x)
+  ;; CHECK-NEXT: )
+  (func $extract-replace-same-effect-child (param $x f32) (result f32)
+    ;; An effect-free vector op around an effectful child drops only the
+    ;; effectful child.
+    (f32x4.extract_lane 2
+      (f32x4.replace_lane 2
+        (f32x4.splat (call $effect-f32))
+        (local.get $x)
+      )
+    )
+  )
+
   ;; CHECK:      (func $extract-replace-same-i8-s-effect-vec (type $10) (param $x i32) (result i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (call $effect-v128)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (i32.shr_s
-  ;; CHECK-NEXT:   (i32.shl
-  ;; CHECK-NEXT:    (local.get $x)
-  ;; CHECK-NEXT:    (i32.const 24)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (i32.const 24)
+  ;; CHECK-NEXT:  (i32.extend8_s
+  ;; CHECK-NEXT:   (local.get $x)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-same-i8-s-effect-vec (param $x i32) (result i32)
+    ;; Sign-extension with an effectful vec drops the vec and emits extend8_s.
     (i8x16.extract_lane_s 7
       (i8x16.replace_lane 7 (call $effect-v128) (local.get $x))
     )
   )
 
-  ;; f16x8.replace_lane narrows f32->f16, as with splat; must NOT fold.
-  ;; CHECK:      (func $extract-replace-same-f16-no-fold (type $0) (param $v v128) (param $x f32) (result f32)
+  ;; CHECK:      (func $extract-replace-same-f16-no-fold (type $1) (param $v v128) (param $x f32) (result f32)
   ;; CHECK-NEXT:  (f16x8.extract_lane 7
   ;; CHECK-NEXT:   (f16x8.replace_lane 7
   ;; CHECK-NEXT:    (local.get $v)
@@ -246,51 +256,70 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-same-f16-no-fold (param $v v128) (param $x f32) (result f32)
+    ;; f16x8.replace_lane narrows f32->f16, as with splat; must NOT fold.
     (f16x8.extract_lane 7
       (f16x8.replace_lane 7 (local.get $v) (local.get $x))
     )
   )
 
-  ;; extract_lane N (replace_lane M vec x) => extract_lane N vec (N != M).
-  ;; CHECK:      (func $extract-replace-diff (type $0) (param $v v128) (param $x f32) (result f32)
+  ;; CHECK:      (func $extract-replace-diff (type $1) (param $v v128) (param $x f32) (result f32)
   ;; CHECK-NEXT:  (f32x4.extract_lane 1
   ;; CHECK-NEXT:   (local.get $v)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-diff (param $v v128) (param $x f32) (result f32)
+    ;; extract_lane N (replace_lane M vec x) => extract_lane N vec (N != M).
     (f32x4.extract_lane 1
       (f32x4.replace_lane 2 (local.get $v) (local.get $x))
     )
   )
 
-  ;; This is valid for f16x8 too, as the replaced value is not used at all.
-  ;; CHECK:      (func $extract-replace-diff-f16 (type $0) (param $v v128) (param $x f32) (result f32)
+  ;; CHECK:      (func $extract-replace-diff-f16 (type $1) (param $v v128) (param $x f32) (result f32)
   ;; CHECK-NEXT:  (f16x8.extract_lane 1
   ;; CHECK-NEXT:   (local.get $v)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-diff-f16 (param $v v128) (param $x f32) (result f32)
+    ;; This is valid for f16x8 too, as the replaced value is not used at all.
     (f16x8.extract_lane 1
       (f16x8.replace_lane 2 (local.get $v) (local.get $x))
     )
   )
 
-  ;; Do not drop side-effectful value when N != M.
   ;; CHECK:      (func $extract-replace-diff-effect (type $11) (param $v v128) (result f32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect-f32)
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (f32x4.extract_lane 1
-  ;; CHECK-NEXT:   (f32x4.replace_lane 2
-  ;; CHECK-NEXT:    (local.get $v)
-  ;; CHECK-NEXT:    (call $effect-f32)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $v)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-diff-effect (param $v v128) (result f32)
+    ;; Reorder and drop a side-effectful value when N != M and vec can reorder.
     (f32x4.extract_lane 1
       (f32x4.replace_lane 2 (local.get $v) (call $effect-f32))
     )
   )
 
-  ;; Mismatched lane type between extract and replace must NOT fold.
+  ;; CHECK:      (func $extract-replace-diff-effect-no-reorder (type $0) (result f32)
+  ;; CHECK-NEXT:  (local $0 f32)
+  ;; CHECK-NEXT:  (local.set $0
+  ;; CHECK-NEXT:   (f32x4.extract_lane 1
+  ;; CHECK-NEXT:    (call $effect-v128)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (call $effect-f32)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.get $0)
+  ;; CHECK-NEXT: )
+  (func $extract-replace-diff-effect-no-reorder (result f32)
+    ;; Stash the extracted lane in a local when vec and value cannot reorder.
+    (f32x4.extract_lane 1
+      (f32x4.replace_lane 2 (call $effect-v128) (call $effect-f32))
+    )
+  )
+
   ;; CHECK:      (func $extract-replace-mismatch (type $12) (param $v v128) (param $x i32) (result i32)
   ;; CHECK-NEXT:  (i8x16.extract_lane_u 0
   ;; CHECK-NEXT:   (i32x4.replace_lane 1
@@ -300,16 +329,17 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $extract-replace-mismatch (param $v v128) (param $x i32) (result i32)
+    ;; Mismatched lane type between extract and replace must NOT fold.
     (i8x16.extract_lane_u 0
       (i32x4.replace_lane 1 (local.get $v) (local.get $x))
     )
   )
 
-  ;; We look through several replaces of other lanes to find the one we read.
   ;; CHECK:      (func $extract-replace-chain (type $13) (param $v v128) (param $x i32) (param $y i32) (param $z i32) (result i32)
   ;; CHECK-NEXT:  (local.get $x)
   ;; CHECK-NEXT: )
   (func $extract-replace-chain (param $v v128) (param $x i32) (param $y i32) (param $z i32) (result i32)
+    ;; We look through several replaces of other lanes to find the one we read.
     (i32x4.extract_lane 0
       (i32x4.replace_lane 1
         (i32x4.replace_lane 2
@@ -321,7 +351,25 @@
     )
   )
 
-  ;; replace_lane overwriting the same lane drops the earlier effect-free write.
+  ;; CHECK:      (func $extract-replace-chain-splat (type $14) (param $a f32) (param $b f32) (param $c f32) (param $d f32) (result f32)
+  ;; CHECK-NEXT:  (local.get $a)
+  ;; CHECK-NEXT: )
+  (func $extract-replace-chain-splat (param $a f32) (param $b f32) (param $c f32) (param $d f32) (result f32)
+    ;; Looking through a replace_lane chain to a splat folds to the splat value.
+    (f32x4.extract_lane 0
+      (f32x4.replace_lane 3
+        (f32x4.replace_lane 2
+          (f32x4.replace_lane 1
+            (f32x4.splat (local.get $a))
+            (local.get $b)
+          )
+          (local.get $c)
+        )
+        (local.get $d)
+      )
+    )
+  )
+
   ;; CHECK:      (func $replace-overwrite (type $2) (param $v v128) (param $a f32) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
   ;; CHECK-NEXT:   (local.get $v)
@@ -329,13 +377,29 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $replace-overwrite (param $v v128) (param $a f32) (param $b f32) (result v128)
+    ;; replace_lane overwriting the same lane drops the earlier effect-free write.
     (f32x4.replace_lane 1
       (f32x4.replace_lane 1 (local.get $v) (local.get $a))
       (local.get $b)
     )
   )
 
-  ;; CHECK:      (func $replace-overwrite-effect (type $14) (param $v v128) (param $b f32) (result v128)
+  ;; CHECK:      (func $replace-overwrite-f16 (type $2) (param $v v128) (param $a f32) (param $b f32) (result v128)
+  ;; CHECK-NEXT:  (f16x8.replace_lane 1
+  ;; CHECK-NEXT:   (local.get $v)
+  ;; CHECK-NEXT:   (local.get $b)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $replace-overwrite-f16 (param $v v128) (param $a f32) (param $b f32) (result v128)
+    ;; Overwriting the same lane is valid for f16x8 too, as the earlier write
+    ;; is never read.
+    (f16x8.replace_lane 1
+      (f16x8.replace_lane 1 (local.get $v) (local.get $a))
+      (local.get $b)
+    )
+  )
+
+  ;; CHECK:      (func $replace-overwrite-effect (type $15) (param $v v128) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
   ;; CHECK-NEXT:   (f32x4.replace_lane 1
   ;; CHECK-NEXT:    (local.get $v)
@@ -351,7 +415,6 @@
     )
   )
 
-  ;; A write to another lane, or to a lane of another type, must NOT be dropped.
   ;; CHECK:      (func $replace-overwrite-diff-lane (type $2) (param $v v128) (param $a f32) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
   ;; CHECK-NEXT:   (f32x4.replace_lane 2
@@ -362,13 +425,14 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $replace-overwrite-diff-lane (param $v v128) (param $a f32) (param $b f32) (result v128)
+    ;; A write to another lane must NOT be dropped.
     (f32x4.replace_lane 1
       (f32x4.replace_lane 2 (local.get $v) (local.get $a))
       (local.get $b)
     )
   )
 
-  ;; CHECK:      (func $replace-overwrite-mismatch (type $15) (param $v v128) (param $a i32) (param $b f32) (result v128)
+  ;; CHECK:      (func $replace-overwrite-mismatch (type $16) (param $v v128) (param $a i32) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
   ;; CHECK-NEXT:   (i8x16.replace_lane 1
   ;; CHECK-NEXT:    (local.get $v)
@@ -378,6 +442,7 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $replace-overwrite-mismatch (param $v v128) (param $a i32) (param $b f32) (result v128)
+    ;; A write to a lane of another type must NOT be dropped.
     (f32x4.replace_lane 1
       (i8x16.replace_lane 1 (local.get $v) (local.get $a))
       (local.get $b)

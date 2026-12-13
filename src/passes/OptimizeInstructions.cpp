@@ -2569,23 +2569,27 @@ struct OptimizeInstructions
 
     if (auto* replace = curr->vec->dynCast<SIMDReplace>()) {
       if (replace->op == lane.replace) {
+        if (replace->vec->type == Type::unreachable ||
+            replace->value->type == Type::unreachable) {
+          return;
+        }
         if (curr->index != replace->index) {
           // extract_lane N (replace_lane M vec x)  =>  extract_lane N vec
-          if (!effects(replace->value).hasUnremovableSideEffects()) {
-            curr->vec = replace->vec;
-            return replaceCurrent(curr);
+          curr->vec = replace->vec;
+          if (effects(replace->value).hasUnremovableSideEffects()) {
+            Builder builder(*getModule());
+            return replaceCurrent(
+              getResultOfFirst(curr, builder.makeDrop(replace->value)));
           }
+          return replaceCurrent(curr);
         } else if (auto* value =
                      makeExtractedLaneValue(curr->op, replace->value)) {
           // extract_lane N (replace_lane N vec x)  =>  x
           //
-          // vec executes right before x, so if we cannot remove it we can keep
-          // it in a drop.
-          if (effects(replace->vec).hasUnremovableSideEffects()) {
-            Builder builder(*getModule());
-            value = builder.makeSequence(builder.makeDrop(replace->vec), value);
-          }
-          return replaceCurrent(value);
+          // vec executes right before x, so preserve any unremovable effects in
+          // vec before returning x.
+          return replaceCurrent(
+            getDroppedChildrenAndAppend(replace->vec, value));
         }
       }
     }
