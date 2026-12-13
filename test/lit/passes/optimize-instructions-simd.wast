@@ -401,16 +401,43 @@
 
   ;; CHECK:      (func $replace-overwrite-effect (type $15) (param $v v128) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
-  ;; CHECK-NEXT:   (f32x4.replace_lane 1
+  ;; CHECK-NEXT:   (block (result v128)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call $effect-f32)
+  ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (local.get $v)
-  ;; CHECK-NEXT:    (call $effect-f32)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (local.get $b)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $replace-overwrite-effect (param $v v128) (param $b f32) (result v128)
+    ;; Reorder and drop an overwritten side-effectful lane write when vec can
+    ;; reorder.
     (f32x4.replace_lane 1
       (f32x4.replace_lane 1 (local.get $v) (call $effect-f32))
+      (local.get $b)
+    )
+  )
+
+  ;; CHECK:      (func $replace-overwrite-effect-no-reorder (type $16) (param $b f32) (result v128)
+  ;; CHECK-NEXT:  (local $1 v128)
+  ;; CHECK-NEXT:  (f32x4.replace_lane 1
+  ;; CHECK-NEXT:   (block (result v128)
+  ;; CHECK-NEXT:    (local.set $1
+  ;; CHECK-NEXT:     (call $effect-v128)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (call $effect-f32)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $b)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $replace-overwrite-effect-no-reorder (param $b f32) (result v128)
+    ;; Stash the vector in a local when vec and overwritten value cannot reorder.
+    (f32x4.replace_lane 1
+      (f32x4.replace_lane 1 (call $effect-v128) (call $effect-f32))
       (local.get $b)
     )
   )
@@ -432,7 +459,7 @@
     )
   )
 
-  ;; CHECK:      (func $replace-overwrite-mismatch (type $16) (param $v v128) (param $a i32) (param $b f32) (result v128)
+  ;; CHECK:      (func $replace-overwrite-mismatch (type $17) (param $v v128) (param $a i32) (param $b f32) (result v128)
   ;; CHECK-NEXT:  (f32x4.replace_lane 1
   ;; CHECK-NEXT:   (i8x16.replace_lane 1
   ;; CHECK-NEXT:    (local.get $v)

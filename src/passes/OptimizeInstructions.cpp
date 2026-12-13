@@ -2602,9 +2602,18 @@ struct OptimizeInstructions
 
     // replace_lane N (replace_lane N vec x) y  =>  replace_lane N vec y
     if (auto* inner = curr->vec->dynCast<SIMDReplace>()) {
-      if (inner->op == curr->op && inner->index == curr->index &&
-          !effects(inner->value).hasUnremovableSideEffects()) {
-        curr->vec = inner->vec;
+      if (inner->op == curr->op && inner->index == curr->index) {
+        if (inner->vec->type == Type::unreachable ||
+            inner->value->type == Type::unreachable) {
+          return;
+        }
+        if (effects(inner->value).hasUnremovableSideEffects()) {
+          Builder builder(*getModule());
+          curr->vec =
+            getResultOfFirst(inner->vec, builder.makeDrop(inner->value));
+        } else {
+          curr->vec = inner->vec;
+        }
         return replaceCurrent(curr);
       }
     }
