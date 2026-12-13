@@ -1294,8 +1294,8 @@ Result<> IRBuilder::visitEnd() {
       fixLoopWithInput(
         loop, scope.branchLabel, scope.inputType, scope.inputLocals);
     } else {
-      // Any branch needing extra output trampolines uses `branchLabel`, so
-      // `outputLabels` must be empty when `branchLabel` was not used.
+      // No branches require a trampoline (either the loop has no inputs or all
+      // branches to it were lowered directly), so use the body and label as-is.
       assert(scope.outputLabels.empty());
       loop->body = *expr;
       loop->name = scope.label;
