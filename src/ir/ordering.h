@@ -70,8 +70,7 @@ inline Expression* getResultOfFirst(Expression* first,
 
   if (!neverReorder) {
     EffectAnalyzer firstEffects(passOptions, *wasm, first);
-    if (!firstEffects.orderedBefore(secondEffects) &&
-        !secondEffects.orderedBefore(firstEffects)) {
+    if (!firstEffects.orderedBefore(secondEffects)) {
       return builder.makeSequence(second, first);
     }
   }
