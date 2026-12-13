@@ -1480,8 +1480,7 @@ struct OptimizeInstructions
         // The call_ref is not reached; leave this for DCE.
         return;
       }
-      curr->operands.back() =
-        getResultOfFirst(lastOperand, builder.makeDrop(curr->target));
+      curr->operands.back() = getResultOfFirst(lastOperand, curr->target);
       replaceCurrent(builder.makeCall(
         ref->func, curr->operands, curr->type, curr->isReturn));
       return;
@@ -1848,8 +1847,7 @@ struct OptimizeInstructions
             select->ifFalse->type != Type::unreachable) {
           ref = builder.makeSequence(
             builder.makeDrop(select->ifTrue),
-            getResultOfFirst(select->ifFalse,
-                             builder.makeDrop(select->condition)));
+            getResultOfFirst(select->ifFalse, select->condition));
           return false;
         }
         if (flowsOutNull(select->ifFalse) &&
@@ -2119,11 +2117,11 @@ struct OptimizeInstructions
         auto order = curr->ref->type.getHeapType().isShared()
                        ? curr->order
                        : MemoryOrder::Unordered;
-        replaceCurrent(builder.makeStructGet(
-          curr->index,
-          getResultOfFirst(curr->ref, builder.makeDrop(curr->value)),
-          order,
-          curr->type));
+        replaceCurrent(
+          builder.makeStructGet(curr->index,
+                                getResultOfFirst(curr->ref, curr->value),
+                                order,
+                                curr->type));
         return;
       }
     }
@@ -3750,7 +3748,7 @@ private:
           // past the condition. If there are side effects that force us to use
           // a scratch local, then it is probably worth the extra local to
           // execute the value expression once instead of twice.
-          return getResultOfFirst(ifTrue, builder.makeDrop(c));
+          return getResultOfFirst(ifTrue, c);
         }
         // Otherwise, check if the values are identical, but we would have to
         // keep both. In this case the benefit is less, so we only optimize if

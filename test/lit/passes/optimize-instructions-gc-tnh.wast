@@ -377,17 +377,7 @@
 
   ;; TNH:      (func $select.arm.null (type $4) (param $x i32) (param $ref (ref $struct))
   ;; TNH-NEXT:  (struct.set $struct 0
-  ;; TNH-NEXT:   (block (result (ref $struct))
-  ;; TNH-NEXT:    (block
-  ;; TNH-NEXT:     (drop
-  ;; TNH-NEXT:      (ref.null none)
-  ;; TNH-NEXT:     )
-  ;; TNH-NEXT:     (drop
-  ;; TNH-NEXT:      (local.get $x)
-  ;; TNH-NEXT:     )
-  ;; TNH-NEXT:    )
-  ;; TNH-NEXT:    (local.get $ref)
-  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:   (local.get $ref)
   ;; TNH-NEXT:   (i32.const 1)
   ;; TNH-NEXT:  )
   ;; TNH-NEXT:  (struct.set $struct 0
@@ -395,12 +385,7 @@
   ;; TNH-NEXT:    (drop
   ;; TNH-NEXT:     (ref.null none)
   ;; TNH-NEXT:    )
-  ;; TNH-NEXT:    (block (result (ref $struct))
-  ;; TNH-NEXT:     (drop
-  ;; TNH-NEXT:      (local.get $x)
-  ;; TNH-NEXT:     )
-  ;; TNH-NEXT:     (local.get $ref)
-  ;; TNH-NEXT:    )
+  ;; TNH-NEXT:    (local.get $ref)
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:   (i32.const 2)
   ;; TNH-NEXT:  )
@@ -443,10 +428,100 @@
     )
   )
 
+  ;; TNH:      (func $select.arm.null.unreachable.cond (type $10) (param $ref (ref $struct))
+  ;; TNH-NEXT:  (block ;; (replaces unreachable StructSet we can't emit)
+  ;; TNH-NEXT:   (drop
+  ;; TNH-NEXT:    (block
+  ;; TNH-NEXT:     (drop
+  ;; TNH-NEXT:      (ref.null none)
+  ;; TNH-NEXT:     )
+  ;; TNH-NEXT:     (block
+  ;; TNH-NEXT:      (drop
+  ;; TNH-NEXT:       (local.get $ref)
+  ;; TNH-NEXT:      )
+  ;; TNH-NEXT:      (unreachable)
+  ;; TNH-NEXT:     )
+  ;; TNH-NEXT:    )
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:   (drop
+  ;; TNH-NEXT:    (i32.const 1)
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:   (unreachable)
+  ;; TNH-NEXT:  )
+  ;; TNH-NEXT:  (block ;; (replaces unreachable StructSet we can't emit)
+  ;; TNH-NEXT:   (drop
+  ;; TNH-NEXT:    (block
+  ;; TNH-NEXT:     (drop
+  ;; TNH-NEXT:      (local.get $ref)
+  ;; TNH-NEXT:     )
+  ;; TNH-NEXT:     (block
+  ;; TNH-NEXT:      (drop
+  ;; TNH-NEXT:       (ref.null none)
+  ;; TNH-NEXT:      )
+  ;; TNH-NEXT:      (drop
+  ;; TNH-NEXT:       (unreachable)
+  ;; TNH-NEXT:      )
+  ;; TNH-NEXT:     )
+  ;; TNH-NEXT:    )
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:   (drop
+  ;; TNH-NEXT:    (i32.const 2)
+  ;; TNH-NEXT:   )
+  ;; TNH-NEXT:   (unreachable)
+  ;; TNH-NEXT:  )
+  ;; TNH-NEXT: )
+  ;; NO_TNH:      (func $select.arm.null.unreachable.cond (type $10) (param $ref (ref $struct))
+  ;; NO_TNH-NEXT:  (block ;; (replaces unreachable StructSet we can't emit)
+  ;; NO_TNH-NEXT:   (drop
+  ;; NO_TNH-NEXT:    (select
+  ;; NO_TNH-NEXT:     (ref.null none)
+  ;; NO_TNH-NEXT:     (local.get $ref)
+  ;; NO_TNH-NEXT:     (unreachable)
+  ;; NO_TNH-NEXT:    )
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:   (drop
+  ;; NO_TNH-NEXT:    (i32.const 1)
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:   (unreachable)
+  ;; NO_TNH-NEXT:  )
+  ;; NO_TNH-NEXT:  (block ;; (replaces unreachable StructSet we can't emit)
+  ;; NO_TNH-NEXT:   (drop
+  ;; NO_TNH-NEXT:    (select
+  ;; NO_TNH-NEXT:     (local.get $ref)
+  ;; NO_TNH-NEXT:     (ref.null none)
+  ;; NO_TNH-NEXT:     (unreachable)
+  ;; NO_TNH-NEXT:    )
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:   (drop
+  ;; NO_TNH-NEXT:    (i32.const 2)
+  ;; NO_TNH-NEXT:   )
+  ;; NO_TNH-NEXT:   (unreachable)
+  ;; NO_TNH-NEXT:  )
+  ;; NO_TNH-NEXT: )
+  (func $select.arm.null.unreachable.cond (param $ref (ref $struct))
+    ;; A condition that becomes unreachable before refinalize must be preserved
+    ;; even under TNH rather than dropped as a removable trap.
+    (struct.set $struct 0
+      (select (result (ref null $struct))
+        (ref.null none)
+        (local.get $ref)
+        (struct.get $struct 0 (ref.null none))
+      )
+      (i32.const 1)
+    )
+    (struct.set $struct 0
+      (select (result (ref null $struct))
+        (local.get $ref)
+        (ref.null none)
+        (struct.get $struct 0 (ref.null none))
+      )
+      (i32.const 2)
+    )
+  )
+
   ;; TNH:      (func $select.arm.null.effects (type $void)
   ;; TNH-NEXT:  (local $temp i32)
   ;; TNH-NEXT:  (local $1 (ref (exact $struct)))
-  ;; TNH-NEXT:  (local $2 (ref (exact $struct)))
   ;; TNH-NEXT:  (struct.set $struct 0
   ;; TNH-NEXT:   (block (result (ref (exact $struct)))
   ;; TNH-NEXT:    (local.set $1
@@ -483,18 +558,10 @@
   ;; TNH-NEXT:      (ref.null none)
   ;; TNH-NEXT:     )
   ;; TNH-NEXT:    )
-  ;; TNH-NEXT:    (block (result (ref (exact $struct)))
-  ;; TNH-NEXT:     (local.set $2
-  ;; TNH-NEXT:      (struct.new $struct
-  ;; TNH-NEXT:       (local.tee $temp
-  ;; TNH-NEXT:        (i32.const 1)
-  ;; TNH-NEXT:       )
-  ;; TNH-NEXT:      )
+  ;; TNH-NEXT:    (struct.new $struct
+  ;; TNH-NEXT:     (local.tee $temp
+  ;; TNH-NEXT:      (i32.const 1)
   ;; TNH-NEXT:     )
-  ;; TNH-NEXT:     (drop
-  ;; TNH-NEXT:      (local.get $temp)
-  ;; TNH-NEXT:     )
-  ;; TNH-NEXT:     (local.get $2)
   ;; TNH-NEXT:    )
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:   (i32.const 2)
@@ -647,7 +714,7 @@
     )
   )
 
-  ;; TNH:      (func $set-get-cast (type $10) (param $ref structref) (param $n i32)
+  ;; TNH:      (func $set-get-cast (type $11) (param $ref structref) (param $n i32)
   ;; TNH-NEXT:  (drop
   ;; TNH-NEXT:   (struct.get $struct 0
   ;; TNH-NEXT:    (ref.cast (ref $struct)
@@ -693,7 +760,7 @@
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $set-get-cast (type $10) (param $ref structref) (param $n i32)
+  ;; NO_TNH:      (func $set-get-cast (type $11) (param $ref structref) (param $n i32)
   ;; NO_TNH-NEXT:  (drop
   ;; NO_TNH-NEXT:   (struct.get $struct 0
   ;; NO_TNH-NEXT:    (ref.cast (ref $struct)
@@ -865,7 +932,7 @@
     )
   )
 
-  ;; TNH:      (func $cast-to-bottom (type $11) (param $ref (ref any)) (param $nullable-ref anyref)
+  ;; TNH:      (func $cast-to-bottom (type $12) (param $ref (ref any)) (param $nullable-ref anyref)
   ;; TNH-NEXT:  (drop
   ;; TNH-NEXT:   (unreachable)
   ;; TNH-NEXT:  )
@@ -879,7 +946,7 @@
   ;; TNH-NEXT:   (ref.null none)
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $cast-to-bottom (type $11) (param $ref (ref any)) (param $nullable-ref anyref)
+  ;; NO_TNH:      (func $cast-to-bottom (type $12) (param $ref (ref any)) (param $nullable-ref anyref)
   ;; NO_TNH-NEXT:  (drop
   ;; NO_TNH-NEXT:   (unreachable)
   ;; NO_TNH-NEXT:  )
@@ -926,7 +993,7 @@
     )
   )
 
-  ;; TNH:      (func $null.cast-other.effects (type $12) (param $x (ref null $struct))
+  ;; TNH:      (func $null.cast-other.effects (type $13) (param $x (ref null $struct))
   ;; TNH-NEXT:  (local $i i32)
   ;; TNH-NEXT:  (struct.set $struct 0
   ;; TNH-NEXT:   (local.get $x)
@@ -943,7 +1010,7 @@
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $null.cast-other.effects (type $12) (param $x (ref null $struct))
+  ;; NO_TNH:      (func $null.cast-other.effects (type $13) (param $x (ref null $struct))
   ;; NO_TNH-NEXT:  (local $i i32)
   ;; NO_TNH-NEXT:  (struct.set $struct 0
   ;; NO_TNH-NEXT:   (ref.as_non_null
@@ -1173,19 +1240,19 @@
   (func $get-i32 (result i32)
     (unreachable)
   )
-  ;; TNH:      (func $get-ref (type $13) (result (ref $struct))
+  ;; TNH:      (func $get-ref (type $14) (result (ref $struct))
   ;; TNH-NEXT:  (unreachable)
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $get-ref (type $13) (result (ref $struct))
+  ;; NO_TNH:      (func $get-ref (type $14) (result (ref $struct))
   ;; NO_TNH-NEXT:  (unreachable)
   ;; NO_TNH-NEXT: )
   (func $get-ref (result (ref $struct))
     (unreachable)
   )
-  ;; TNH:      (func $get-null (type $14) (result nullref)
+  ;; TNH:      (func $get-null (type $15) (result nullref)
   ;; TNH-NEXT:  (unreachable)
   ;; TNH-NEXT: )
-  ;; NO_TNH:      (func $get-null (type $14) (result nullref)
+  ;; NO_TNH:      (func $get-null (type $15) (result nullref)
   ;; NO_TNH-NEXT:  (unreachable)
   ;; NO_TNH-NEXT: )
   (func $get-null (result (ref null none))
