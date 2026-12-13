@@ -51,6 +51,8 @@
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "pass.h"
+#include "passes/opt-utils.h"
+#include "passes/pass-utils.h"
 #include "support/hash.h"
 #include "support/index.h"
 #include "support/mixed_arena.h"
@@ -214,6 +216,10 @@ struct FunctionInfo {
   // Whether this function can never return normally (e.g. always traps/throws
   // or loops, is marked @binaryen.noreturn, or has an uninhabitable result).
   bool neverReturns = false;
+
+  // Whether this function was modified during optimization and may need
+  // post-pass function optimization.
+  bool modified = false;
 };
 
 // Analysis results and call graph information for a tree of related function
@@ -254,6 +260,10 @@ struct RootFuncTypeInfo {
 };
 
 struct DAE2 : public Pass {
+  bool optimizeFuncs = false;
+
+  DAE2(bool optimizeFuncs = false) : optimizeFuncs(optimizeFuncs) {}
+
   // This pass changes locals and parameters.
   bool invalidatesDWARF() override { return true; }
 
@@ -1118,6 +1128,7 @@ struct Optimizer
         getCurrent()->type != Type::unreachable) {
       funcInfo->refinalize = true;
     }
+    funcInfo->modified = true;
     Super::replaceCurrent(rep);
   }
 
@@ -1153,6 +1164,7 @@ struct Optimizer
 
     bool hasNewNonNullableLocal = false;
     if (hasRemovedParam || hasRemovedResult) {
+      funcInfo->modified = true;
       // Remove the parameters and replace them with scratch locals. Map the
       // indices of removed params to their types and names so we can create
       // properly typed and named scratch locals later.
@@ -1745,6 +1757,18 @@ void DAE2::optimize() {
   Refinalizer(*this).run(getPassRunner(), wasm);
 
   TIME(std::cerr << "  refinalize: " << timer.lastElapsed() << "\n");
+
+  if (optimizeFuncs) {
+    PassUtils::FuncSet worthOptimizing;
+    for (Index i = 0; i < wasm->functions.size(); ++i) {
+      if (funcInfos[i].modified) {
+        worthOptimizing.insert(wasm->functions[i].get());
+      }
+    }
+    if (!worthOptimizing.empty()) {
+      OptUtils::optimizeAfterInlining(worthOptimizing, wasm, getPassRunner());
+    }
+  }
 }
 
 // Generate new (possibly optimized) types for each unreferenced function so
@@ -2025,6 +2049,7 @@ void DAE2::collectStats() {
 
 } // anonymous namespace
 
-Pass* createDAE2Pass() { return new DAE2(); }
+Pass* createDAE2Pass() { return new DAE2(false); }
+Pass* createDAE2OptimizingPass() { return new DAE2(true); }
 
 } // namespace wasm
