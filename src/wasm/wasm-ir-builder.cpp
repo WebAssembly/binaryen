@@ -1294,6 +1294,8 @@ Result<> IRBuilder::visitEnd() {
       fixLoopWithInput(
         loop, scope.branchLabel, scope.inputType, scope.inputLocals);
     } else {
+      // Any branch needing extra output trampolines uses `branchLabel`, so
+      // `outputLabels` must be empty when `branchLabel` was not used.
       assert(scope.outputLabels.empty());
       loop->body = *expr;
       loop->name = scope.label;
@@ -1634,34 +1636,20 @@ Result<> IRBuilder::makeBreak(Index label,
     auto name = getLabelName(label, LabelUse::DirectLoop);
     CHECK_ERR(name);
 
-    // Find the last input that is not a no-op self-assignment so it can be
-    // written directly into its target local without an extra temporary. All
-    // earlier modified inputs are evaluated into temporaries first so later
-    // inputs cannot observe overwritten input locals or leave them modified if
-    // a later input branches or throws out.
-    auto isSelfGet = [&](size_t i) {
-      auto* get = (*inputs)[i]->dynCast<LocalGet>();
-      return get && get->index == inputLocals[i];
-    };
-    size_t lastModified = inputs->size();
-    for (size_t i = inputs->size(); i > 0; --i) {
-      if (!isSelfGet(i - 1)) {
-        lastModified = i - 1;
-        break;
-      }
-    }
-
+    // Pairs of (loop input local, temporary scratch local) for earlier inputs
+    // that must be stashed before modifying any loop input local, so later
+    // inputs cannot observe overwritten values or leave them modified if they
+    // branch or throw out.
     std::vector<std::pair<Index, Index>> pendingCopies;
     for (size_t i = 0; i < inputs->size(); ++i) {
-      if (isSelfGet(i)) {
-        continue;
-      }
-      if (i < lastModified) {
+      if (i + 1 < inputs->size()) {
         auto tmp = addScratchLocal(inputType[i]);
         CHECK_ERR(tmp);
         pushSynthetic(builder.makeLocalSet(*tmp, (*inputs)[i]));
         pendingCopies.emplace_back(inputLocals[i], *tmp);
       } else {
+        // The last input can be written directly once all earlier inputs have
+        // been evaluated into temporaries.
         pushSynthetic(builder.makeLocalSet(inputLocals[i], (*inputs)[i]));
       }
     }

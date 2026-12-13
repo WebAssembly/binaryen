@@ -654,6 +654,9 @@
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (loop $label
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (local.get $scratch)
+  ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (br $label)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
@@ -690,9 +693,10 @@
     end
   )
 
-  ;; CHECK:      (func $loop-branch-multivalue-invariant (type $3)
+  ;; CHECK:      (func $loop-branch-multivalue (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local $scratch_1 i64)
+  ;; CHECK-NEXT:  (local $scratch_2 i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:  )
@@ -700,18 +704,25 @@
   ;; CHECK-NEXT:   (i64.const 1)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (loop $label
+  ;; CHECK-NEXT:   (local.set $scratch_2
+  ;; CHECK-NEXT:    (local.get $scratch)
+  ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (local.set $scratch_1
   ;; CHECK-NEXT:    (i64.add
   ;; CHECK-NEXT:     (local.get $scratch_1)
   ;; CHECK-NEXT:     (i64.const 2)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (local.get $scratch_2)
+  ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (br $label)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  (func $loop-branch-multivalue-invariant
-    ;; Loop parameters passed back unchanged on an unconditional br skip both
-    ;; temporary locals and redundant self-assignments.
+  (func $loop-branch-multivalue
+    ;; Updating multiple loop parameters on an unconditional br avoids a
+    ;; trampoline block by stashing earlier inputs in temporary locals before
+    ;; assigning the loop input locals.
     i32.const 0
     i64.const 1
     loop (param i32 i64)
