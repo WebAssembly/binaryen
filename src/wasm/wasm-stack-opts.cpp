@@ -348,13 +348,13 @@ void StackIROptimizer::local2Stack() {
               optimized = true;
               break;
             }
-            // Within the same scope, we can also convert a multi-use or
+            // Within the same block, we can also convert a multi-use or
             // non-removable set into a local.tee. Threading tees across block
             // boundaries via block parameters was measured not to be worth the
             // type signature overhead in practice.
-            if (set->index == get->index &&
-                (state.scopeStack.empty() ||
-                 state.scopeStack.back().beginInstIndex <= setIndex)) {
+            bool sameBlock = state.scopeStack.empty() ||
+                             state.scopeStack.back().beginInstIndex <= setIndex;
+            if (set->index == get->index && sameBlock) {
               auto& sets = state.localGraph.getSets(get);
               if (sets.size() == 1 && *sets.begin() == set) {
                 // Other uses remain (or a non-nullable set cannot be removed),
