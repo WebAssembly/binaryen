@@ -1713,7 +1713,8 @@
   ;; CHECK-NEXT: )
   (func $local-to-stack-tee-cross-block (param $x i32) (result i32)
     ;; Multi-use local.sets are not threaded into local.tees across block
-    ;; boundaries, avoiding extra block parameter signatures.
+    ;; boundaries; doing so would require block parameters, whose type signature
+    ;; overhead was measured not to be worth it in practice.
     (local $temp i32)
     (local.set $temp
       (call $local-to-stack

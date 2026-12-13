@@ -699,6 +699,9 @@ private:
   Index getNumConsumedValues(StackInst* inst);
   bool
   hasOnlyActiveInfluence(LocalSet* set, LocalGet* get, Local2StackState& state);
+  bool isSingleUseSetGetPair(Index setIndex,
+                             Index getIndex,
+                             Local2StackState& state);
   // If `replacementTeeIndex` is specified, that instruction will be rewritten
   // into a `local.tee` that initializes the local for the rest of its scope.
   bool canRemoveSet(Index setIndex,

@@ -328,48 +328,47 @@ void StackIROptimizer::local2Stack() {
               continue;
             }
             auto* set = insts[setIndex]->origin->cast<LocalSet>();
-            if (set->index == get->index) {
+            if (set->index == get->index &&
+                isSingleUseSetGetPair(setIndex, getIndex, state)) {
+              // Do it! The set and the get can go away, the proper
+              // value is on the stack.
+#if STACK_OPT_DEBUG
+              std::cout << "  stackify the get\n";
+#endif
+              insts[setIndex] = nullptr;
+              insts[getIndex] = nullptr;
+              state.erasedGets.insert(get);
+              // Continuing on from here, replace this on the stack
+              // with a null, representing a regular value. We
+              // keep possible values above us active - they may
+              // be optimized later, as they would be pushed after
+              // us, and used before us, so there is no conflict.
+              values[j] = null;
+              threadSetAcrossBlocks(setIndex, get->type, state);
+              optimized = true;
+              break;
+            }
+            // Within the same scope, we can also convert a multi-use or
+            // non-removable set into a local.tee. Threading tees across block
+            // boundaries via block parameters was measured not to be worth the
+            // type signature overhead in practice.
+            if (set->index == get->index &&
+                (state.scopeStack.empty() ||
+                 state.scopeStack.back().beginInstIndex <= setIndex)) {
               auto& sets = state.localGraph.getSets(get);
               if (sets.size() == 1 && *sets.begin() == set) {
-                bool crossesBlock =
-                  !state.scopeStack.empty() &&
-                  state.scopeStack.back().beginInstIndex > setIndex;
-                if (hasOnlyActiveInfluence(set, get, state) &&
-                    canRemoveSet(setIndex, getIndex, getIndex + 1)) {
-                  // Do it! The set and the get can go away, the proper
-                  // value is on the stack.
+                // Other uses remain (or a non-nullable set cannot be removed),
+                // so turn the set into a local.tee and eliminate this get.
 #if STACK_OPT_DEBUG
-                  std::cout << "  stackify the get\n";
+                std::cout << "  tee the set\n";
 #endif
-                  insts[setIndex] = nullptr;
-                  insts[getIndex] = nullptr;
-                  state.erasedGets.insert(get);
-                  // Continuing on from here, replace this on the stack
-                  // with a null, representing a regular value. We
-                  // keep possible values above us active - they may
-                  // be optimized later, as they would be pushed after
-                  // us, and used before us, so there is no conflict.
-                  values[j] = null;
-                  threadSetAcrossBlocks(setIndex, get->type, state);
-                  optimized = true;
-                  break;
-                }
-                if (!crossesBlock) {
-                  // Other uses remain (or a non-nullable set cannot be
-                  // removed), but within the same scope we can turn the set
-                  // into a local.tee and eliminate this get without adding a
-                  // block parameter signature.
-#if STACK_OPT_DEBUG
-                  std::cout << "  tee the set\n";
-#endif
-                  insts[setIndex]->origin = Builder(wasm).makeLocalTee(
-                    set->index, set->value, get->type);
-                  insts[getIndex] = nullptr;
-                  state.erasedGets.insert(get);
-                  values[j] = null;
-                  optimized = true;
-                  break;
-                }
+                insts[setIndex]->origin =
+                  Builder(wasm).makeLocalTee(set->index, set->value, get->type);
+                insts[getIndex] = nullptr;
+                state.erasedGets.insert(get);
+                values[j] = null;
+                optimized = true;
+                break;
               }
             }
             // We failed here. Can we look some more?
@@ -767,6 +766,25 @@ bool StackIROptimizer::hasOnlyActiveInfluence(LocalSet* set,
     }
   }
   return found;
+}
+
+// Check that `set` at `setIndex` and `get` at `getIndex` form a single-use
+// def-use pair whose removal preserves non-nullable local validation.
+bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
+                                             Index getIndex,
+                                             Local2StackState& state) {
+  auto* set = insts[setIndex]->origin->cast<LocalSet>();
+  auto* get = insts[getIndex]->origin->cast<LocalGet>();
+  auto& sets = state.localGraph.getSets(get);
+  if (sets.size() != 1 || *sets.begin() != set) {
+    return false;
+  }
+  if (!hasOnlyActiveInfluence(set, get, state)) {
+    return false;
+  }
+  // Only the single `local.get` at `getIndex` is removed with `setIndex`, so
+  // pass the half-open range `[getIndex, getIndex + 1)`.
+  return canRemoveSet(setIndex, getIndex, getIndex + 1);
 }
 
 // Given a local.set (or local.tee) at |setIndex| and a half-open range
