@@ -610,6 +610,9 @@ private:
   // Checks if a function is a callRef* import (call-ref or call-ref-catch).
   bool isCallRefImport(Name func);
 
+  // Check if a function can be modded (mutated etc.).
+  bool isModdable(Function* func);
+
   // Pick a start function.
   Name pickStart();
 

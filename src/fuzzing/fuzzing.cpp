@@ -1632,10 +1632,9 @@ void TranslateToFuzzReader::processFunctions() {
   // function, at most, so once we do we remove it from here.
   std::vector<Function*> moddable;
 
-  // Defined initial functions are moddable (skip our hashMemory helper so it is
-  // not wrapped in an invoker or mutated to trap on callers).
+  // Add all moddable functions.
   for (auto& func : wasm.functions) {
-    if (!func->imported() && func->name != hashMemoryName) {
+    if (isModdable(func.get())) {
       moddable.push_back(func.get());
     }
   }
@@ -1732,7 +1731,7 @@ void TranslateToFuzzReader::processFunctions() {
         auto& exp = wasm.exports[i];
         if (exp->kind == ExternalKind::Function && upTo(RESOLUTION) < chance) {
           auto* func = wasm.getFunction(*exp->getInternalName());
-          if (!func->imported() && func->name != hashMemoryName) {
+          if (isModdable(func)) {
             auto* call =
               builder.makeCall(pick(noParamsOrResultFuncs), {}, Type::none);
             func->body = builder.makeSequence(call, func->body);
@@ -1769,7 +1768,7 @@ void TranslateToFuzzReader::processFunctions() {
   // At the very end, add hang limit checks (so no modding can override them).
   if (fuzzParams.HANG_LIMIT > 0) {
     for (auto& func : wasm.functions) {
-      if (!func->imported() && func->name != hashMemoryName) {
+      if (isModdable(func.get())) {
         addHangLimitChecks(func.get());
       }
     }
@@ -7162,6 +7161,12 @@ bool TranslateToFuzzReader::isCallRefImport(Name target) {
   }
   return func->imported() && func->module == "fuzzing-support" &&
          func->base.startsWith("call-ref");
+}
+
+bool TranslateToFuzzReader::isModdable(Function* func) {
+  // Imports cannot be modded, and the hash memory function has a specific form
+  // that ensures it scans all of memory and notices changes.
+  return !func->imported() && func->name != hashMemoryName;
 }
 
 Name TranslateToFuzzReader::pickStart() {
