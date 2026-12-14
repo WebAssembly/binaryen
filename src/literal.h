@@ -377,8 +377,6 @@ public:
 
   static uint32_t NaNPayload(float f);
   static uint64_t NaNPayload(double f);
-  static float setQuietNaN(float f);
-  static double setQuietNaN(double f);
 
   static void printFloat(std::ostream& o, float f);
   static void printDouble(std::ostream& o, double d);
