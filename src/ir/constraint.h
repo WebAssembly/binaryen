@@ -29,6 +29,7 @@
 #define wasm_ir_constraint_h
 
 #include <compare>
+#include <type_traits>
 #include <variant>
 
 #include "ir/abstract.h"
@@ -41,9 +42,25 @@
 
 namespace wasm::constraint {
 
-// A term in a constraint, either a local index or literal value.
-struct Term : public std::variant<Index, Literal> {
-  auto operator<=>(const Term&) const = default;
+// A term in a constraint: a local index, literal value, or type.
+struct Term : public std::variant<Index, Literal, Type> {
+  bool operator==(const Term&) const = default;
+  std::strong_ordering operator<=>(const Term& other) const {
+    if (auto cmp = index() <=> other.index(); cmp != 0) {
+      return cmp;
+    }
+    return std::visit(
+      [&]<typename T>(const T& arg) {
+        if constexpr (std::is_same_v<T, Type>) {
+          // As in Literal::operator<=>, getID() is not deterministic between
+          // runs for compound types.
+          return arg.getID() <=> std::get<Type>(other).getID();
+        } else {
+          return arg <=> std::get<T>(other);
+        }
+      },
+      *this);
+  }
 };
 
 // A constraint: some operation and some value, like "is equal to 17" or "is
