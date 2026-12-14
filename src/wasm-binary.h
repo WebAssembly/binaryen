@@ -1270,6 +1270,10 @@ enum ASTNodes {
   StringSliceWTF = 0x9c,
   StringCompare = 0xa8,
   StringFromCodePoint = 0xa9,
+  // Not in stringref specification. Corresponds to JS string builtin
+  // from_char_code. The stringref proposal is not active, so we don't need to
+  // worry about compatibility.
+  StringFromCharCode = 0xab,
   StringNewWTF16Array = 0xb1,
   StringEncodeWTF16Array = 0xb3,
   StringNewLossyUTF8Array = 0xb4,
@@ -1508,8 +1512,10 @@ public:
   void writeType(Type type);
 
   // Writes an arbitrary heap type, which may be indexed or one of the
-  // basic types like funcref.
-  void writeHeapType(HeapType type, Exactness exact);
+  // basic types like funcref. When generalize is true, types not supported by
+  // the enabled features are generalized to their top types (e.g. noextern to
+  // extern without GC).
+  void writeHeapType(HeapType type, Exactness exact, bool generalize = true);
   // Writes an indexed heap type. Note that this is encoded differently than a
   // general heap type because it does not allow negative values for basic heap
   // types.

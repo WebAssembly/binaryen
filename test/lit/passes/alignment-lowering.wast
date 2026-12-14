@@ -543,22 +543,18 @@
  ;; CHECK-NEXT:    (local.set $0
  ;; CHECK-NEXT:     (i32.const 4)
  ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (i32.shr_s
- ;; CHECK-NEXT:     (i32.shl
- ;; CHECK-NEXT:      (i32.or
- ;; CHECK-NEXT:       (i32.load8_u
+ ;; CHECK-NEXT:    (i32.extend16_s
+ ;; CHECK-NEXT:     (i32.or
+ ;; CHECK-NEXT:      (i32.load8_u
+ ;; CHECK-NEXT:       (local.get $0)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (i32.shl
+ ;; CHECK-NEXT:       (i32.load8_u offset=1
  ;; CHECK-NEXT:        (local.get $0)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (i32.shl
- ;; CHECK-NEXT:        (i32.load8_u offset=1
- ;; CHECK-NEXT:         (local.get $0)
- ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (i32.const 8)
- ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (i32.const 8)
  ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (i32.const 16)
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (i32.const 16)
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
@@ -577,22 +573,18 @@
  ;; CHECK-NEXT:    (local.set $1
  ;; CHECK-NEXT:     (i32.const 4)
  ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (i32.shr_s
- ;; CHECK-NEXT:     (i32.shl
- ;; CHECK-NEXT:      (i32.or
- ;; CHECK-NEXT:       (i32.load8_u offset=100
+ ;; CHECK-NEXT:    (i32.extend16_s
+ ;; CHECK-NEXT:     (i32.or
+ ;; CHECK-NEXT:      (i32.load8_u offset=100
+ ;; CHECK-NEXT:       (local.get $1)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (i32.shl
+ ;; CHECK-NEXT:       (i32.load8_u offset=101
  ;; CHECK-NEXT:        (local.get $1)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (i32.shl
- ;; CHECK-NEXT:        (i32.load8_u offset=101
- ;; CHECK-NEXT:         (local.get $1)
- ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (i32.const 8)
- ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (i32.const 8)
  ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (i32.const 16)
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (i32.const 16)
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
@@ -865,22 +857,18 @@
  ;; CHECK-NEXT:     (local.set $10
  ;; CHECK-NEXT:      (i32.const 28)
  ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (i32.shr_s
- ;; CHECK-NEXT:      (i32.shl
- ;; CHECK-NEXT:       (i32.or
- ;; CHECK-NEXT:        (i32.load8_u
+ ;; CHECK-NEXT:     (i32.extend16_s
+ ;; CHECK-NEXT:      (i32.or
+ ;; CHECK-NEXT:       (i32.load8_u
+ ;; CHECK-NEXT:        (local.get $10)
+ ;; CHECK-NEXT:       )
+ ;; CHECK-NEXT:       (i32.shl
+ ;; CHECK-NEXT:        (i32.load8_u offset=1
  ;; CHECK-NEXT:         (local.get $10)
  ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:        (i32.shl
- ;; CHECK-NEXT:         (i32.load8_u offset=1
- ;; CHECK-NEXT:          (local.get $10)
- ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:         (i32.const 8)
- ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (i32.const 8)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (i32.const 16)
  ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (i32.const 16)
  ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
