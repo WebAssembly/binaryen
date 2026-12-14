@@ -73,16 +73,14 @@
   ;; STACK-IR-NEXT:  i32.add
   ;; STACK-IR-NEXT:  drop
   ;; STACK-IR-NEXT:  call $get-i64
-  ;; STACK-IR-NEXT:  local.set $keep_i64
-  ;; STACK-IR-NEXT:  local.get $keep_i64
+  ;; STACK-IR-NEXT:  local.tee $keep_i64
   ;; STACK-IR-NEXT:  local.get $keep_i64
   ;; STACK-IR-NEXT:  i64.add
   ;; STACK-IR-NEXT:  drop
   ;; STACK-IR-NEXT:  call $get-f32
   ;; STACK-IR-NEXT:  drop
   ;; STACK-IR-NEXT:  call $get-i32
-  ;; STACK-IR-NEXT:  local.set $keep_i32
-  ;; STACK-IR-NEXT:  local.get $keep_i32
+  ;; STACK-IR-NEXT:  local.tee $keep_i32
   ;; STACK-IR-NEXT:  local.get $keep_i32
   ;; STACK-IR-NEXT:  i32.mul
   ;; STACK-IR-NEXT:  drop
@@ -107,24 +105,22 @@
   ;; RTRIP-NEXT:    (local.get $p)
   ;; RTRIP-NEXT:   )
   ;; RTRIP-NEXT:  )
-  ;; RTRIP-NEXT:  (local.set $keep_i64
-  ;; RTRIP-NEXT:   (call $get-i64)
-  ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT:  (drop
   ;; RTRIP-NEXT:   (i64.add
-  ;; RTRIP-NEXT:    (local.get $keep_i64)
+  ;; RTRIP-NEXT:    (local.tee $keep_i64
+  ;; RTRIP-NEXT:     (call $get-i64)
+  ;; RTRIP-NEXT:    )
   ;; RTRIP-NEXT:    (local.get $keep_i64)
   ;; RTRIP-NEXT:   )
   ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT:  (drop
   ;; RTRIP-NEXT:   (call $get-f32)
   ;; RTRIP-NEXT:  )
-  ;; RTRIP-NEXT:  (local.set $keep_i32
-  ;; RTRIP-NEXT:   (call $get-i32)
-  ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT:  (drop
   ;; RTRIP-NEXT:   (i32.mul
-  ;; RTRIP-NEXT:    (local.get $keep_i32)
+  ;; RTRIP-NEXT:    (local.tee $keep_i32
+  ;; RTRIP-NEXT:     (call $get-i32)
+  ;; RTRIP-NEXT:    )
   ;; RTRIP-NEXT:    (local.get $keep_i32)
   ;; RTRIP-NEXT:   )
   ;; RTRIP-NEXT:  )

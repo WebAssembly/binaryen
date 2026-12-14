@@ -340,8 +340,7 @@
   ;; CHECK-NEXT:  (local $d f64)
   ;; CHECK-NEXT:  local.get $d
   ;; CHECK-NEXT:  call $f64-to-int
-  ;; CHECK-NEXT:  local.set $i
-  ;; CHECK-NEXT:  local.get $i
+  ;; CHECK-NEXT:  local.tee $i
   ;; CHECK-NEXT:  f64.convert_i32_s
   ;; CHECK-NEXT:  local.set $d
   ;; CHECK-NEXT:  local.get $i
@@ -1169,11 +1168,10 @@
   ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack
-  ;; CHECK-NEXT:  local.set $temp
+  ;; CHECK-NEXT:  local.tee $temp
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  drop
-  ;; CHECK-NEXT:  local.get $temp
   ;; CHECK-NEXT:  local.get $temp
   ;; CHECK-NEXT:  i32.add
   ;; CHECK-NEXT: )
@@ -1276,11 +1274,10 @@
   ;; CHECK-NEXT:  drop
   ;; CHECK-NEXT:  i32.const 3
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
-  ;; CHECK-NEXT:  local.set $temp2
+  ;; CHECK-NEXT:  local.tee $temp2
   ;; CHECK-NEXT:  i32.const 4
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  drop
-  ;; CHECK-NEXT:  local.get $temp2
   ;; CHECK-NEXT:  local.get $temp2
   ;; CHECK-NEXT:  i32.add
   ;; CHECK-NEXT: )
@@ -1302,11 +1299,10 @@
   ;; CHECK-NEXT:  (local $temp1 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
-  ;; CHECK-NEXT:  local.set $temp1
+  ;; CHECK-NEXT:  local.tee $temp1
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  drop
-  ;; CHECK-NEXT:  local.get $temp1
   ;; CHECK-NEXT:  local.get $temp1
   ;; CHECK-NEXT:  i32.add
   ;; CHECK-NEXT:  drop
@@ -1571,6 +1567,174 @@
       (call $local-to-stack (i32.const 3))
       (i32.add
         (call $local-to-stack (i32.const 4))
+        (local.get $temp)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $local-to-stack-tee (type $6) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  local.tee $temp
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  i32.add
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-tee (param $x i32) (result i32)
+    ;; A multi-use local.set followed by a local.get converts to a local.tee
+    ;; while leaving later reads intact.
+    (local $temp i32)
+    (local.set $temp
+      (call $local-to-stack
+        (local.get $x)
+      )
+    )
+    (i32.add
+      (local.get $temp)
+      (local.get $temp)
+    )
+  )
+
+  ;; CHECK:      (func $local-to-stack-tee-intervening (type $6) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  local.tee $temp
+  ;; CHECK-NEXT:  i32.const 1
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  drop
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  i32.add
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-tee-intervening (param $x i32) (result i32)
+    ;; A multi-use local.set separated from its first local.get by intervening
+    ;; stack-neutral code still converts to local.tee. Unlike the previous test,
+    ;; this can only be handled in StackIR.
+    (local $temp i32)
+    (local.set $temp
+      (call $local-to-stack
+        (local.get $x)
+      )
+    )
+    (drop
+      (call $local-to-stack
+        (i32.const 1)
+      )
+    )
+    (i32.add
+      (local.get $temp)
+      (local.get $temp)
+    )
+  )
+
+  ;; CHECK:      (func $local-to-stack-tee-symmetric (type $6) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  local.tee $temp
+  ;; CHECK-NEXT:  i32.const 1
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  i32.add
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  i32.add
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-tee-symmetric (param $x i32) (result i32)
+    ;; A multi-use local.set with one intervening value converts to local.tee
+    ;; when the first get is consumed by a symmetric op.
+    (local $temp i32)
+    (local.set $temp
+      (call $local-to-stack
+        (local.get $x)
+      )
+    )
+    (i32.add
+      (i32.add
+        (call $local-to-stack
+          (i32.const 1)
+        )
+        (local.get $temp)
+      )
+      (local.get $temp)
+    )
+  )
+
+  ;; CHECK:      (func $local-to-stack-tee-clobbered (type $6) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  local.set $temp
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  if
+  ;; CHECK-NEXT:   i32.const 42
+  ;; CHECK-NEXT:   local.set $temp
+  ;; CHECK-NEXT:  end
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  local.get $temp
+  ;; CHECK-NEXT:  i32.add
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-tee-clobbered (param $x i32) (result i32)
+    ;; An intervening conditional overwrite prevents converting the initial
+    ;; local.set into local.tee because more than one set reaches the get.
+    (local $temp i32)
+    (local.set $temp
+      (call $local-to-stack
+        (local.get $x)
+      )
+    )
+    (if
+      (local.get $x)
+      (then
+        (local.set $temp
+          (i32.const 42)
+        )
+      )
+    )
+    (i32.add
+      (local.get $temp)
+      (local.get $temp)
+    )
+  )
+
+  ;; CHECK:      (func $local-to-stack-tee-cross-block (type $6) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $temp i32)
+  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  call $local-to-stack
+  ;; CHECK-NEXT:  local.set $temp
+  ;; CHECK-NEXT:  block $b (result i32)
+  ;; CHECK-NEXT:   local.get $x
+  ;; CHECK-NEXT:   i32.eqz
+  ;; CHECK-NEXT:   if
+  ;; CHECK-NEXT:    i32.const 0
+  ;; CHECK-NEXT:    br $b
+  ;; CHECK-NEXT:   end
+  ;; CHECK-NEXT:   local.get $temp
+  ;; CHECK-NEXT:   local.get $temp
+  ;; CHECK-NEXT:   i32.add
+  ;; CHECK-NEXT:  end
+  ;; CHECK-NEXT: )
+  (func $local-to-stack-tee-cross-block (param $x i32) (result i32)
+    ;; Multi-use local.sets are not threaded into local.tees across block
+    ;; boundaries; doing so would require block parameters, whose type signature
+    ;; overhead was measured not to be worth it in practice.
+    (local $temp i32)
+    (local.set $temp
+      (call $local-to-stack
+        (local.get $x)
+      )
+    )
+    (block $b (result i32)
+      (if
+        (i32.eqz
+          (local.get $x)
+        )
+        (then
+          (br $b
+            (i32.const 0)
+          )
+        )
+      )
+      (i32.add
+        (local.get $temp)
         (local.get $temp)
       )
     )
@@ -2088,8 +2252,7 @@
   ;; CHECK-NEXT:  block $exit (type $6) (param i32) (result i32)
   ;; CHECK-NEXT:   loop $loop (type $6) (param i32) (result i32)
   ;; CHECK-NEXT:    call $local-to-stack
-  ;; CHECK-NEXT:    local.set $next
-  ;; CHECK-NEXT:    local.get $next
+  ;; CHECK-NEXT:    local.tee $next
   ;; CHECK-NEXT:    i32.const 100
   ;; CHECK-NEXT:    i32.gt_s
   ;; CHECK-NEXT:    if
@@ -2708,8 +2871,7 @@
   ;; CHECK:      (func $local-to-stack-loop-param-intervening-read-no (type $10) (param $init i32) (param $limit i32) (result i32)
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $init
-  ;; CHECK-NEXT:  local.set $x
-  ;; CHECK-NEXT:  local.get $x
+  ;; CHECK-NEXT:  local.tee $x
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  drop
   ;; CHECK-NEXT:  block $exit

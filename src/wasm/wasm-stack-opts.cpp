@@ -348,6 +348,27 @@ void StackIROptimizer::local2Stack() {
               optimized = true;
               break;
             }
+            // Within the same scope, we can also convert a multi-use or
+            // non-removable set into a local.tee. Threading tees across block
+            // boundaries via block parameters was measured not to be worth the
+            // type signature overhead in practice.
+            bool sameScope = state.scopeStack.empty() ||
+                             state.scopeStack.back().beginInstIndex <= setIndex;
+            if (set->index == get->index && sameScope) {
+              auto& sets = state.localGraph.getSets(get);
+              if (sets.size() == 1 && *sets.begin() == set) {
+#if STACK_OPT_DEBUG
+                std::cout << "  tee the set\n";
+#endif
+                insts[setIndex]->origin =
+                  Builder(wasm).makeLocalTee(set->index, set->value, get->type);
+                insts[getIndex] = nullptr;
+                state.erasedGets.insert(get);
+                values[j] = null;
+                optimized = true;
+                break;
+              }
+            }
             // We failed here. Can we look some more?
             if (j == 0) {
               break;
