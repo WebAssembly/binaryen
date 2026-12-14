@@ -1854,7 +1854,8 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
       //      (i32.const ..value2..)
       //    )
       //  )
-      // TODO: consider also looking at <= etc. and not just eq
+      // Also supports i32.eqz, i32.le_u, i32.lt_u, and trailing i32.ge_u /
+      // i32.gt_u.
       void tablify(Block* block) {
         auto& list = block->list;
         if (list.size() <= 1) {
@@ -1872,47 +1873,80 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
         // this is high, we allow larger ranges.
         const uint32_t NUM_TO_RANGE_FACTOR = 3;
 
-        // check if the input is a proper br_if on an i32.eq of a condition
-        // value to a const, and the const is in the proper range,
-        // [0-int32_max), to avoid overflow concerns. returns the br_if if so,
-        // or nullptr otherwise
-        auto getProperBrIf = [](Expression* curr) -> Break* {
+        struct RangeInfo {
+          uint32_t lo;
+          uint32_t hi;
+          // True for i32.ge_u / i32.gt_u: covers [lo, UINT32_MAX].
+          bool unboundedUpper = false;
+        };
+
+        // Check if the input is a proper br_if on an i32.eq / i32.eqz /
+        // unsigned range comparison of a condition value to a const, and
+        // return its matched RangeInfo, or std::nullopt otherwise.
+        auto getProperBrIfRange =
+          [&](Expression* curr) -> std::optional<RangeInfo> {
           auto* br = curr->dynCast<Break>();
           if (!br) {
-            return nullptr;
+            return std::nullopt;
           }
           if (!br->condition || br->value) {
-            return nullptr;
+            return std::nullopt;
           }
           if (br->type != Type::none) {
             // no value, so can be unreachable or none. ignore unreachable ones,
             // dce will clean it up
-            return nullptr;
+            return std::nullopt;
           }
           auto* condition = br->condition;
           // Also support eqz, which is the same as == 0.
           if (auto* unary = condition->dynCast<Unary>()) {
             if (unary->op == EqZInt32) {
-              return br;
+              return RangeInfo{0, 0, false};
             }
-            return nullptr;
+            return std::nullopt;
           }
           auto* binary = condition->dynCast<Binary>();
           if (!binary) {
-            return nullptr;
-          }
-          if (binary->op != EqInt32) {
-            return nullptr;
+            return std::nullopt;
           }
           auto* c = binary->right->dynCast<Const>();
           if (!c) {
-            return nullptr;
+            return std::nullopt;
           }
           uint32_t value = c->value.geti32();
-          if (value >= uint32_t(std::numeric_limits<int32_t>::max())) {
-            return nullptr;
+          switch (binary->op) {
+            case EqInt32:
+              if (value < uint32_t(std::numeric_limits<int32_t>::max())) {
+                return RangeInfo{value, value, false};
+              }
+              return std::nullopt;
+            case LeUInt32:
+              if (value <= MAX_RANGE) {
+                return RangeInfo{0, value, false};
+              }
+              return std::nullopt;
+            case LtUInt32:
+              if (value > 0 && value - 1 <= MAX_RANGE) {
+                return RangeInfo{0, value - 1, false};
+              }
+              return std::nullopt;
+            case GeUInt32:
+              if (value <= MAX_RANGE + 1) {
+                return RangeInfo{value, value, true};
+              }
+              return std::nullopt;
+            case GtUInt32:
+              if (value <= MAX_RANGE) {
+                return RangeInfo{value + 1, value + 1, true};
+              }
+              return std::nullopt;
+            default:
+              return std::nullopt;
           }
-          return br;
+        };
+
+        auto getProperBrIf = [&getProperBrIfRange](Expression* curr) -> Break* {
+          return getProperBrIfRange(curr) ? curr->cast<Break>() : nullptr;
         };
 
         // check if the input is a proper br_if
@@ -1934,27 +1968,15 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
           }
         };
 
-        // returns the constant value, as a uint32_t
-        auto getProperBrIfConstant =
-          [&getProperBrIf](Expression* curr) -> uint32_t {
-          auto* condition = getProperBrIf(curr)->condition;
-          if (auto* binary = condition->dynCast<Binary>()) {
-            return binary->right->cast<Const>()->value.geti32();
-          } else if ([[maybe_unused]] auto* unary =
-                       condition->dynCast<Unary>()) {
-            assert(unary->op == EqZInt32);
-            return 0;
-          } else {
-            WASM_UNREACHABLE("invalid br_if condition");
-          }
-        };
         Index start = 0;
         while (start < list.size() - 1) {
-          auto* conditionValue = getProperBrIfConditionValue(list[start]);
-          if (!conditionValue) {
+          auto firstRange = getProperBrIfRange(list[start]);
+          if (!firstRange || firstRange->unboundedUpper) {
             start++;
             continue;
           }
+          auto* conditionValue = getProperBrIfConditionValue(list[start]);
+          assert(conditionValue);
           // If the first condition value is a tee, that is ok, so long as the
           // others afterwards are gets of the value that is tee'd.
           LocalGet get;
@@ -1970,36 +1992,58 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
             start++;
             continue;
           }
-          // look for a "run" of br_ifs with all the same conditionValue, and
-          // having unique constants (an overlapping constant could be handled,
-          // just the first branch is taken, but we can't remove the other br_if
-          // (it may be the only branch keeping a block reachable), which may
-          // make this bad for code size.
+          // Look for a "run" of br_ifs with all the same conditionValue, where
+          // each bounded element contributes at least one new value (an
+          // overlapping or shadowed br_if cannot be removed if it is the only
+          // branch keeping a block reachable). An unbounded upper check
+          // (ge_u/gt_u) may terminate the run when min == 0.
           Index end = start + 1;
           std::unordered_set<uint32_t> usedConstants;
-          usedConstants.insert(getProperBrIfConstant(list[start]));
+          for (uint32_t v = firstRange->lo; v <= firstRange->hi; v++) {
+            usedConstants.insert(v);
+          }
+          uint32_t min = firstRange->lo;
+          uint32_t max = firstRange->hi;
+          Break* trailingUnbounded = nullptr;
+          uint32_t trailingLo = 0;
           while (end < list.size() &&
                  ExpressionAnalyzer::equal(
                    getProperBrIfConditionValue(list[end]), conditionValue)) {
-            if (!usedConstants.insert(getProperBrIfConstant(list[end]))
-                   .second) {
-              // this constant already appeared
+            auto rangeInfo = *getProperBrIfRange(list[end]);
+            if (rangeInfo.unboundedUpper) {
+              // Only safe when min == 0 so X - min does not wrap values < min
+              // into the br_table default.
+              if (min != 0) {
+                break;
+              }
+              trailingUnbounded = getProperBrIf(list[end]);
+              trailingLo = rangeInfo.lo;
+              end++;
               break;
             }
+            bool addedNew = false;
+            for (uint32_t v = rangeInfo.lo; v <= rangeInfo.hi; v++) {
+              if (usedConstants.insert(v).second) {
+                addedNew = true;
+              }
+            }
+            if (!addedNew) {
+              // All values in this range were already covered earlier.
+              break;
+            }
+            min = std::min(min, rangeInfo.lo);
+            max = std::max(max, rangeInfo.hi);
             end++;
           }
           auto num = end - start;
           if (num >= 2 && num >= MIN_NUM) {
-            // we found a suitable range, [start, end), containing more than 1
-            // element. let's see if it's worth it
-            auto min = getProperBrIfConstant(list[start]);
-            auto max = min;
-            for (Index i = start + 1; i < end; i++) {
-              auto* curr = list[i];
-              min = std::min(min, getProperBrIfConstant(curr));
-              max = std::max(max, getProperBrIfConstant(curr));
-            }
-            uint32_t range = max - min;
+            // We found a suitable range, [start, end), containing more than 1
+            // element. Let's see if it's worth it.
+            uint32_t effectiveMax =
+              (trailingUnbounded && trailingLo > 0)
+                ? std::max(max, trailingLo - 1)
+                : max;
+            uint32_t range = effectiveMax - min;
             // decision time
             if (range <= MAX_RANGE && range <= num * NUM_TO_RANGE_FACTOR) {
               // great! let's do this
@@ -2016,17 +2060,17 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
                   break;
                 }
               }
-              std::vector<Name> table;
-              for (Index i = start; i < end; i++) {
+              std::vector<Name> table(range + 1, defaultName);
+              Index boundedEnd = trailingUnbounded ? end - 1 : end;
+              for (Index i = start; i < boundedEnd; i++) {
                 auto name = getProperBrIf(list[i])->name;
-                auto index = getProperBrIfConstant(list[i]);
-                index -= min;
-                while (table.size() <= index) {
-                  table.push_back(defaultName);
+                auto r = *getProperBrIfRange(list[i]);
+                for (uint32_t v = r.lo; v <= r.hi; v++) {
+                  uint32_t index = v - min;
+                  if (table[index] == defaultName) {
+                    table[index] = name;
+                  }
                 }
-                // we should have made sure there are no overlaps
-                assert(table[index] == defaultName);
-                table[index] = name;
               }
               Builder builder(*getModule());
               // the table and condition are offset by the min
@@ -2036,15 +2080,37 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
                 newCondition = builder.makeBinary(
                   SubInt32, newCondition, builder.makeConst(int32_t(min)));
               }
-              list[end - 1] = builder.makeBlock(
-                defaultName,
-                builder.makeSwitch(table, defaultName, newCondition));
+              if (trailingUnbounded) {
+                assert(min == 0);
+                for (uint32_t idx = trailingLo; idx < table.size(); idx++) {
+                  if (table[idx] == defaultName) {
+                    table[idx] = trailingUnbounded->name;
+                  }
+                }
+                bool hasGap =
+                  std::any_of(table.begin(), table.end(), [&](Name n) {
+                    return n == defaultName;
+                  });
+                auto* sw = builder.makeSwitch(
+                  table, trailingUnbounded->name, newCondition);
+                if (hasGap) {
+                  list[end - 1] = builder.makeBlock(defaultName, sw);
+                  needUniqify = true;
+                } else {
+                  list[end - 1] = sw;
+                  refinalize = true;
+                }
+              } else {
+                list[end - 1] = builder.makeBlock(
+                  defaultName,
+                  builder.makeSwitch(table, defaultName, newCondition));
+                // the defaultName may exist elsewhere in this function,
+                // uniquify it later
+                needUniqify = true;
+              }
               for (Index i = start; i < end - 1; i++) {
                 ExpressionManipulator::nop(list[i]);
               }
-              // the defaultName may exist elsewhere in this function,
-              // uniquify it later
-              needUniqify = true;
             }
           }
           start = end;
