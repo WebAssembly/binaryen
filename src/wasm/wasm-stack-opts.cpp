@@ -357,8 +357,6 @@ void StackIROptimizer::local2Stack() {
             if (set->index == get->index && sameScope) {
               auto& sets = state.localGraph.getSets(get);
               if (sets.size() == 1 && *sets.begin() == set) {
-                // Other uses remain (or a non-nullable set cannot be removed),
-                // so turn the set into a local.tee and eliminate this get.
 #if STACK_OPT_DEBUG
                 std::cout << "  tee the set\n";
 #endif
