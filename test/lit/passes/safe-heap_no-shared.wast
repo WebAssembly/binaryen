@@ -131,14 +131,10 @@
 ;; CHECK-NEXT:    (unreachable)
 ;; CHECK-NEXT:   )
 ;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (i32.shr_s
-;; CHECK-NEXT:   (i32.shl
-;; CHECK-NEXT:    (i32.atomic.load8_u
-;; CHECK-NEXT:     (local.get $2)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:    (i32.const 24)
+;; CHECK-NEXT:  (i32.extend8_s
+;; CHECK-NEXT:   (i32.atomic.load8_u
+;; CHECK-NEXT:    (local.get $2)
 ;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (i32.const 24)
 ;; CHECK-NEXT:  )
 ;; CHECK-NEXT: )
 
@@ -355,14 +351,10 @@
 ;; CHECK-NEXT:    (call $alignfault)
 ;; CHECK-NEXT:   )
 ;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (i32.shr_s
-;; CHECK-NEXT:   (i32.shl
-;; CHECK-NEXT:    (i32.atomic.load16_u
-;; CHECK-NEXT:     (local.get $2)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:    (i32.const 16)
+;; CHECK-NEXT:  (i32.extend16_s
+;; CHECK-NEXT:   (i32.atomic.load16_u
+;; CHECK-NEXT:    (local.get $2)
 ;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (i32.const 16)
 ;; CHECK-NEXT:  )
 ;; CHECK-NEXT: )
 
@@ -766,14 +758,10 @@
 ;; CHECK-NEXT:    (unreachable)
 ;; CHECK-NEXT:   )
 ;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (i64.shr_s
-;; CHECK-NEXT:   (i64.shl
-;; CHECK-NEXT:    (i64.atomic.load8_u
-;; CHECK-NEXT:     (local.get $2)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:    (i64.const 56)
+;; CHECK-NEXT:  (i64.extend8_s
+;; CHECK-NEXT:   (i64.atomic.load8_u
+;; CHECK-NEXT:    (local.get $2)
 ;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (i64.const 56)
 ;; CHECK-NEXT:  )
 ;; CHECK-NEXT: )
 
@@ -990,14 +978,10 @@
 ;; CHECK-NEXT:    (call $alignfault)
 ;; CHECK-NEXT:   )
 ;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (i64.shr_s
-;; CHECK-NEXT:   (i64.shl
-;; CHECK-NEXT:    (i64.atomic.load16_u
-;; CHECK-NEXT:     (local.get $2)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:    (i64.const 48)
+;; CHECK-NEXT:  (i64.extend16_s
+;; CHECK-NEXT:   (i64.atomic.load16_u
+;; CHECK-NEXT:    (local.get $2)
 ;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (i64.const 48)
 ;; CHECK-NEXT:  )
 ;; CHECK-NEXT: )
 
@@ -1321,14 +1305,10 @@
 ;; CHECK-NEXT:    (call $alignfault)
 ;; CHECK-NEXT:   )
 ;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (i64.shr_s
-;; CHECK-NEXT:   (i64.shl
-;; CHECK-NEXT:    (i64.atomic.load32_u
-;; CHECK-NEXT:     (local.get $2)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:    (i64.const 32)
+;; CHECK-NEXT:  (i64.extend32_s
+;; CHECK-NEXT:   (i64.atomic.load32_u
+;; CHECK-NEXT:    (local.get $2)
 ;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (i64.const 32)
 ;; CHECK-NEXT:  )
 ;; CHECK-NEXT: )
 

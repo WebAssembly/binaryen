@@ -2586,7 +2586,14 @@ void BinaryInstWriter::visitRefCast(RefCast* curr) {
       o << U32LEB(BinaryConsts::RefCast);
     }
   }
-  parent.writeHeapType(curr->type.getHeapType(), curr->type.getExactness());
+  // When strings are enabled without GC, we allow ref.cast to string and
+  // noextern to represent lifted JS string casts (since casting null to string
+  // is refinalized to noextern). Do not generalize the target heap type (which
+  // would turn noextern into extern without GC), since generalizing a cast
+  // target changes the cast's semantics and produces an invalid cast without
+  // GC.
+  parent.writeHeapType(
+    curr->type.getHeapType(), curr->type.getExactness(), false);
 }
 
 void BinaryInstWriter::visitRefGetDesc(RefGetDesc* curr) {
@@ -2984,6 +2991,14 @@ void BinaryInstWriter::visitRefAs(RefAs* curr) {
 }
 
 void BinaryInstWriter::visitStringNew(StringNew* curr) {
+  if (curr->ref->type.isBottomRef()) {
+    // This is a bottom type, so this is an array-receiving operation that does
+    // not receive an array. The spec allows this, but V8 does not, see
+    // https://github.com/WebAssembly/stringref/issues/66
+    // For now, just emit an unreachable here as this will definitely trap.
+    emitUnreachable();
+    return;
+  }
   o << static_cast<int8_t>(BinaryConsts::GCPrefix);
   switch (curr->op) {
     case StringNewLossyUTF8Array:
@@ -2994,6 +3009,9 @@ void BinaryInstWriter::visitStringNew(StringNew* curr) {
       break;
     case StringNewFromCodePoint:
       o << U32LEB(BinaryConsts::StringFromCodePoint);
+      break;
+    case StringNewFromCharCode:
+      o << U32LEB(BinaryConsts::StringFromCharCode);
       break;
     default:
       WASM_UNREACHABLE("invalid string.new*");
