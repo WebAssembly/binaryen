@@ -529,41 +529,16 @@ struct OptimizeInstructions
       }
       {
         if (getModule()->features.hasSignExt()) {
-          Const *c1, *c2;
-          Expression* x;
           // i64(x) << 56 >> 56   ==>   i64.extend8_s(x)
           // i64(x) << 48 >> 48   ==>   i64.extend16_s(x)
           // i64(x) << 32 >> 32   ==>   i64.extend32_s(x)
-          if (matches(curr,
-                      binary(ShrSInt64,
-                             binary(ShlInt64, any(&x), i64(&c1)),
-                             i64(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (64 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int64, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int64, x));
-              case 32:
-                return replaceCurrent(builder.makeUnary(ExtendS32Int64, x));
-              default:
-                break;
-            }
-          }
           // i32(x) << 24 >> 24   ==>   i32.extend8_s(x)
           // i32(x) << 16 >> 16   ==>   i32.extend16_s(x)
-          if (matches(curr,
-                      binary(ShrSInt32,
-                             binary(ShlInt32, any(&x), i32(&c1)),
-                             i32(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (32 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int32, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int32, x));
-              default:
-                break;
+          if (auto* x = Bits::getSignExtValue(curr)) {
+            auto keptBits = Bits::getSignExtKeptBits(curr);
+            if (keptBits == 8 || keptBits == 16 || keptBits == 32) {
+              return replaceCurrent(
+                Bits::makeSignExt(x, keptBits / 8, *getModule()));
             }
           }
         }
