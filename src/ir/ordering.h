@@ -29,8 +29,8 @@ namespace wasm {
 //
 //   (second, first)
 //
-// If side effects prevent that, it will use a local to save the value of the
-// first, and return it at the end,
+// If side effects or |neverReorder| prevent that, it will use a local to save
+// the value of the first, and return it at the end,
 //
 //   (temp = first, second, temp)
 //
@@ -43,7 +43,8 @@ inline Expression* getResultOfFirst(Expression* first,
                                     Expression* second,
                                     Function* func,
                                     Module* wasm,
-                                    const PassOptions& passOptions) {
+                                    const PassOptions& passOptions,
+                                    bool neverReorder = false) {
   assert(first->type.isConcrete());
 
   Builder builder(*wasm);
@@ -57,7 +58,8 @@ inline Expression* getResultOfFirst(Expression* first,
     return builder.makeSequence(builder.makeDrop(first), second);
   }
 
-  if (EffectAnalyzer::canReorder(passOptions, *wasm, first, second)) {
+  if (!neverReorder &&
+      EffectAnalyzer::canReorder(passOptions, *wasm, first, second)) {
     return builder.makeSequence(second, first);
   }
 
