@@ -38,6 +38,7 @@ class PassesTest(utils.BinaryenTestCase):
                 'signature-refining',
                 'gto',
                 'cfp',
+                'dae2-optimizing',
             ]
             for pass_ in CLOSED_WORLD_PASSES:
                 if closed_world:
