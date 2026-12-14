@@ -499,8 +499,11 @@
   ;; NO_TNH-NEXT:  )
   ;; NO_TNH-NEXT: )
   (func $select.arm.null.unreachable.cond (param $ref (ref $struct))
-    ;; A condition that becomes unreachable before refinalize must be preserved
-    ;; even under TNH rather than dropped as a removable trap.
+    ;; Even under TNH, preserve a condition that becomes unreachable before
+    ;; refinalize rather than dropping it as a removable trap. Keeping the
+    ;; unreachable type avoids breaking validation when an already-unreachable
+    ;; expression is replaced, and lets later passes eliminate the dead
+    ;; struct.set and propagate unreachability instead of leaving it live.
     (struct.set $struct 0
       (select (result (ref null $struct))
         (ref.null none)
