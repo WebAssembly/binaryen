@@ -635,19 +635,6 @@ uint64_t Literal::NaNPayload(double f) {
   return ~0xfff0000000000000ull & std::bit_cast<uint64_t>(f);
 }
 
-float Literal::setQuietNaN(float f) {
-  assert(std::isnan(f) && "expected a NaN");
-  // An SNaN is a NaN with the most significant fraction bit clear.
-  return std::bit_cast<float>(0x00400000u | std::bit_cast<uint32_t>(f));
-}
-
-double Literal::setQuietNaN(double f) {
-  assert(std::isnan(f) && "expected a NaN");
-  // An SNaN is a NaN with the most significant fraction bit clear.
-  return std::bit_cast<double>(0x0008000000000000ull |
-                               std::bit_cast<uint64_t>(f));
-}
-
 void Literal::printFloat(std::ostream& o, float f) {
   if (std::isnan(f)) {
     const char* sign = std::signbit(f) ? "-" : "";

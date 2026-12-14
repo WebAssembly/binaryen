@@ -2095,8 +2095,12 @@ void WasmBinaryWriter::writeType(Type type) {
   o << S32LEB(ret);
 }
 
-void WasmBinaryWriter::writeHeapType(HeapType type, Exactness exactness) {
-  type = type.asWrittenGivenFeatures(wasm->features);
+void WasmBinaryWriter::writeHeapType(HeapType type,
+                                     Exactness exactness,
+                                     bool generalize) {
+  if (generalize) {
+    type = type.asWrittenGivenFeatures(wasm->features);
+  }
   if (!wasm->features.hasCustomDescriptors()) {
     exactness = Inexact;
   }
@@ -5136,6 +5140,8 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringNew(StringNewWTF16Array);
         case BinaryConsts::StringFromCodePoint:
           return builder.makeStringNew(StringNewFromCodePoint);
+        case BinaryConsts::StringFromCharCode:
+          return builder.makeStringNew(StringNewFromCharCode);
         case BinaryConsts::StringAsWTF16:
           // This turns into nothing because we do not represent stringviews in
           // the IR.
