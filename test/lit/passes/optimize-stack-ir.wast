@@ -1608,7 +1608,8 @@
   ;; CHECK-NEXT: )
   (func $local-to-stack-tee-intervening (param $x i32) (result i32)
     ;; A multi-use local.set separated from its first local.get by intervening
-    ;; stack-neutral code still converts to local.tee.
+    ;; stack-neutral code still converts to local.tee. Unlike the previous test,
+    ;; this can only be handled in StackIR.
     (local $temp i32)
     (local.set $temp
       (call $local-to-stack
