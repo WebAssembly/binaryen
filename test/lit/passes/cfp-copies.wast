@@ -6408,12 +6408,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 511)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (i32.const 511)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -6530,12 +6526,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 511)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (i32.const 511)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -6652,12 +6644,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 131071)
-  ;; CHECK-NEXT:      (i32.const 16)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 16)
+  ;; CHECK-NEXT:    (i32.extend16_s
+  ;; CHECK-NEXT:     (i32.const 131071)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -6774,12 +6762,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 131071)
-  ;; CHECK-NEXT:      (i32.const 16)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 16)
+  ;; CHECK-NEXT:    (i32.extend16_s
+  ;; CHECK-NEXT:     (i32.const 131071)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -6880,12 +6864,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const -1)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (i32.const -1)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -7101,12 +7081,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (global.get $g)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (global.get $g)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -7468,12 +7444,8 @@
   ;; CHECK-NEXT:      (local.get $B)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 255)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (i32.const 255)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -7619,12 +7591,8 @@
   ;; CHECK-NEXT:      (local.get $A)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.shr_s
-  ;; CHECK-NEXT:     (i32.shl
-  ;; CHECK-NEXT:      (i32.const 511)
-  ;; CHECK-NEXT:      (i32.const 24)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (i32.const 24)
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (i32.const 511)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )

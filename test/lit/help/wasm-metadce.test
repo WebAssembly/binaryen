@@ -126,6 +126,10 @@
 ;; CHECK-NEXT:   --dae2                                        Experimental reimplementation of
 ;; CHECK-NEXT:                                                 DAE
 ;; CHECK-EMPTY:
+;; CHECK-NEXT:   --dae2-optimizing                             Experimental reimplementation of
+;; CHECK-NEXT:                                                 DAE, and optimizes where we 
+;; CHECK-NEXT:                                                 removed
+;; CHECK-EMPTY:
 ;; CHECK-NEXT:   --dce                                         removes unreachable code
 ;; CHECK-EMPTY:
 ;; CHECK-NEXT:   --dealign                                     forces all loads and stores to 

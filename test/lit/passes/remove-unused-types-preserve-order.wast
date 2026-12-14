@@ -4,6 +4,8 @@
 ;; RUN:     --remove-unused-types -S -o - | filecheck %s
 ;; RUN: wasm-opt %s -all --closed-world --preserve-type-order \
 ;; RUN:     --remove-unused-types --roundtrip -S -o - | filecheck %s
+;; RUN: wasm-opt %s -all --closed-world --preserve-type-order \
+;; RUN:     --reorder-types-for-testing -S -o - | filecheck %s
 
 (module
   (rec

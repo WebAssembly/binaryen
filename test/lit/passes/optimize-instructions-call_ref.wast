@@ -11,15 +11,18 @@
  ;; CHECK:      (type $none_=>_i32 (func (result i32)))
  (type $none_=>_i32 (func (result i32)))
 
+ ;; CHECK:      (type $struct_=>_none (func (param (ref struct))))
+
  ;; CHECK:      (type $none_=>_none (func))
  (type $none_=>_none (func))
 
- ;; CHECK:      (type $3 (func (param i32)))
-
- ;; CHECK:      (type $struct_=>_none (func (param (ref struct))))
  (type $struct_=>_none (func (param (ref struct))))
 
- ;; CHECK:      (type $5 (func (param i32 i32 i32 (ref $i32_i32_=>_none))))
+ ;; CHECK:      (type $4 (func (param i32)))
+
+ ;; CHECK:      (type $5 (func (param (ref struct) (ref struct))))
+
+ ;; CHECK:      (type $6 (func (param i32 i32 i32 (ref $i32_i32_=>_none))))
 
  ;; CHECK:      (table $table-1 10 (ref null $i32_i32_=>_none))
  (table $table-1 10 (ref null $i32_i32_=>_none))
@@ -61,7 +64,7 @@
   )
  )
 
- ;; CHECK:      (func $fallthrough (type $3) (param $x i32)
+ ;; CHECK:      (func $fallthrough (type $4) (param $x i32)
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (call $foo
  ;; CHECK-NEXT:   (local.tee $x
@@ -128,33 +131,58 @@
  )
 
  ;; CHECK:      (func $fallthrough-non-nullable (type $struct_=>_none) (param $x (ref struct))
- ;; CHECK-NEXT:  (local $1 structref)
  ;; CHECK-NEXT:  (call $fallthrough-non-nullable
  ;; CHECK-NEXT:   (block (result (ref struct))
- ;; CHECK-NEXT:    (local.set $1
- ;; CHECK-NEXT:     (local.get $x)
- ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:    (drop
  ;; CHECK-NEXT:     (block (result (ref $struct_=>_none))
  ;; CHECK-NEXT:      (nop)
  ;; CHECK-NEXT:      (ref.func $fallthrough-non-nullable)
  ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (ref.as_non_null
- ;; CHECK-NEXT:     (local.get $1)
- ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (local.get $x)
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )
  (func $fallthrough-non-nullable (param $x (ref struct))
-  ;; A fallthrough appears here, and in addition the last operand is non-
-  ;; nullable, which means we must be careful when we create a temp local for
-  ;; it: the local should be nullable, and gets of it should use a
-  ;; ref.as_non_null so that we validate.
+  ;; A fallthrough appears here and the last operand is non-nullable, but
+  ;; reordering is safe so no temp local is needed.
   (call_ref $struct_=>_none
    (local.get $x)
    (block (result (ref $struct_=>_none))
     (nop)
+    (ref.func $fallthrough-non-nullable)
+   )
+  )
+ )
+
+ ;; CHECK:      (func $fallthrough-non-nullable-effects (type $5) (param $x (ref struct)) (param $y (ref struct))
+ ;; CHECK-NEXT:  (local $2 (ref struct))
+ ;; CHECK-NEXT:  (call $fallthrough-non-nullable
+ ;; CHECK-NEXT:   (block (result (ref struct))
+ ;; CHECK-NEXT:    (local.set $2
+ ;; CHECK-NEXT:     (local.get $x)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (drop
+ ;; CHECK-NEXT:     (block (result (ref $struct_=>_none))
+ ;; CHECK-NEXT:      (local.set $x
+ ;; CHECK-NEXT:       (local.get $y)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:      (ref.func $fallthrough-non-nullable)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (local.get $2)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $fallthrough-non-nullable-effects (param $x (ref struct)) (param $y (ref struct))
+  ;; When the fallthrough target writes $x, we cannot reorder and must use a
+  ;; non-nullable temp local (whose set dominates its get in the block).
+  (call_ref $struct_=>_none
+   (local.get $x)
+   (block (result (ref $struct_=>_none))
+    (local.set $x
+     (local.get $y)
+    )
     (ref.func $fallthrough-non-nullable)
    )
   )
@@ -230,7 +258,7 @@
   )
  )
 
- ;; CHECK:      (func $call-table-get (type $3) (param $x i32)
+ ;; CHECK:      (func $call-table-get (type $4) (param $x i32)
  ;; CHECK-NEXT:  (call_indirect $table-1 (type $i32_i32_=>_none)
  ;; CHECK-NEXT:   (i32.const 1)
  ;; CHECK-NEXT:   (i32.const 2)
@@ -247,7 +275,7 @@
   )
  )
 
- ;; CHECK:      (func $call_ref-to-select (type $5) (param $x i32) (param $y i32) (param $z i32) (param $f (ref $i32_i32_=>_none))
+ ;; CHECK:      (func $call_ref-to-select (type $6) (param $x i32) (param $y i32) (param $z i32) (param $f (ref $i32_i32_=>_none))
  ;; CHECK-NEXT:  (local $4 i32)
  ;; CHECK-NEXT:  (local $5 i32)
  ;; CHECK-NEXT:  ;;@ file.cpp:20:2

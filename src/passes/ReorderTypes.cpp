@@ -45,6 +45,11 @@ struct ReorderingTypeRewriter : GlobalTypeRewriter {
     : GlobalTypeRewriter(wasm, worldMode), forTesting(forTesting) {}
 
   std::vector<HeapType> getSortedTypes(PredecessorGraph preds) override {
+    if (!wasm.typeIndices.empty()) {
+      // Preserve the original type order instead of reordering by use count.
+      return GlobalTypeRewriter::getSortedTypes(std::move(preds));
+    }
+
     auto numTypes = preds.size();
     std::unordered_map<HeapType, Index> indices;
     for (auto& [type, _] : preds) {

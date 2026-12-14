@@ -437,7 +437,7 @@
  ;; GUFA:      (type $0 (func (param (ref none)) (result i32)))
 
  ;; GUFA:      (table $0 1 funcref)
- ;; O3O3:      (type $0 (func (param (ref none)) (result i32)))
+ ;; O3O3:      (type $0 (func))
 
  ;; O3O3:      (table $0 1 funcref)
  (table $0 1 funcref)
@@ -467,7 +467,7 @@
  ;; GUFA-NEXT:   (unreachable)
  ;; GUFA-NEXT:  )
  ;; GUFA-NEXT: )
- ;; O3O3:      (func $test (type $0) (param $0 (ref none)) (result i32)
+ ;; O3O3:      (func $test (type $0)
  ;; O3O3-NEXT:  (unreachable)
  ;; O3O3-NEXT: )
  (func $test (param $i8 (ref none)) (result i32)
@@ -699,6 +699,11 @@
   ;; NRML-NEXT: )
   ;; GUFA:      (func $f2 (type $f2) (param $0 i32)
   ;; GUFA-NEXT: )
+  ;; O3O3:      (export "test" (func $f2))
+
+  ;; O3O3:      (func $f2 (type $f1)
+  ;; O3O3-NEXT:  (nop)
+  ;; O3O3-NEXT: )
   (func $f2 (type $f2) (param i32))
 
   ;; NRML:      (func $test (type $f1)
@@ -739,11 +744,6 @@
   ;; GUFA-NEXT:   )
   ;; GUFA-NEXT:  )
   ;; GUFA-NEXT: )
-  ;; O3O3:      (export "test" (func $test))
-
-  ;; O3O3:      (func $test (type $f1)
-  ;; O3O3-NEXT:  (nop)
-  ;; O3O3-NEXT: )
   (func $test (export "test")
     ;; This test contains multiple continuation types being written to a contref
     ;; field. GUFA computes their LUB as the non-nullable top continuation type

@@ -38,6 +38,7 @@ Pass* createConstraintAnalysisPass();
 Pass* createDAEPass();
 Pass* createDAEOptimizingPass();
 Pass* createDAE2Pass();
+Pass* createDAE2OptimizingPass();
 Pass* createDataFlowOptsPass();
 Pass* createDeadCodeEliminationPass();
 Pass* createDeInstrumentBranchHintsPass();

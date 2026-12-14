@@ -3149,8 +3149,18 @@ void FunctionValidator::visitRefTest(RefTest* curr) {
 }
 
 void FunctionValidator::visitRefCast(RefCast* curr) {
-  shouldBeTrue(
-    getModule()->features.hasGC(), curr, "ref.cast requires gc [--enable-gc]");
+  // Allow RefCast to string (and to noextern or unreachable, which casts to
+  // string can be refinalized to) when strings are enabled without GC, so
+  // lifted JS string casts validate without requiring GC. Otherwise, RefCast
+  // requires GC to be enabled.
+  bool isStringCast = curr->type.isString() ||
+                      curr->type == Type::unreachable ||
+                      (curr->type.isRef() &&
+                       curr->type.getHeapType().isMaybeShared(HeapType::noext));
+  shouldBeTrue(getModule()->features.hasGC() ||
+                 (isStringCast && getModule()->features.hasStrings()),
+               curr,
+               "ref.cast requires gc [--enable-gc]");
 
   // Require descriptors to be valid even if the ref is unreachable.
   if (curr->desc && curr->desc->type != Type::unreachable) {
@@ -4269,6 +4279,17 @@ void FunctionValidator::visitStringNew(StringNew* curr) {
         !curr->start, curr, "string.from_code_point should not have start");
       shouldBeTrue(
         !curr->end, curr, "string.from_code_point should not have end");
+      return;
+    case StringNewFromCharCode:
+      shouldBeEqualOrFirstIsUnreachable(
+        curr->ref->type,
+        Type(Type::i32),
+        curr,
+        "string.from_char_code char code must be i32");
+      shouldBeTrue(
+        !curr->start, curr, "string.from_char_code should not have start");
+      shouldBeTrue(
+        !curr->end, curr, "string.from_char_code should not have end");
       return;
   }
   WASM_UNREACHABLE("unexpected op");

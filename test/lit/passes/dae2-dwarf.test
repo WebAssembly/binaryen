@@ -1,5 +1,9 @@
 ;; Verify that DAE2 declares DWARF incompatibility and warns when run with -g.
 
 ;; RUN: wasm-opt %S/../binary/dwarf-multivalue.test.wasm -all -g --dae2 -o /dev/null 2>&1 | filecheck %s
+;; RUN: wasm-opt %S/../binary/dwarf-multivalue.test.wasm -all -g --dae2-optimizing -o /dev/null 2>&1 | filecheck %s --check-prefix=OPT
+;; RUN: wasm-opt %S/../binary/dwarf-multivalue.test.wasm -all --closed-world -g -O3 -o /dev/null 2>&1 | filecheck %s --allow-empty --check-prefix=PIPELINE
 
 ;; CHECK: warning: running pass 'dae2' which is not fully compatible with DWARF
+;; OPT: warning: running pass 'dae2-optimizing' which is not fully compatible with DWARF
+;; PIPELINE-NOT: warning: running pass

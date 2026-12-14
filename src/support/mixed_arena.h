@@ -114,9 +114,7 @@ struct MixedArena {
         // otherwise, the cmpxchg updated seen, and we continue to loop
         curr = seen;
       }
-      if (allocated) {
-        delete allocated;
-      }
+      delete allocated;
       return curr->allocSpace(size, align);
     }
     // First, move the current index in the last chunk to an aligned position.
@@ -158,9 +156,7 @@ struct MixedArena {
 
   ~MixedArena() {
     clear();
-    if (next.load()) {
-      delete next.load();
-    }
+    delete next.load();
   }
 };
 

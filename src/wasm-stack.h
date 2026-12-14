@@ -678,16 +678,23 @@ public:
   std::vector<bool> getUsedLocals();
 
 private:
+  struct BlockScope;
+  struct Local2StackState;
+
+  static constexpr Index null = -1;
+
   void dce();
   void vacuum();
   void local2Stack();
   void optimizeTupleTees(LazyLocalGraph& localGraph);
+  void
+  threadSetAcrossBlocks(Index setIndex, Type type, Local2StackState& state);
   void removeUnneededBlocks();
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
   bool isSingleUseSetGetPair(Index setIndex,
                              Index getIndex,
-                             LazyLocalGraph& localGraph);
+                             Local2StackState& state);
   bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
   bool isConsumedBySymmetricOp(Index getIndex);
 };
