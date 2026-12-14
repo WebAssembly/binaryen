@@ -17,6 +17,8 @@
 #ifndef wasm_wasm_stack_h
 #define wasm_wasm_stack_h
 
+#include <optional>
+
 #include "ir/branch-utils.h"
 #include "ir/find_all.h"
 #include "ir/module-utils.h"
@@ -663,16 +665,16 @@ private:
 struct LazyLocalGraph;
 
 class StackIROptimizer {
+  Module& wasm;
   Function* func;
   StackIR& insts;
   const PassOptions& passOptions;
-  FeatureSet features;
 
 public:
-  StackIROptimizer(Function* func,
+  StackIROptimizer(Module& wasm,
+                   Function* func,
                    StackIR& insts,
-                   const PassOptions& passOptions,
-                   FeatureSet features);
+                   const PassOptions& passOptions);
 
   void run();
   std::vector<bool> getUsedLocals();
@@ -689,13 +691,23 @@ private:
   void optimizeTupleTees(LazyLocalGraph& localGraph);
   void
   threadSetAcrossBlocks(Index setIndex, Type type, Local2StackState& state);
+  bool tryParameterizeLoop(Index loopBeginIdx,
+                           std::vector<Index>& values,
+                           Local2StackState& state);
   void removeUnneededBlocks();
   void removeAt(Index i);
   Index getNumConsumedValues(StackInst* inst);
+  bool
+  hasOnlyActiveInfluence(LocalSet* set, LocalGet* get, Local2StackState& state);
   bool isSingleUseSetGetPair(Index setIndex,
                              Index getIndex,
                              Local2StackState& state);
-  bool canRemoveSet(Index setIndex, Index removedStart, Index removedEnd);
+  // If `replacementTeeIndex` is specified, that instruction will be rewritten
+  // into a `local.tee` that initializes the local for the rest of its scope.
+  bool canRemoveSet(Index setIndex,
+                    Index removedStart,
+                    Index removedEnd,
+                    std::optional<Index> replacementTeeIndex = std::nullopt);
   bool isConsumedBySymmetricOp(Index getIndex);
 };
 

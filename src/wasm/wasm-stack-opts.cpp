@@ -22,10 +22,12 @@
 #include <ranges>
 
 #include "ir/branch-utils.h"
+#include "ir/effects.h"
 #include "ir/iteration.h"
 #include "ir/local-graph.h"
 #include "ir/properties.h"
 #include "pass.h"
+#include "wasm-builder.h"
 #include "wasm-stack.h"
 #include "wasm.h"
 
@@ -57,16 +59,19 @@ struct StackIROptimizer::BlockScope {
 
 struct StackIROptimizer::Local2StackState {
   LazyLocalGraph localGraph;
+  // LocalGets already eliminated or rewritten by local2Stack(), used to filter
+  // stale entries out of LocalGraph's set-influence sets without rebuilding it.
+  std::unordered_set<LocalGet*> erasedGets;
   std::vector<BlockScope> scopeStack;
 
   explicit Local2StackState(Function* func) : localGraph(func) {}
 };
 
-StackIROptimizer::StackIROptimizer(Function* func,
+StackIROptimizer::StackIROptimizer(Module& wasm,
+                                   Function* func,
                                    StackIR& insts,
-                                   const PassOptions& passOptions,
-                                   FeatureSet features)
-  : func(func), insts(insts), passOptions(passOptions), features(features) {}
+                                   const PassOptions& passOptions)
+  : wasm(wasm), func(func), insts(insts), passOptions(passOptions) {}
 
 void StackIROptimizer::run() {
   dce();
@@ -238,7 +243,7 @@ void StackIROptimizer::local2Stack() {
     if (inst->isControlFlowBegin()) {
       assert(inst->params == Type::none);
       std::vector<Index> innerValues;
-      if (features.hasMultivalue() && inst->origin->is<Block>()) {
+      if (wasm.features.hasMultivalue() && inst->origin->is<Block>()) {
         // Initialize `innerValues` with the contiguous suffix of candidate
         // LocalSets at the top of the outer stack so inner LocalGets can thread
         // them across Block entry as input parameters. Stop at the first
@@ -251,6 +256,12 @@ void StackIROptimizer::local2Stack() {
           start--;
         }
         innerValues.assign(values.begin() + start, values.end());
+      } else if (wasm.features.hasMultivalue() && inst->origin->is<Loop>() &&
+                 tryParameterizeLoop(instIndex, values, state)) {
+        // Push a placeholder representing the loop parameter passed on entry
+        // and across the backedge so the first instruction inside the loop
+        // observes it on the value stack.
+        innerValues.push_back(null);
       }
       state.scopeStack.push_back({instIndex, std::move(values), {}});
       values = std::move(innerValues);
@@ -326,6 +337,7 @@ void StackIROptimizer::local2Stack() {
 #endif
               insts[setIndex] = nullptr;
               insts[getIndex] = nullptr;
+              state.erasedGets.insert(get);
               // Continuing on from here, replace this on the stack
               // with a null, representing a regular value. We
               // keep possible values above us active - they may
@@ -384,6 +396,199 @@ void StackIROptimizer::threadSetAcrossBlocks(Index setIndex,
       scope.savedValues.erase(savedIt, scope.savedValues.end());
     }
   }
+}
+
+bool StackIROptimizer::tryParameterizeLoop(Index loopBeginIdx,
+                                           std::vector<Index>& values,
+                                           Local2StackState& state) {
+  auto* loopInst = insts[loopBeginIdx];
+  auto* loop = loopInst->origin->cast<Loop>();
+  if (!loop->name.is() || values.empty() || values.back() == null) {
+    return false;
+  }
+
+  // Find the first non-null instruction inside the loop body, which must be
+  // `local.get $localIdx`.
+  LocalGet* bodyGet = nullptr;
+  Index bodyGetIdx = loopBeginIdx + 1;
+  for (; bodyGetIdx < insts.size(); ++bodyGetIdx) {
+    if (insts[bodyGetIdx] != nullptr) {
+      bodyGet = insts[bodyGetIdx]->origin->dynCast<LocalGet>();
+      break;
+    }
+  }
+  if (!bodyGet) {
+    return false;
+  }
+  Index localIdx = bodyGet->index;
+  Type paramType = func->getLocalType(localIdx);
+  if (!paramType.isSingle()) {
+    return false;
+  }
+
+  // Search backwards through the contiguous suffix of candidate sets on top of
+  // `values` for the most recent `local.set $localIdx`.
+  LocalSet* entrySet = nullptr;
+  size_t entryValueIdx = values.size();
+  while (entryValueIdx > 0 && values[entryValueIdx - 1] != null) {
+    --entryValueIdx;
+    auto* set = insts[values[entryValueIdx]]->origin->cast<LocalSet>();
+    if (set->index == localIdx) {
+      entrySet = set;
+      break;
+    }
+  }
+  if (!entrySet) {
+    return false;
+  }
+  Index entrySetIdx = values[entryValueIdx];
+
+  // Scan the loop body to collect all reads of `localIdx` and find the sole
+  // backedge branch to `loop->name`.
+  Index branchUseCount = 0;
+  Index brIdx = Index(-1);
+  SmallVector<LocalGet*, 4> loopGets;
+  for (Index scanIdx = loopBeginIdx + 1; scanIdx < insts.size(); ++scanIdx) {
+    auto* scanInst = insts[scanIdx];
+    if (!scanInst) {
+      continue;
+    }
+    if (scanInst->origin == loop && scanInst->isControlFlowEnd()) {
+      break;
+    }
+    assert(scanInst->origin);
+    if (auto* loopGet = scanInst->origin->dynCast<LocalGet>();
+        loopGet && loopGet->index == localIdx) {
+      loopGets.push_back(loopGet);
+    }
+    // Only inspect `Basic` and `ControlFlowBegin` instructions so `TryTable`
+    // and `Try` delimiters do not double-count scope-name uses.
+    if (scanInst->op == StackInst::Basic || scanInst->isControlFlowBegin()) {
+      BranchUtils::operateOnScopeNameUses(scanInst->origin, [&](Name& name) {
+        if (name == loop->name) {
+          branchUseCount++;
+          brIdx = scanIdx;
+        }
+      });
+    }
+  }
+
+  if (branchUseCount != 1) {
+    return false;
+  }
+  auto* backedgeBreak = insts[brIdx]->origin->dynCast<Break>();
+  if (!backedgeBreak || backedgeBreak->condition) {
+    return false;
+  }
+  assert(!backedgeBreak->value);
+
+  // The immediately preceding instruction before `brIdx` inside the loop body
+  // must be the backedge `local.set $localIdx`.
+  LocalSet* backedgeSet = nullptr;
+  Index backedgeSetIdx = brIdx - 1;
+  for (; backedgeSetIdx > loopBeginIdx; --backedgeSetIdx) {
+    if (insts[backedgeSetIdx] != nullptr) {
+      backedgeSet = insts[backedgeSetIdx]->origin->dynCast<LocalSet>();
+      break;
+    }
+  }
+  if (!backedgeSet || backedgeSet->index != localIdx) {
+    return false;
+  }
+
+  // Verify via LocalGraph that `bodyGet` is only reached by `entrySet` and
+  // `backedgeSet`.
+  auto& sets = state.localGraph.getSets(bodyGet);
+  if (sets.size() != 2 || !sets.contains(entrySet) ||
+      !sets.contains(backedgeSet)) {
+    return false;
+  }
+
+  // If `entrySet` has no other active uses, remove the local operations
+  // completely; otherwise replace the leading `local.get` with `local.tee` so
+  // both `local.set`s are still eliminated. Since `backedgeSet` flows
+  // exclusively through `br $loop` into `bodyGet` (where `entrySet` also
+  // enters), every influence of `backedgeSet` is also an influence of
+  // `entrySet`.
+  bool isSingleUse = hasOnlyActiveInfluence(entrySet, bodyGet, state);
+  assert(!isSingleUse || hasOnlyActiveInfluence(backedgeSet, bodyGet, state));
+
+  // When keeping the write via `local.tee` inside the loop, moving the write
+  // past intervening instructions is unsafe if an external read can observe
+  // `$localIdx` before reaching `bodyGet` (for example via an intervening read,
+  // early exit, or catch handler).
+  if (!isSingleUse) {
+    const auto& entryInfluences = state.localGraph.getSetInfluences(entrySet);
+    size_t activeEntryInfluences =
+      std::ranges::count_if(entryInfluences, [&](auto* infGet) {
+        return !state.erasedGets.contains(infGet);
+      });
+    size_t inLoopEntryInfluences =
+      std::count_if(loopGets.begin(), loopGets.end(), [&](auto* loopGet) {
+        return entryInfluences.contains(loopGet);
+      });
+    // If `entrySet` has active reads outside the loop, moving the write into
+    // the loop's leading `local.tee` is only safe when every intervening
+    // instruction before the loop executes straight through without reading
+    // `$localIdx`, branching out, or throwing to an enclosing handler.
+    if (inLoopEntryInfluences != activeEntryInfluences) {
+      bool inTry =
+        std::ranges::any_of(state.scopeStack, [&](const BlockScope& scope) {
+          auto* origin = insts[scope.beginInstIndex]->origin;
+          return origin->is<Try>() || origin->is<TryTable>();
+        });
+      for (Index scanIdx = entrySetIdx + 1; scanIdx < loopBeginIdx; ++scanIdx) {
+        auto* scanInst = insts[scanIdx];
+        if (!scanInst) {
+          continue;
+        }
+        if (inTry && scanInst->op == StackInst::Basic &&
+            ShallowEffectAnalyzer(passOptions, wasm, scanInst->origin)
+              .throws()) {
+          return false;
+        }
+        if (auto* midGet = scanInst->origin->dynCast<LocalGet>();
+            midGet && midGet->index == localIdx) {
+          return false;
+        }
+        // TODO: We could ignore branches that do not skip the loop, but it
+        // doesn't help much in practice.
+        bool hasBranch = false;
+        BranchUtils::operateOnScopeNameUses(scanInst->origin, [&](Name& name) {
+          if (name.is()) {
+            hasBranch = true;
+          }
+        });
+        if (hasBranch) {
+          return false;
+        }
+      }
+    }
+  }
+
+  if (!canRemoveSet(entrySetIdx,
+                    bodyGetIdx,
+                    bodyGetIdx + 1,
+                    isSingleUse ? std::nullopt : std::optional(bodyGetIdx))) {
+    return false;
+  }
+
+  threadSetAcrossBlocks(entrySetIdx, paramType, state);
+  // Clear `entrySetIdx` and any candidate sets pushed above it on the entry
+  // value stack so none of them can later be threaded past the loop entry.
+  values.resize(entryValueIdx);
+  loopInst->params = paramType;
+  insts[entrySetIdx] = nullptr;
+  insts[backedgeSetIdx] = nullptr;
+  if (isSingleUse) {
+    insts[bodyGetIdx] = nullptr;
+  } else {
+    assert(bodyGet->type == paramType);
+    insts[bodyGetIdx]->origin =
+      Builder(wasm).makeLocalTee(localIdx, bodyGet, paramType);
+  }
+  state.erasedGets.insert(bodyGet);
+  return true;
 }
 
 void StackIROptimizer::optimizeTupleTees(LazyLocalGraph& localGraph) {
@@ -523,6 +728,23 @@ Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
   return ChildIterator(inst->origin).children.size();
 }
 
+// Check that `set` has `get` as its sole active influence so removing the
+// pair preserves validation.
+bool StackIROptimizer::hasOnlyActiveInfluence(LocalSet* set,
+                                              LocalGet* get,
+                                              Local2StackState& state) {
+  bool found = false;
+  for (auto* infGet : state.localGraph.getSetInfluences(set)) {
+    if (!state.erasedGets.contains(infGet)) {
+      if (infGet != get) {
+        return false;
+      }
+      found = true;
+    }
+  }
+  return found;
+}
+
 // Check that `set` at `setIndex` and `get` at `getIndex` form a single-use
 // def-use pair whose removal preserves non-nullable local validation.
 bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
@@ -534,11 +756,9 @@ bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
   if (sets.size() != 1 || *sets.begin() != set) {
     return false;
   }
-  auto& setInfluences = state.localGraph.getSetInfluences(set);
-  if (setInfluences.size() != 1) {
+  if (!hasOnlyActiveInfluence(set, get, state)) {
     return false;
   }
-  assert(*setInfluences.begin() == get);
   // Only the single `local.get` at `getIndex` is removed with `setIndex`, so
   // pass the half-open range `[getIndex, getIndex + 1)`.
   return canRemoveSet(setIndex, getIndex, getIndex + 1);
@@ -569,11 +789,13 @@ bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
 // with it is difficult as this uses StackIR and not BinaryenIR, and it checks
 // a particular set and the gets being removed with it.
 //
-// We are given the index of the set and the half-open range
-// [removedStart, removedEnd) of removed instructions in |insts|.
+// We are given the index of the set, the half-open range
+// [removedStart, removedEnd) of removed instructions in |insts|, and an
+// optional `replacementTeeIndex` where a covering `local.tee` will be inserted.
 bool StackIROptimizer::canRemoveSet(Index setIndex,
                                     Index removedStart,
-                                    Index removedEnd) {
+                                    Index removedEnd,
+                                    std::optional<Index> replacementTeeIndex) {
   // The set must be before the removed instructions.
   assert(setIndex < removedStart);
   assert(removedStart <= removedEnd);
@@ -639,6 +861,16 @@ bool StackIROptimizer::canRemoveSet(Index setIndex,
         covers--;
       }
       coverStack.back() = false;
+    } else if (i == replacementTeeIndex) {
+      // A covering local.tee will be placed here, initializing the local for
+      // the remainder of this scope.
+      if (!coverStack.back()) {
+        covers++;
+        if (currDepth == 0) {
+          return true;
+        }
+        coverStack.back() = true;
+      }
     } else if (auto* otherSet = inst->origin->dynCast<LocalSet>()) {
       // We are covered in this scope henceforth.
       if (otherSet->index == set->index) {
