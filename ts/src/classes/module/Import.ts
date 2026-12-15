@@ -1,11 +1,11 @@
 import {
 	BinaryenObj,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	Type,
 } from "../../constants.ts";

@@ -17,4 +17,4 @@ export {
 	type RelooperBlockRef,
 	Relooper,
 } from "./classes/Relooper.ts";
-export * from "./-deprecations.ts";
+export * from "./_deprecations.ts";

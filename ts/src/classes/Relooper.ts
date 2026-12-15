@@ -1,11 +1,11 @@
 import {
 	BinaryenObj,
-} from "../-pre.ts";
+} from "../_pre.ts";
 import {
 	PTR,
 	i32sToStack,
 	preserveStack,
-} from "../-utils.ts";
+} from "../_utils.ts";
 import type {
 	ExpressionRef,
 } from "../constants.ts";

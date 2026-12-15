@@ -5,7 +5,7 @@
 
 import {
 	BinaryenObj,
-} from "./-pre.ts";
+} from "./_pre.ts";
 
 
 

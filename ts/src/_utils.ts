@@ -10,7 +10,7 @@ import {
 	stackRestore,
 	stackSave,
 	stringToUTF8OnStack,
-} from "./-pre.ts";
+} from "./_pre.ts";
 import type {
 	Type,
 } from "./constants.ts";

@@ -1,12 +1,12 @@
 import * as util from "node:util";
 import {
 	BinaryenObj,
-} from "../-pre.ts";
+} from "../_pre.ts";
 import {
 	PTR,
 	preserveStack,
 	strToStack,
-} from "../-utils.ts";
+} from "../_utils.ts";
 import type {
 	ExpressionRef,
 } from "../constants.ts";

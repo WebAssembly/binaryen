@@ -4,7 +4,7 @@ import {
 	BinaryenObj,
 	UTF8ToString,
 	stackAlloc,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	i8sToStack,
@@ -12,7 +12,7 @@ import {
 	preserveStack,
 	replaceWith,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import {
 	type DataSegmentRef,
 	type ExpressionRef,

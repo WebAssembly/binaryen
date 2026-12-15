@@ -1,10 +1,10 @@
 import {
 	BinaryenObj,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	replaceWith,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	Module,
 } from "../../classes/module/Module.ts";
@@ -22,7 +22,7 @@ import {
 	loadFn,
 	storeFn,
 	unaryFn,
-} from "./-utils.ts";
+} from "./_utils.ts";
 
 
 

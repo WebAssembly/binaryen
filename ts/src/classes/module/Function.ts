@@ -1,14 +1,14 @@
 import {
 	BinaryenObj,
 	UTF8ToString,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	getAllNested,
 	i32sToStack,
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	ExpressionRef,
 	FunctionRef,

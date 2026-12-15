@@ -3,12 +3,12 @@ import {
 	_malloc,
 	BinaryenObj,
 	UTF8ToString,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	DataSegmentRef,
 } from "../../constants.ts";

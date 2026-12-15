@@ -3,13 +3,13 @@ import {
 	_malloc,
 	BinaryenObj,
 	UTF8ToString,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	i32sToStack,
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	ExpressionRef,
 } from "../../constants.ts";

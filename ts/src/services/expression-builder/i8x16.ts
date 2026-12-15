@@ -1,12 +1,12 @@
 import {
 	BinaryenObj,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	i8sToStack,
 	preserveStack,
 	replaceWith,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	Module,
 } from "../../classes/module/Module.ts";
@@ -20,7 +20,7 @@ import {
 	simdReplaceFn,
 	simdShiftFn,
 	unaryFn,
-} from "./-utils.ts";
+} from "./_utils.ts";
 
 
 

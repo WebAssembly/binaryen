@@ -1,11 +1,11 @@
 import {
 	BinaryenObj,
 	UTF8ToString,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import {
 	ExpressionId,
 	type ExpressionRef,

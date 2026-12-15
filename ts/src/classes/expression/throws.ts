@@ -1,14 +1,14 @@
 import {
 	BinaryenObj,
 	UTF8ToString,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	getAllNested,
 	preserveStack,
 	setAllNested,
 	strToStack,
 	type TryTableCatch,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import {
 	ExpressionId,
 	type ExpressionRef,

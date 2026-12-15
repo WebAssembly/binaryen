@@ -10,7 +10,7 @@ import {
 	simdReplaceFn,
 	simdShiftFn,
 	unaryFn,
-} from "./-utils.ts";
+} from "./_utils.ts";
 
 
 

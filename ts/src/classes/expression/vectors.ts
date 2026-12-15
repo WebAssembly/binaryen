@@ -1,10 +1,10 @@
 import {
 	BinaryenObj,
 	stackAlloc,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	preserveStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import {
 	ExpressionId,
 	type ExpressionRef,

@@ -1,6 +1,6 @@
 import {
 	BinaryenObj,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	i32sToStack,
@@ -9,7 +9,7 @@ import {
 	replaceWith,
 	strToStack,
 	type TryTableCatch,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	Module,
 } from "../../classes/module/Module.ts";

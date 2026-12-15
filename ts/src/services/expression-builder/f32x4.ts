@@ -9,7 +9,7 @@ import {
 	simdExtractFn,
 	simdReplaceFn,
 	unaryFn,
-} from "./-utils.ts";
+} from "./_utils.ts";
 
 
 

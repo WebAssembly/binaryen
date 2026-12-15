@@ -1,12 +1,12 @@
 import {
 	BinaryenObj,
 	stackAlloc,
-} from "../../-pre.ts";
+} from "../../_pre.ts";
 import {
 	PTR,
 	preserveStack,
 	strToStack,
-} from "../../-utils.ts";
+} from "../../_utils.ts";
 import type {
 	Module,
 } from "../../classes/module/Module.ts";
