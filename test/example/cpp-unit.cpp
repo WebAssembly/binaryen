@@ -613,6 +613,212 @@ void test_bits() {
   assert_equal(getMaxBits(&u), 64);
   c0.value = Literal(int64_t(-1LL));
   assert_equal(getMaxBits(&u), 64);
+
+  // Select
+  {
+    Const cond, t, f;
+    cond.type = Type::i32;
+    cond.value = Literal(int32_t(1));
+    t.type = Type::i32;
+    f.type = Type::i32;
+    Select sel;
+    sel.condition = &cond;
+    sel.ifTrue = &t;
+    sel.ifFalse = &f;
+    sel.type = Type::i32;
+
+    t.value = Literal(int32_t(3));
+    f.value = Literal(int32_t(7));
+    assert_equal(getMaxBits(&sel), 3);
+
+    t.value = Literal(int32_t(0));
+    f.value = Literal(int32_t(1));
+    assert_equal(getMaxBits(&sel), 1);
+
+    t.value = Literal(int32_t(-1));
+    assert_equal(getMaxBits(&sel), 32);
+
+    // i64 select
+    t.type = Type::i64;
+    f.type = Type::i64;
+    sel.type = Type::i64;
+    t.value = Literal(int64_t(7));
+    f.value = Literal(int64_t(15));
+    assert_equal(getMaxBits(&sel), 4);
+
+    // Unreachable arm in select falls back conservatively.
+    Unreachable unreach;
+    sel.type = Type::i32;
+    t.type = Type::i32;
+    t.value = Literal(int32_t(1));
+    sel.ifFalse = &unreach;
+    assert_equal(getMaxBits(&sel), 32);
+
+    // getSignExtKeptBits on select
+    Unary ext8, ext16;
+    LocalGet lg;
+    lg.type = Type::i32;
+    ext8.op = ExtendS8Int32;
+    ext8.type = Type::i32;
+    ext8.value = &lg;
+    ext16.op = ExtendS16Int32;
+    ext16.type = Type::i32;
+    ext16.value = &lg;
+    sel.ifTrue = &ext8;
+    sel.ifFalse = &ext16;
+    assert_equal(getSignExtKeptBits(&sel), 16);
+    sel.ifFalse = &ext8;
+    assert_equal(getSignExtKeptBits(&sel), 8);
+    sel.ifFalse = &lg;
+    assert_equal(getSignExtKeptBits(&sel), 0);
+  }
+
+  // If
+  {
+    Const cond, t, f;
+    cond.type = Type::i32;
+    cond.value = Literal(int32_t(1));
+    t.type = Type::i32;
+    f.type = Type::i32;
+    Unreachable unreach;
+    If iff;
+    iff.condition = &cond;
+    iff.ifTrue = &t;
+    iff.ifFalse = &f;
+    iff.type = Type::i32;
+
+    t.value = Literal(int32_t(3));
+    f.value = Literal(int32_t(7));
+    assert_equal(getMaxBits(&iff), 3);
+
+    // One arm unreachable uses the other arm's bits.
+    iff.ifFalse = &unreach;
+    assert_equal(getMaxBits(&iff), 2);
+    iff.ifTrue = &unreach;
+    iff.ifFalse = &f;
+    assert_equal(getMaxBits(&iff), 3);
+
+    // Both arms unreachable falls back conservatively.
+    iff.ifFalse = &unreach;
+    assert_equal(getMaxBits(&iff), 32);
+
+    // getSignExtKeptBits on if
+    Unary ext8, ext16;
+    LocalGet lg;
+    lg.type = Type::i32;
+    ext8.op = ExtendS8Int32;
+    ext8.type = Type::i32;
+    ext8.value = &lg;
+    ext16.op = ExtendS16Int32;
+    ext16.type = Type::i32;
+    ext16.value = &lg;
+    iff.ifTrue = &ext8;
+    iff.ifFalse = &ext16;
+    assert_equal(getSignExtKeptBits(&iff), 16);
+    iff.ifFalse = &unreach;
+    assert_equal(getSignExtKeptBits(&iff), 8);
+    iff.ifTrue = &unreach;
+    iff.ifFalse = &ext16;
+    assert_equal(getSignExtKeptBits(&iff), 16);
+    iff.ifTrue = &ext8;
+    iff.ifFalse = &lg;
+    assert_equal(getSignExtKeptBits(&iff), 0);
+  }
+
+  // Packed StructGet
+  {
+    HeapType ht(Struct({Field(Field::i8, Mutable),
+                        Field(Field::i16, Mutable),
+                        Field(Type::i32, Mutable),
+                        Field(Type::i64, Mutable)}));
+    LocalGet ref;
+    ref.type = Type(ht, Nullable);
+    StructGet sg;
+    sg.ref = &ref;
+    sg.type = Type::i32;
+
+    // Unsigned i8 / i16
+    sg.signed_ = false;
+    sg.index = 0;
+    assert_equal(getMaxBits(&sg), 8);
+    assert_equal(getSignExtKeptBits(&sg), 0);
+    sg.index = 1;
+    assert_equal(getMaxBits(&sg), 16);
+    assert_equal(getSignExtKeptBits(&sg), 0);
+
+    // Signed i8 / i16
+    sg.signed_ = true;
+    sg.index = 0;
+    assert_equal(getMaxBits(&sg), 32);
+    assert_equal(getSignExtKeptBits(&sg), 8);
+    sg.index = 1;
+    assert_equal(getMaxBits(&sg), 32);
+    assert_equal(getSignExtKeptBits(&sg), 16);
+
+    // Unpacked i32 / i64
+    sg.signed_ = false;
+    sg.index = 2;
+    assert_equal(getMaxBits(&sg), 32);
+    assert_equal(getSignExtKeptBits(&sg), 0);
+    sg.index = 3;
+    sg.type = Type::i64;
+    assert_equal(getMaxBits(&sg), 64);
+    assert_equal(getSignExtKeptBits(&sg), 0);
+
+    // Bottom ref (ref.null none)
+    RefNull rn;
+    rn.type = Type(HeapType::none, Nullable);
+    sg.ref = &rn;
+    sg.index = 0;
+    sg.type = Type::i32;
+    sg.signed_ = false;
+    assert_equal(getMaxBits(&sg), 32);
+    sg.signed_ = true;
+    assert_equal(getSignExtKeptBits(&sg), 0);
+  }
+
+  // Packed ArrayGet
+  {
+    HeapType ht8(Array(Field(Field::i8, Mutable)));
+    HeapType ht16(Array(Field(Field::i16, Mutable)));
+    HeapType ht32(Array(Field(Type::i32, Mutable)));
+    LocalGet ref, idx;
+    idx.type = Type::i32;
+    ArrayGet ag;
+    ag.ref = &ref;
+    ag.index = &idx;
+    ag.type = Type::i32;
+
+    ref.type = Type(ht8, Nullable);
+    ag.signed_ = false;
+    assert_equal(getMaxBits(&ag), 8);
+    assert_equal(getSignExtKeptBits(&ag), 0);
+    ag.signed_ = true;
+    assert_equal(getMaxBits(&ag), 32);
+    assert_equal(getSignExtKeptBits(&ag), 8);
+
+    ref.type = Type(ht16, Nullable);
+    ag.signed_ = false;
+    assert_equal(getMaxBits(&ag), 16);
+    assert_equal(getSignExtKeptBits(&ag), 0);
+    ag.signed_ = true;
+    assert_equal(getMaxBits(&ag), 32);
+    assert_equal(getSignExtKeptBits(&ag), 16);
+
+    ref.type = Type(ht32, Nullable);
+    ag.signed_ = false;
+    assert_equal(getMaxBits(&ag), 32);
+    assert_equal(getSignExtKeptBits(&ag), 0);
+
+    // Bottom ref (ref.null none)
+    RefNull rn;
+    rn.type = Type(HeapType::none, Nullable);
+    ag.ref = &rn;
+    ag.signed_ = false;
+    assert_equal(getMaxBits(&ag), 32);
+    ag.signed_ = true;
+    assert_equal(getSignExtKeptBits(&ag), 0);
+  }
 }
 
 void test_cost() {

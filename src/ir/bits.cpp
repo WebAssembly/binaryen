@@ -469,9 +469,43 @@ Index Provider::getMaxBits(Expression* curr) const {
     if (LoadUtils::isSignRelevant(load) && !load->signed_) {
       return 8 * load->bytes;
     }
+  } else if (auto* get = curr->dynCast<StructGet>()) {
+    if (get->type.isInteger() && !get->signed_ && get->ref->type.isStruct()) {
+      const auto& field =
+        get->ref->type.getHeapType().getStruct().fields[get->index];
+      if (field.isPacked()) {
+        return 8 * field.getByteSize();
+      }
+    }
+  } else if (auto* get = curr->dynCast<ArrayGet>()) {
+    if (get->type.isInteger() && !get->signed_ && get->ref->type.isArray()) {
+      const auto& element = get->ref->type.getHeapType().getArray().element;
+      if (element.isPacked()) {
+        return 8 * element.getByteSize();
+      }
+    }
   } else if (auto* block = curr->dynCast<Block>()) {
     if (!block->name.is() && !block->list.empty() && block->type.isConcrete()) {
       return getMaxBits(block->list.back());
+    }
+  } else if (auto* iff = curr->dynCast<If>()) {
+    if (iff->type.isInteger() && iff->ifFalse) {
+      if (iff->ifTrue->type == iff->type && iff->ifFalse->type == iff->type) {
+        return std::max(getMaxBits(iff->ifTrue), getMaxBits(iff->ifFalse));
+      }
+      if (iff->ifTrue->type == iff->type &&
+          iff->ifFalse->type == Type::unreachable) {
+        return getMaxBits(iff->ifTrue);
+      }
+      if (iff->ifFalse->type == iff->type &&
+          iff->ifTrue->type == Type::unreachable) {
+        return getMaxBits(iff->ifFalse);
+      }
+    }
+  } else if (auto* select = curr->dynCast<Select>()) {
+    if (select->type.isInteger() && select->ifTrue->type == select->type &&
+        select->ifFalse->type == select->type) {
+      return std::max(getMaxBits(select->ifTrue), getMaxBits(select->ifFalse));
     }
   }
   switch (curr->type.getBasic()) {
@@ -521,6 +555,50 @@ Index Provider::getSignExtKeptBits(Expression* curr) const {
   if (auto* load = curr->dynCast<Load>()) {
     if (LoadUtils::isSignRelevant(load) && load->signed_) {
       return load->bytes * 8;
+    }
+  }
+  if (auto* get = curr->dynCast<StructGet>()) {
+    if (get->signed_ && get->ref->type.isStruct()) {
+      const auto& field =
+        get->ref->type.getHeapType().getStruct().fields[get->index];
+      if (field.isPacked()) {
+        return field.getByteSize() * 8;
+      }
+    }
+  }
+  if (auto* get = curr->dynCast<ArrayGet>()) {
+    if (get->signed_ && get->ref->type.isArray()) {
+      const auto& element = get->ref->type.getHeapType().getArray().element;
+      if (element.isPacked()) {
+        return element.getByteSize() * 8;
+      }
+    }
+  }
+  if (auto* iff = curr->dynCast<If>()) {
+    if (iff->ifFalse) {
+      if (iff->ifTrue->type == iff->type && iff->ifFalse->type == iff->type) {
+        auto trueBits = getSignExtKeptBits(iff->ifTrue);
+        auto falseBits = getSignExtKeptBits(iff->ifFalse);
+        if (trueBits > 0 && falseBits > 0) {
+          return std::max(trueBits, falseBits);
+        }
+      } else if (iff->ifTrue->type == iff->type &&
+                 iff->ifFalse->type == Type::unreachable) {
+        return getSignExtKeptBits(iff->ifTrue);
+      } else if (iff->ifFalse->type == iff->type &&
+                 iff->ifTrue->type == Type::unreachable) {
+        return getSignExtKeptBits(iff->ifFalse);
+      }
+    }
+  }
+  if (auto* select = curr->dynCast<Select>()) {
+    if (select->ifTrue->type == select->type &&
+        select->ifFalse->type == select->type) {
+      auto trueBits = getSignExtKeptBits(select->ifTrue);
+      auto falseBits = getSignExtKeptBits(select->ifFalse);
+      if (trueBits > 0 && falseBits > 0) {
+        return std::max(trueBits, falseBits);
+      }
     }
   }
   if (auto* get = curr->dynCast<LocalGet>()) {

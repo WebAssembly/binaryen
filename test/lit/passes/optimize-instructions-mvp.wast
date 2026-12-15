@@ -12140,10 +12140,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.and
-  ;; CHECK-NEXT:    (local.get $x4)
-  ;; CHECK-NEXT:    (i32.const 7)
-  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $x4)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (local.set $x5
   ;; CHECK-NEXT:   (if (result i32)
@@ -12206,7 +12203,7 @@
     ;; loop
     (local.set $x3 (loop (result i32) (i32.const 1)))
     (drop (i32.and (local.get $x3) (i32.const 7)))
-    ;; if - two sides, can't
+    ;; if - two sides, can via getMaxBits
     (local.set $x4 (if (result i32) (i32.const 1) (then (i32.const 2) )(else (i32.const 3))))
     (drop (i32.and (local.get $x4) (i32.const 7)))
     ;; if - one side, can
@@ -19896,6 +19893,393 @@
         )
       )
       (i32.const 1)
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-select-i32 (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (i32.and
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:     (i32.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.and
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:     (i32.const 7)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (i32.const 3)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i32.const 15)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.eqz
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i32.eqz
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i32.const 5)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-select-i32 (param $a i32) (param $b i32) (param $c i32)
+    ;; Both arms fit in 3 bits, so & 7 is redundant.
+    (drop
+      (i32.and
+        (select
+          (i32.and (local.get $a) (i32.const 3))
+          (i32.and (local.get $b) (i32.const 7))
+          (local.get $c)
+        )
+        (i32.const 7)
+      )
+    )
+    ;; One arm needs 4 bits, so & 7 must stay.
+    (drop
+      (i32.and
+        (select
+          (i32.and (local.get $a) (i32.const 3))
+          (i32.and (local.get $b) (i32.const 15))
+          (local.get $c)
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Select with boolean arms feeds an outer select -> folded to i32.or.
+    (drop
+      (select
+        (i32.const 1)
+        (select
+          (i32.eqz (local.get $a))
+          (i32.lt_s (local.get $b) (i32.const 5))
+          (local.get $c)
+        )
+        (i32.eqz (local.get $c))
+      )
+    )
+    ;; Unreachable arm in select is left alone for DCE.
+    (drop
+      (i32.and
+        (select
+          (i32.const 1)
+          (unreachable)
+          (local.get $c)
+        )
+        (i32.const 7)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-select-i64 (param $a i64) (param $b i64) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (i64.and
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:     (i64.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.and
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:     (i64.const 7)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.and
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i64.and
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (i64.const 3)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i64.and
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i64.const 15)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-select-i64 (param $a i64) (param $b i64) (param $c i32)
+    ;; Both i64 arms fit in 3 bits, so & 7 is redundant.
+    (drop
+      (i64.and
+        (select
+          (i64.and (local.get $a) (i64.const 3))
+          (i64.and (local.get $b) (i64.const 7))
+          (local.get $c)
+        )
+        (i64.const 7)
+      )
+    )
+    ;; One arm needs 4 bits, so & 7 must stay.
+    (drop
+      (i64.and
+        (select
+          (i64.and (local.get $a) (i64.const 3))
+          (i64.and (local.get $b) (i64.const 15))
+          (local.get $c)
+        )
+        (i64.const 7)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-if (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (i32.const 3)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i32.const 7)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.and
+  ;; CHECK-NEXT:       (local.get $a)
+  ;; CHECK-NEXT:       (i32.const 3)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (i32.and
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:       (i32.const 15)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (i32.const 7)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i32.const 7)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (i32.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.eqz
+  ;; CHECK-NEXT:       (local.get $a)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (i32.lt_s
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:       (i32.const 5)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.eqz
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-if (param $a i32) (param $b i32) (param $c i32)
+    ;; Both arms fit in 3 bits, so & 7 is redundant.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.and (local.get $a) (i32.const 3))
+          )
+          (else
+            (i32.and (local.get $b) (i32.const 7))
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; One arm needs 4 bits, so & 7 must stay.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.and (local.get $a) (i32.const 3))
+          )
+          (else
+            (i32.and (local.get $b) (i32.const 15))
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Unreachable else arm: use the then arm's bits, so & 7 is redundant.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.and (local.get $a) (i32.const 7))
+          )
+          (else
+            (unreachable)
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Unreachable then arm: use the else arm's bits, so & 7 is redundant.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (unreachable)
+          )
+          (else
+            (i32.and (local.get $b) (i32.const 7))
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Both arms unreachable: do not optimize as 0 bits.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (unreachable)
+          )
+          (else
+            (unreachable)
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Boolean if feeding a select -> folded to i32.or.
+    (drop
+      (select
+        (i32.const 1)
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.eqz (local.get $a))
+          )
+          (else
+            (i32.lt_s (local.get $b) (i32.const 5))
+          )
+        )
+        (i32.eqz (local.get $c))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-if-i64 (param $a i64) (param $b i64) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i64)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i64.and
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:      (i64.const 3)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i64.and
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:      (i64.const 7)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-if-i64 (param $a i64) (param $b i64) (param $c i32)
+    ;; Both i64 arms fit in 3 bits, so & 7 is redundant.
+    (drop
+      (i64.and
+        (if (result i64)
+          (local.get $c)
+          (then
+            (i64.and (local.get $a) (i64.const 3))
+          )
+          (else
+            (i64.and (local.get $b) (i64.const 7))
+          )
+        )
+        (i64.const 7)
+      )
     )
   )
 )
