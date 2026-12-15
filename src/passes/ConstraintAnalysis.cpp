@@ -238,8 +238,9 @@ struct ConstraintAnalysis
       return;
     }
 
-    // If the local is non-nullable then the type proves non-nullability anyhow.
-    if (getFunction()->getLocalType(index).isNonNullableRef()) {
+    // We only optimize a nullable ref here - non-refs are irrelevant, and
+    // non-nullable refs proves non-nullability anyhow.
+    if (!getFunction()->getLocalType(index).isNullableRef()) {
       return;
     }
 
