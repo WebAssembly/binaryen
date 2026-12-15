@@ -20053,7 +20053,7 @@
     )
   )
 
-  ;; CHECK:      (func $get-max-bits-if (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK:      (func $get-max-bits-if-i32 (param $a i32) (param $b i32) (param $c i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (if (result i32)
   ;; CHECK-NEXT:    (local.get $c)
@@ -20092,6 +20092,78 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.eqz
+  ;; CHECK-NEXT:       (local.get $a)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (i32.lt_s
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:       (i32.const 5)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.eqz
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-if-i32 (param $a i32) (param $b i32) (param $c i32)
+    ;; Both arms fit in 3 bits, so & 7 is redundant.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.and (local.get $a) (i32.const 3))
+          )
+          (else
+            (i32.and (local.get $b) (i32.const 7))
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; One arm needs 4 bits, so & 7 must stay.
+    (drop
+      (i32.and
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.and (local.get $a) (i32.const 3))
+          )
+          (else
+            (i32.and (local.get $b) (i32.const 15))
+          )
+        )
+        (i32.const 7)
+      )
+    )
+    ;; Boolean if feeding a select -> folded to i32.or.
+    (drop
+      (select
+        (i32.const 1)
+        (if (result i32)
+          (local.get $c)
+          (then
+            (i32.eqz (local.get $a))
+          )
+          (else
+            (i32.lt_s (local.get $b) (i32.const 5))
+          )
+        )
+        (i32.eqz (local.get $c))
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-if-unreachable (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (if (result i32)
   ;; CHECK-NEXT:    (local.get $c)
   ;; CHECK-NEXT:    (then
@@ -20125,59 +20197,8 @@
   ;; CHECK-NEXT:    (i32.const 7)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.or
-  ;; CHECK-NEXT:    (if (result i32)
-  ;; CHECK-NEXT:     (local.get $c)
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (i32.eqz
-  ;; CHECK-NEXT:       (local.get $a)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (else
-  ;; CHECK-NEXT:      (i32.lt_s
-  ;; CHECK-NEXT:       (local.get $b)
-  ;; CHECK-NEXT:       (i32.const 5)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.eqz
-  ;; CHECK-NEXT:     (local.get $c)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
-  (func $get-max-bits-if (param $a i32) (param $b i32) (param $c i32)
-    ;; Both arms fit in 3 bits, so & 7 is redundant.
-    (drop
-      (i32.and
-        (if (result i32)
-          (local.get $c)
-          (then
-            (i32.and (local.get $a) (i32.const 3))
-          )
-          (else
-            (i32.and (local.get $b) (i32.const 7))
-          )
-        )
-        (i32.const 7)
-      )
-    )
-    ;; One arm needs 4 bits, so & 7 must stay.
-    (drop
-      (i32.and
-        (if (result i32)
-          (local.get $c)
-          (then
-            (i32.and (local.get $a) (i32.const 3))
-          )
-          (else
-            (i32.and (local.get $b) (i32.const 15))
-          )
-        )
-        (i32.const 7)
-      )
-    )
+  (func $get-max-bits-if-unreachable (param $a i32) (param $b i32) (param $c i32)
     ;; Unreachable else arm: use the then arm's bits, so & 7 is redundant.
     (drop
       (i32.and
@@ -20221,22 +20242,6 @@
           )
         )
         (i32.const 7)
-      )
-    )
-    ;; Boolean if feeding a select -> folded to i32.or.
-    (drop
-      (select
-        (i32.const 1)
-        (if (result i32)
-          (local.get $c)
-          (then
-            (i32.eqz (local.get $a))
-          )
-          (else
-            (i32.lt_s (local.get $b) (i32.const 5))
-          )
-        )
-        (i32.eqz (local.get $c))
       )
     )
   )
