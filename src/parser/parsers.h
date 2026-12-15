@@ -866,6 +866,8 @@ template<typename Ctx> MaybeResult<uint8_t> mempagesize(Ctx& ctx) {
     return ctx.in.err("expected end of mempagesize");
   }
 
+  // N.B. This is only correct because we already checked that there is a single
+  // bit.
   uint8_t pageSizeLog2 = (uint8_t)std::countr_zero(*pageSize);
 
   if (pageSizeLog2 != 0 && pageSizeLog2 != Memory::kDefaultPageSizeLog2) {
