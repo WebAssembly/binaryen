@@ -16,6 +16,7 @@
 
 #include <optional>
 
+#include "ir/bits.h"
 #include "ir/constraint.h"
 #include "ir/find_all.h"
 #include "ir/gc-type-utils.h"
@@ -972,35 +973,64 @@ localConstraintParseInternal(Expression* curr,
     }
     if (!result && allowed == ParsedLocalConstraint::Proven &&
         (leftLocal || rightLocal) && left->type.isInteger() &&
-        left->type == right->type &&
-        (op == Abstract::LtS || op == Abstract::LtU || op == Abstract::GtS ||
-         op == Abstract::GtU)) {
-      // Even if we couldn't parse an exact constraint, a strict integer
-      // inequality comparing a local to an arbitrary expression still proves a
-      // one-way non-overflow bound (e.g. x <_s expr => x <_s INT_MAX).
+        left->type == right->type && Abstract::isRelationalAntisymmetric(op)) {
+      // Even if we couldn't parse an exact constraint, an integer inequality
+      // comparing a local to an arbitrary expression can still prove a one-way
+      // bound.
       auto local = leftLocal ? *leftLocal : *rightLocal;
+      auto* other = leftLocal ? right : left;
       auto boundOp = leftLocal ? op : Abstract::flipRelational(op);
       auto type = left->type;
-      Literal bound;
+      // If the other expression's upper bits are known to be zero then it is
+      // non-negative and at most |otherMax|, which gives a tighter upper bound
+      // (e.g. x <_u (y & 255) => x <_u 255).
+      std::optional<Literal> otherMax;
+      if (boundOp == Abstract::LtS || boundOp == Abstract::LtU ||
+          boundOp == Abstract::LeS || boundOp == Abstract::LeU) {
+        auto otherMaxBits = Bits::getMaxBits(other);
+        if (otherMaxBits < type.getByteSize() * 8) {
+          otherMax =
+            Literal::makeFromInt64(Bits::lowBitMask64(otherMaxBits), type);
+        }
+      }
+      std::optional<Literal> bound;
       switch (boundOp) {
         case Abstract::LtS:
-          bound = Literal::makeSignedMax(type);
+          // Even without a maximum, a strict inequality proves a non-overflow
+          // bound (e.g. x <_s expr => x <_s INT_MAX). The same for the other
+          // strict inequalities below.
+          bound = otherMax ? *otherMax : Literal::makeSignedMax(type);
+          break;
+        case Abstract::LtU:
+          bound = otherMax ? *otherMax : Literal::makeUnsignedMax(type);
+          break;
+        case Abstract::LeS:
+          // x <=_s INT_MAX would tell us nothing.
+          if (otherMax && !otherMax->isSignedMax()) {
+            bound = otherMax;
+          }
+          break;
+        case Abstract::LeU:
+          bound = otherMax;
           break;
         case Abstract::GtS:
           bound = Literal::makeSignedMin(type);
           break;
-        case Abstract::LtU:
-          bound = Literal::makeUnsignedMax(type);
-          break;
         case Abstract::GtU:
           bound = Literal::makeZero(type);
+          break;
+        case Abstract::GeS:
+        case Abstract::GeU:
+          // Nothing to prove here.
           break;
         default:
           WASM_UNREACHABLE("unexpected op");
       }
-      result = ParsedLocalConstraint{
-        LocalConstraint{local, Constraint{boundOp, {bound}}},
-        ParsedLocalConstraint::Proven};
+      if (bound) {
+        result = ParsedLocalConstraint{
+          LocalConstraint{local, Constraint{boundOp, {*bound}}},
+          ParsedLocalConstraint::Proven};
+      }
     }
     if (result) {
       localOperations.parse(left);
