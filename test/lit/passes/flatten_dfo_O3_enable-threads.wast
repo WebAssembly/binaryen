@@ -29,11 +29,9 @@
  ;; CHECK:      (export "dfo-tee-get" (func $dfo-tee-get))
 
  ;; CHECK:      (func $one
- ;; CHECK-NEXT:  (block $label$3
- ;; CHECK-NEXT:   (br_if $label$3
- ;; CHECK-NEXT:    (i32.load
- ;; CHECK-NEXT:     (i32.const 3060)
- ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.load
+ ;; CHECK-NEXT:    (i32.const 3060)
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT:  (unreachable)

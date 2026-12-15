@@ -76,6 +76,7 @@
 #include "ir/find_all.h"
 #include "ir/literal-utils.h"
 #include "ir/local-graph.h"
+#include "ir/local-utils.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
 #include "pass.h"
@@ -205,6 +206,7 @@ struct ConstraintAnalysis
   void visitBinary(Binary* curr) { addAction(); }
   void visitRefEq(RefEq* curr) { addAction(); }
   void visitRefIsNull(RefIsNull* curr) { addAction(); }
+  void visitRefTest(RefTest* curr) { addAction(); }
   // TODO: Visit RefAs (RefAsNonNull) to remove redundant ref.as_non_null when
   // constraints prove the value is non-null (e.g. inside the else arm of
   // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
@@ -302,6 +304,10 @@ struct ConstraintAnalysis
   void visitArrayRMW(ArrayRMW* curr) { trapOnNull(curr, curr->ref); }
   void visitArrayCmpxchg(ArrayCmpxchg* curr) { trapOnNull(curr, curr->ref); }
   void visitRefCast(RefCast* curr) {
+    // Add an action, as casts in a basic block can prove a local has a
+    // particular type.
+    addAction();
+
     // Casts to non-null, trap on null.
     if (curr->type.isNonNullableRef()) {
       trapOnNull(curr, curr->ref);
@@ -687,21 +693,29 @@ struct ConstraintAnalysis
 
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
                                                 bool physicalSuccessor) {
-    // The constraint on that local depends on the op.
-    // TODO: Handle BrOnCast* etc using subtyping operations.
-    if (brOn->op != BrOnNull && brOn->op != BrOnNonNull) {
+    auto local = LocalUtils::getLocal(brOn->ref);
+    if (!local) {
       return {};
     }
 
-    // parseCondition can parse more things than a local.get, which is all we
-    // handle here, but there is no other valid IR that can appear there, so we
-    // can reuse it.
-    auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
-    // Negate depending on the op and (similar to Break) the successor.
-    if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
-      parsed.negate();
+    // The constraint on that local depends on the op and (similar to Break) the
+    // successor.
+    if (brOn->op == BrOnNull || brOn->op == BrOnNonNull) {
+      auto op = (brOn->op == BrOnNull) ^ physicalSuccessor ? Abstract::Eq
+                                                           : Abstract::Ne;
+      auto value = Literal::makeZero(brOn->ref->type);
+      return {LocalConstraint{*local, Constraint{op, {value}}}};
     }
-    return parsed;
+
+    if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
+      auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
+                  ? Abstract::NotTypeTest
+                  : Abstract::TypeTest;
+      return {LocalConstraint{*local, Constraint{op, {brOn->castType}}}};
+    }
+
+    // TODO: Handle BrOnCastDescEq*.
+    return {};
   }
 
   // When applying constraints for a binary operation like x = y + 1, we may
@@ -818,6 +832,28 @@ struct ConstraintAnalysis
         auto zero = Literal::makeZero(localType);
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
+      }
+      // TODO: Handle RefCast with a descriptor.
+      auto isCastValue =
+        (set->value->is<RefCast>() && !set->value->cast<RefCast>()->desc) ||
+        (set->value->is<BrOn>() &&
+         set->value->cast<BrOn>()->op == BrOnCastFail);
+      if (isCastValue && set->value->type.isRef() &&
+          set->value->type != localType) {
+        constraints.approximateAnd(
+          set->index, Constraint{Abstract::TypeTest, {set->value->type}});
+      }
+      return;
+    }
+
+    if (auto* cast = curr->dynCast<RefCast>()) {
+      // TODO: Handle RefCast with a descriptor.
+      if (cast->type.isRef() && !cast->desc) {
+        if (auto local = LocalUtils::getLocal(cast->ref);
+            local && relevantLocals[*local]) {
+          constraints.approximateAnd(
+            *local, Constraint{Abstract::TypeTest, {cast->type}});
+        }
       }
     }
   }
