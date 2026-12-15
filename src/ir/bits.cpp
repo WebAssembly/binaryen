@@ -503,6 +503,9 @@ Index Provider::getMaxBits(Expression* curr) const {
       }
     }
   } else if (auto* select = curr->dynCast<Select>()) {
+    // Check the select arm's types conservatively, like in
+    // `getSignExtValue`, as we may be called by code that has not yet
+    // refinalized.
     if (select->type.isInteger() && select->ifTrue->type == select->type &&
         select->ifFalse->type == select->type) {
       return std::max(getMaxBits(select->ifTrue), getMaxBits(select->ifFalse));
