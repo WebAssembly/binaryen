@@ -229,16 +229,11 @@ struct ConstraintAnalysis
     // The ref must be a local, so we know what is constrained. We can look
     // through a fallthrough to find that local.get/local.tee.
     auto* fallthrough = getFallthroughStoppingAtTee(ref);
-    Index index;
-    // TODO: use getLocal once that lands
-    if (auto* get = fallthrough->dynCast<LocalGet>()) {
-      index = get->index;
-    } else if (auto* tee = fallthrough->dynCast<LocalSet>()) {
-      index = tee->index;
-    } else {
+    auto maybeIndex = LocalUtils::getLocal(fallthrough);
+    if (!maybeIndex) {
       return;
     }
-
+    auto index = *maybeIndex;
     if (!relevantLocals[index]) {
       return;
     }
