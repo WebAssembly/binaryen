@@ -9674,6 +9674,65 @@
       )
     )
   )
+  ;; CHECK:      (func $rem-u-max-bits-i64 (param $x i64)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.rem_u
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i64.const 5)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.and
+  ;; CHECK-NEXT:    (i64.rem_u
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i64.const 5)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 3)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.and
+  ;; CHECK-NEXT:    (i64.rem_u
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i64.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $rem-u-max-bits-i64 (param $x i64)
+    ;; Divisor 5 produces remainders in [0, 4] (max 3 bits), so masking with
+    ;; 7 is redundant and folds away.
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 5)
+        )
+        (i64.const 7)
+      )
+    )
+    ;; Negative case: mask of 3 is too narrow for remainder in [0, 4].
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 5)
+        )
+        (i64.const 3)
+      )
+    )
+    ;; Divisor 0 traps; keep conservatively at 64 max bits.
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 0)
+        )
+        (i64.const 7)
+      )
+    )
+  )
   ;; CHECK:      (func $srem-by-pot-eq-ne-zero (param $x i32) (param $y i64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eqz
@@ -9808,6 +9867,24 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.ne
+  ;; CHECK-NEXT:    (i32.rem_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.ne
+  ;; CHECK-NEXT:    (i64.rem_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i64.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $srem-by-pot-eq-ne-zero (param $x i32) (param $y i64)
     ;; eqz((signed)x % 4)
@@ -9933,6 +10010,21 @@
       (i64.rem_s
         (local.get $y)
         (i64.const 3) ;; skip
+      )
+      (i64.const 0)
+    ))
+    ;; Non-power-of-two != 0 should not be folded.
+    (drop (i32.ne
+      (i32.rem_s
+        (local.get $x)
+        (i32.const 3)
+      )
+      (i32.const 0)
+    ))
+    (drop (i64.ne
+      (i64.rem_s
+        (local.get $y)
+        (i64.const 3)
       )
       (i64.const 0)
     ))
@@ -11724,6 +11816,20 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (i32.rem_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $optimize-boolean (param $x i32) (param $y i64)
     ;; bool(-x) -> bool(x)
@@ -11918,6 +12024,19 @@
       (i32.rem_s
         (local.get $x)
         (i32.const 0x80000000)
+      )
+      (then
+            (i32.const 1)
+      )
+      (else
+            (i32.const 0)
+      )
+    ))
+    ;; (signed)x % 3 ? 1 : 0 (skip non-power-of-two divisor)
+    (drop (if (result i32)
+      (i32.rem_s
+        (local.get $x)
+        (i32.const 3)
       )
       (then
             (i32.const 1)

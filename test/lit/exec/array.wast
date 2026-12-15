@@ -115,6 +115,27 @@
   )
  )
 
+ ;; CHECK:      [fuzz-exec] export load_store_f16
+ ;; CHECK-NEXT: [fuzz-exec] note result: load_store_f16 => 100.5
+ (func $load_store_f16 (export "load_store_f16") (result f32)
+  ;; Verify storing and loading an f16 value in a byte array.
+  (local $arr (ref $array))
+  (local.set $arr
+   (array.new_default $array
+    (i32.const 4)
+   )
+  )
+  (f32.store_f16 (type $array)
+   (local.get $arr)
+   (i32.const 0)
+   (f32.const 100.5)
+  )
+  (f32.load_f16 (type $array)
+   (local.get $arr)
+   (i32.const 0)
+  )
+ )
+
 )
 ;; CHECK:      [fuzz-exec] export func
 ;; CHECK-NEXT: [fuzz-exec] note result: func => 1
@@ -135,11 +156,15 @@
 
 ;; CHECK:      [fuzz-exec] export drop_array.new_data
 ;; CHECK-NEXT: [trap dropped segment access in array.new_data]
+
+;; CHECK:      [fuzz-exec] export load_store_f16
+;; CHECK-NEXT: [fuzz-exec] note result: load_store_f16 => 100.5
 ;; CHECK-NEXT: [fuzz-exec] comparing drop_array.new_data
 ;; CHECK-NEXT: [fuzz-exec] comparing func
 ;; CHECK-NEXT: [fuzz-exec] comparing init_active
 ;; CHECK-NEXT: [fuzz-exec] comparing init_active_in_bounds
 ;; CHECK-NEXT: [fuzz-exec] comparing init_passive
+;; CHECK-NEXT: [fuzz-exec] comparing load_store_f16
 ;; CHECK-NEXT: [fuzz-exec] comparing new_active
 ;; CHECK-NEXT: [fuzz-exec] comparing new_active_in_bounds
 ;; CHECK-NEXT: [fuzz-exec] comparing new_passive

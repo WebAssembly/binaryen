@@ -135,7 +135,7 @@
   )
   ;; CHECK:      (func $b6 (param $i1 i32)
   ;; CHECK-NEXT:  (block $topmost
-  ;; CHECK-NEXT:   (br_if $topmost
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $i1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -470,7 +470,7 @@
   ;; CHECK:      (func $b15
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  (block $topmost
-  ;; CHECK-NEXT:   (br_if $topmost
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -1075,14 +1075,14 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (loop
   ;; CHECK-NEXT:   (block $out0
-  ;; CHECK-NEXT:    (br_if $out0
+  ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (loop $in1
   ;; CHECK-NEXT:   (block $out1
-  ;; CHECK-NEXT:    (br_if $out1
+  ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -1982,7 +1982,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (block $no2
-  ;; CHECK-NEXT:   (br_if $no2
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -4279,7 +4279,7 @@
   ;; CHECK:      (func $if-block-br
   ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  (block $label
-  ;; CHECK-NEXT:   (br_if $label
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )

@@ -1474,6 +1474,16 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
             }
           }
         }
+        // A trailing br_if to this block reaches its end either way. For a
+        // valueless branch, only the condition needs to be evaluated.
+        if (curr->name.is() && !list.empty()) {
+          if (auto* br = list.back()->dynCast<Break>();
+              br && br->condition && br->type == Type::none &&
+              br->name == curr->name) {
+            BranchHints::clear(br, getFunction());
+            list.back() = Builder(*getModule()).makeDrop(br->condition);
+          }
+        }
       }
 
       void visitSwitch(Switch* curr) {
