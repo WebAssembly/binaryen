@@ -11,14 +11,13 @@
  ;; CHECK:      (type $none_=>_i32 (func (result i32)))
  (type $none_=>_i32 (func (result i32)))
 
- ;; CHECK:      (type $struct_=>_none (func (param (ref struct))))
-
  ;; CHECK:      (type $none_=>_none (func))
  (type $none_=>_none (func))
 
- (type $struct_=>_none (func (param (ref struct))))
+ ;; CHECK:      (type $3 (func (param i32)))
 
- ;; CHECK:      (type $4 (func (param i32)))
+ ;; CHECK:      (type $struct_=>_none (func (param (ref struct))))
+ (type $struct_=>_none (func (param (ref struct))))
 
  ;; CHECK:      (type $5 (func (param (ref struct) (ref struct))))
 
@@ -64,7 +63,7 @@
   )
  )
 
- ;; CHECK:      (func $fallthrough (type $4) (param $x i32)
+ ;; CHECK:      (func $fallthrough (type $3) (param $x i32)
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (call $foo
  ;; CHECK-NEXT:   (local.tee $x
@@ -132,15 +131,7 @@
 
  ;; CHECK:      (func $fallthrough-non-nullable (type $struct_=>_none) (param $x (ref struct))
  ;; CHECK-NEXT:  (call $fallthrough-non-nullable
- ;; CHECK-NEXT:   (block (result (ref struct))
- ;; CHECK-NEXT:    (drop
- ;; CHECK-NEXT:     (block (result (ref $struct_=>_none))
- ;; CHECK-NEXT:      (nop)
- ;; CHECK-NEXT:      (ref.func $fallthrough-non-nullable)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (local.get $x)
- ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (local.get $x)
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )
  (func $fallthrough-non-nullable (param $x (ref struct))
@@ -258,7 +249,7 @@
   )
  )
 
- ;; CHECK:      (func $call-table-get (type $4) (param $x i32)
+ ;; CHECK:      (func $call-table-get (type $3) (param $x i32)
  ;; CHECK-NEXT:  (call_indirect $table-1 (type $i32_i32_=>_none)
  ;; CHECK-NEXT:   (i32.const 1)
  ;; CHECK-NEXT:   (i32.const 2)
