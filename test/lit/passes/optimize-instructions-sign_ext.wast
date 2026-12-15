@@ -1097,7 +1097,8 @@
         )
       )
     )
-    ;; Mismatched sign-extend widths on select: outer extend must stay.
+    ;; Mismatched sign-extend widths on select: we could optimize this case, but
+    ;; do not yet (as the select is not a pure sign-extend) TODO
     (drop
       (i32.extend16_s
         (select
@@ -1189,7 +1190,7 @@
         )
       )
     )
-    ;; Mismatched sign-extend widths on if: outer extend must stay.
+    ;; Mismatched sign-extend widths on if: see TODO above
     (drop
       (i32.extend16_s
         (if (result i32)
