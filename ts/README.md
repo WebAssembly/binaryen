@@ -151,13 +151,13 @@ TODO: this section
 
 	- `binaryen.ts`: the entrypoint; exports everything available to consumers
 
-	- `-pre.ts`: artifacts provided by Emscripten
+	- `_pre.ts`: artifacts provided by Emscripten
 
 	- `-utils.ts`: internal tools
 
 	- `{constants,globals}.ts`: top-level exported globals
 
-	- `-deprecations.ts`: everything deprecated, all in one place
+	- `_deprecations.ts`: everything deprecated, all in one place
 
 	- `classes/`: all the modular code
 
