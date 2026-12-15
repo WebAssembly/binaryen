@@ -9,7 +9,7 @@ import * as binaryen from "../src/binaryen.ts";
 
 suite("binaryen", () => {
 	test("[internal] Emscripten artifacts and module arguments exist.", async () => {
-		const __pre = await import("../src/-pre.ts");
+		const __pre = await import("../src/_pre.ts");
 		assert.ok(__pre.BinaryenObj);
 		assert.ok(__pre._malloc);
 		assert.ok(__pre._free);
