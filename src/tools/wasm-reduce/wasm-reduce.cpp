@@ -201,7 +201,6 @@ struct ProgramResult {
   bool operator==(ProgramResult& other) {
     return code == other.code && output == other.output;
   }
-  bool operator!=(ProgramResult& other) { return !(*this == other); }
 
   bool failed() { return code != 0; }
 

@@ -37,10 +37,6 @@ struct Bool {
       return val == other.val;
     }
     bool operator==(bool other) const noexcept { return val == other; }
-    bool operator!=(const Element& other) const noexcept {
-      return !(*this == other);
-    }
-    bool operator!=(bool other) const noexcept { return !(*this == other); }
     Element& operator=(const Element& other) = default;
     Element& operator=(Element&& other) = default;
     Element& operator=(bool other) {

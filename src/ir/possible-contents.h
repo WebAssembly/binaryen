@@ -190,10 +190,6 @@ public:
     return value == other.value;
   }
 
-  bool operator!=(const PossibleContents& other) const {
-    return !(*this == other);
-  }
-
   // Combine the information in a given PossibleContents to this one. The
   // contents here will then include whatever content was possible in |other|.
   [[nodiscard]] static PossibleContents combine(const PossibleContents& a,

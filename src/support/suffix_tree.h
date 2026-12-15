@@ -210,9 +210,6 @@ public:
     bool operator==(const RepeatedSubstringIterator& Other) const {
       return N == Other.N;
     }
-    bool operator!=(const RepeatedSubstringIterator& Other) const {
-      return !(*this == Other);
-    }
 
     RepeatedSubstringIterator(SuffixTreeInternalNode* N) : N(N) {
       // Do we have a non-null node?

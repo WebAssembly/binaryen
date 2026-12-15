@@ -43,7 +43,6 @@ struct TextPos {
   bool operator==(const TextPos& other) const {
     return line == other.line && col == other.col;
   }
-  bool operator!=(const TextPos& other) const { return !(*this == other); }
 };
 
 inline std::ostream& operator<<(std::ostream& os, const TextPos& pos) {

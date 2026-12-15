@@ -66,10 +66,6 @@ template<Lattice L> struct SharedPath {
       return seq == other.seq;
     }
 
-    bool operator!=(const Element& other) const noexcept {
-      return !(*this == other);
-    }
-
     friend SharedPath;
   };
 

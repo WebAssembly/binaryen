@@ -64,8 +64,6 @@ struct ExpressionIterator {
   bool operator==(const ExpressionIterator& other) {
     return exprs.size() == other.exprs.size();
   }
-
-  bool operator!=(const ExpressionIterator& other) { return !(*this == other); }
 };
 
 } // namespace wasm::interpreter
