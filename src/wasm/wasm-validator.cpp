@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <concepts>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -40,10 +41,8 @@ namespace wasm {
 namespace {
 
 // Print anything that can be streamed to an ostream
-template<typename T,
-         typename std::enable_if<!std::is_base_of<
-           Expression,
-           typename std::remove_pointer<T>::type>::value>::type* = nullptr>
+template<typename T>
+  requires(!std::derived_from<std::remove_pointer_t<T>, Expression>)
 inline std::ostream&
 printModuleComponent(T curr, std::ostringstream& stream, Module& wasm) {
   stream << curr << std::endl;
