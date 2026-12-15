@@ -24,6 +24,7 @@
 #include "support/utilities.h"
 #include <algorithm>
 #include <cctype>
+#include <concepts>
 #include <cstdint>
 #include <ostream>
 #include <string>
@@ -59,9 +60,7 @@ public:
   }
 };
 
-template<typename StringLike,
-         typename = std::enable_if_t<
-           std::is_convertible_v<StringLike, std::string_view>>>
+template<std::convertible_to<std::string_view> StringLike>
 std::string join(const std::vector<StringLike>& strs, std::string_view sep) {
   if (strs.empty()) {
     return "";

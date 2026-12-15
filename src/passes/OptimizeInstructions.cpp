@@ -19,6 +19,7 @@
 //
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <type_traits>
 
@@ -39,7 +40,6 @@
 #include <ir/match.h>
 #include <ir/ordering.h>
 #include <ir/properties.h>
-#include <ir/type-updating.h>
 #include <ir/utils.h>
 #include <pass.h>
 #include <support/stdckdint.h>
@@ -530,41 +530,16 @@ struct OptimizeInstructions
       }
       {
         if (getModule()->features.hasSignExt()) {
-          Const *c1, *c2;
-          Expression* x;
           // i64(x) << 56 >> 56   ==>   i64.extend8_s(x)
           // i64(x) << 48 >> 48   ==>   i64.extend16_s(x)
           // i64(x) << 32 >> 32   ==>   i64.extend32_s(x)
-          if (matches(curr,
-                      binary(ShrSInt64,
-                             binary(ShlInt64, any(&x), i64(&c1)),
-                             i64(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (64 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int64, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int64, x));
-              case 32:
-                return replaceCurrent(builder.makeUnary(ExtendS32Int64, x));
-              default:
-                break;
-            }
-          }
           // i32(x) << 24 >> 24   ==>   i32.extend8_s(x)
           // i32(x) << 16 >> 16   ==>   i32.extend16_s(x)
-          if (matches(curr,
-                      binary(ShrSInt32,
-                             binary(ShlInt32, any(&x), i32(&c1)),
-                             i32(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (32 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int32, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int32, x));
-              default:
-                break;
+          if (auto* x = Bits::getSignExtValue(curr)) {
+            auto keptBits = Bits::getSignExtKeptBits(curr);
+            if (keptBits == 8 || keptBits == 16 || keptBits == 32) {
+              return replaceCurrent(
+                Bits::makeSignExt(x, keptBits / 8, *getModule()));
             }
           }
         }
@@ -651,7 +626,7 @@ struct OptimizeInstructions
           uint64_t right = c->value.getUnsigned();
           Index totalBits = c->type.getByteSize() * 8;
           Index numRelevantBits = totalBits - bits + 1;
-          Index setRelevantBits = Bits::popCount(right >> (bits - 1));
+          Index setRelevantBits = std::popcount(right >> (bits - 1));
           // If all the relevant bits on C are zero
           // then we can mask off the high bits instead of sign-extending x.
           // This is valid because if x is negative, then the comparison was
@@ -793,7 +768,7 @@ struct OptimizeInstructions
           curr->op = c == -1 ? EqInt32 : GeUInt32;
           return replaceCurrent(curr);
         }
-        if (Bits::isPowerOf2((uint32_t)c)) {
+        if (std::has_single_bit((uint32_t)c)) {
           switch (curr->op) {
             case MulInt32:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint32_t)c));
@@ -827,7 +802,7 @@ struct OptimizeInstructions
           return replaceCurrent(
             Builder(*getModule()).makeUnary(ExtendUInt32, curr));
         }
-        if (Bits::isPowerOf2((uint64_t)c)) {
+        if (std::has_single_bit((uint64_t)c)) {
           switch (curr->op) {
             case MulInt64:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint64_t)c));
@@ -977,7 +952,7 @@ struct OptimizeInstructions
         Binary* inner;
         if (matches(curr, unary(EqZ, binary(&inner, RemS, any(), ival(&c)))) &&
             (c->value.isSignedMin() ||
-             Bits::isPowerOf2(c->value.abs().getInteger()))) {
+             std::has_single_bit(c->value.abs().getUnsigned()))) {
           inner->op = Abstract::getBinary(c->type, And);
           if (c->value.isSignedMin()) {
             c->value = Literal::makeSignedMax(c->type);
@@ -1445,8 +1420,6 @@ struct OptimizeInstructions
       return;
     }
 
-    auto features = getModule()->features;
-
     // It is possible the target is not a function reference, but we can infer
     // the fallthrough value there. It takes more work to optimize this case,
     // but it is pretty important to allow a call_ref to become a fast direct
@@ -1476,32 +1449,15 @@ struct OptimizeInstructions
 
       // In the presence of operands, we must execute the code in curr->target
       // after the last operand and before the call happens. Interpose at the
-      // last operand:
-      //
-      // (call ref.func-from-curr->target)
-      //  (operand1)
-      //  (..)
-      //  (operandN-1)
-      //  (block
-      //   (local.set $temp (operandN))
-      //   (drop curr->target)
-      //   (local.get $temp)
-      //  )
-      // )
+      // last operand using getResultOfFirst so we avoid a scratch local when
+      // reordering is safe.
       auto* lastOperand = curr->operands.back();
-      auto lastOperandType = lastOperand->type;
-      if (lastOperandType == Type::unreachable) {
+      if (lastOperand->type == Type::unreachable) {
         // The call_ref is not reached; leave this for DCE.
         return;
       }
-      Index tempLocal = builder.addVar(
-        getFunction(),
-        TypeUpdating::getValidLocalType(lastOperandType, features));
-      auto* set = builder.makeLocalSet(tempLocal, lastOperand);
-      auto* drop = builder.makeDrop(curr->target);
-      auto* get = TypeUpdating::fixLocalGet(
-        builder.makeLocalGet(tempLocal, lastOperandType), *getModule());
-      curr->operands.back() = builder.makeBlock({set, drop, get});
+      curr->operands.back() =
+        getResultOfFirst(lastOperand, builder.makeDrop(curr->target));
       replaceCurrent(builder.makeCall(
         ref->func, curr->operands, curr->type, curr->isReturn));
       return;
@@ -1782,8 +1738,12 @@ struct OptimizeInstructions
   }
 
   Expression* getResultOfFirst(Expression* first, Expression* second) {
-    return wasm::getResultOfFirst(
-      first, second, getFunction(), getModule(), getPassOptions());
+    return wasm::getResultOfFirst(first,
+                                  second,
+                                  getFunction(),
+                                  getModule(),
+                                  getPassOptions(),
+                                  neverReorder);
   }
 
   // Optimize an instruction and the reference it operates on, under the
@@ -3553,7 +3513,7 @@ private:
         // bool(i32(x) % min_s)  ==>  bool(x & max_s)
         if (auto* c = binary->right->dynCast<Const>()) {
           if (c->value.isSignedMin() ||
-              Bits::isPowerOf2(c->value.abs().geti32())) {
+              std::has_single_bit(uint32_t(c->value.abs().geti32()))) {
             binary->op = AndInt32;
             if (c->value.isSignedMin()) {
               c->value = Literal::makeSignedMax(Type::i32);
@@ -3756,24 +3716,17 @@ private:
       if (matches(curr, select(any(&ifTrue), any(&ifFalse), any(&c)))) {
         // Check if the values are identical and we can keep just the first one.
         if (areConsecutiveInputsEqualAndFoldable(ifTrue, ifFalse)) {
+          // We generally skip optimizing unreachable selects, but an
+          // optimization on the children might have made them newly
+          // unreachable.
+          if (!ifTrue->type.isConcrete()) {
+            return nullptr;
+          }
           // We can keep just the ifTrue branch, but we need to move its value
           // past the condition. If there are side effects that force us to use
           // a scratch local, then it is probably worth the extra local to
           // execute the value expression once instead of twice.
-          if (canReorder(ifTrue, c)) {
-            return builder.makeSequence(builder.makeDrop(c), ifTrue);
-          }
-          // We generally skip optimizing unreachable selects, but an
-          // optimization on the children might have made them newly
-          // unreachable. We cannot create a scratch local in that case.
-          if (!ifTrue->type.isConcrete()) {
-            return nullptr;
-          }
-          auto scratch = builder.addVar(getFunction(), ifTrue->type);
-          return builder.makeBlock(
-            {builder.makeLocalSet(scratch, ifTrue),
-             builder.makeDrop(c),
-             builder.makeLocalGet(scratch, ifTrue->type)});
+          return getResultOfFirst(ifTrue, builder.makeDrop(c));
         }
         // Otherwise, check if the values are identical, but we would have to
         // keep both. In this case the benefit is less, so we only optimize if
@@ -4460,7 +4413,7 @@ private:
     static_assert(std::is_same<T, uint32_t>::value ||
                     std::is_same<T, uint64_t>::value,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
+    auto shifts = std::countr_zero(c);
     binary->op = std::is_same<T, uint32_t>::value ? ShlInt32 : ShlInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
@@ -4484,7 +4437,7 @@ private:
     static_assert(std::is_same<T, uint32_t>::value ||
                     std::is_same<T, uint64_t>::value,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
+    auto shifts = std::countr_zero(c);
     binary->op = std::is_same<T, uint32_t>::value ? ShrUInt32 : ShrUInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
@@ -4597,7 +4550,7 @@ private:
           curr,
           binary(Mul, binary(&inner, Sub, ival(0), any(&left)), ival()))) {
       if (getPassOptions().shrinkLevel != 0 ||
-          !Bits::isPowerOf2(right->value.getInteger())) {
+          !std::has_single_bit(uint64_t(right->value.getInteger()))) {
         right->value = right->value.neg();
         curr->left = left;
         return curr;
@@ -4624,7 +4577,7 @@ private:
       if (matches(curr,
                   binary(Ne, binary(&inner, RemS, any(), ival(&c)), ival(0))) &&
           (c->value.isSignedMin() ||
-           Bits::isPowerOf2(c->value.abs().getInteger()))) {
+           std::has_single_bit(c->value.abs().getUnsigned()))) {
         inner->op = Abstract::getBinary(c->type, And);
         if (c->value.isSignedMin()) {
           c->value = Literal::makeSignedMax(c->type);

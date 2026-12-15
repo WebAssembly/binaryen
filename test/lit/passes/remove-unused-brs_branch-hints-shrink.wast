@@ -17,7 +17,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -54,7 +54,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -88,7 +88,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -121,7 +121,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -155,7 +155,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -189,7 +189,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -223,7 +223,7 @@
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
   ;; CHECK-NEXT:   (call $none)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $y)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )

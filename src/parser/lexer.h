@@ -17,6 +17,7 @@
 #ifndef parser_lexer_h
 #define parser_lexer_h
 
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -29,7 +30,6 @@
 #include <variant>
 #include <vector>
 
-#include "support/bits.h"
 #include "support/name.h"
 #include "support/result.h"
 #include "support/string.h"
@@ -370,7 +370,7 @@ inline std::optional<uint32_t> Lexer::takeAlign() {
     }
     Lexer subLexer(result->substr(6));
     if (auto o = subLexer.takeU32()) {
-      if (Bits::popCount(*o) != 1) {
+      if (std::popcount(*o) != 1) {
         pos = startPos;
         return std::nullopt;
       }
