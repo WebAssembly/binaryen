@@ -646,10 +646,10 @@ TEST(BitsTest, Select) {
   ext16.type = Type::i32;
   ext16.value = &lg;
   sel.ifTrue = &ext8;
-  sel.ifFalse = &ext16;
-  EXPECT_EQ(getSignExtKeptBits(&sel), 16u);
   sel.ifFalse = &ext8;
   EXPECT_EQ(getSignExtKeptBits(&sel), 8u);
+  sel.ifFalse = &ext16;
+  EXPECT_EQ(getSignExtKeptBits(&sel), 0u);
   sel.ifFalse = &lg;
   EXPECT_EQ(getSignExtKeptBits(&sel), 0u);
 }
@@ -693,13 +693,17 @@ TEST(BitsTest, If) {
   ext16.type = Type::i32;
   ext16.value = &lg;
   iff.ifTrue = &ext8;
+  iff.ifFalse = &ext8;
+  EXPECT_EQ(getSignExtKeptBits(&iff), 8u);
   iff.ifFalse = &ext16;
-  EXPECT_EQ(getSignExtKeptBits(&iff), 16u);
+  EXPECT_EQ(getSignExtKeptBits(&iff), 0u);
   iff.ifFalse = &unreach;
   EXPECT_EQ(getSignExtKeptBits(&iff), 8u);
   iff.ifTrue = &unreach;
   iff.ifFalse = &ext16;
   EXPECT_EQ(getSignExtKeptBits(&iff), 16u);
+  iff.ifFalse = &unreach;
+  EXPECT_EQ(getSignExtKeptBits(&iff), 0u);
   iff.ifTrue = &ext8;
   iff.ifFalse = &lg;
   EXPECT_EQ(getSignExtKeptBits(&iff), 0u);

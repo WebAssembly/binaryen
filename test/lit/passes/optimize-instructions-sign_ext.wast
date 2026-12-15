@@ -1002,14 +1002,25 @@
   ;; CHECK-NEXT:    (i32.extend8_s
   ;; CHECK-NEXT:     (local.get $a)
   ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.extend16_s
+  ;; CHECK-NEXT:    (i32.load8_s
   ;; CHECK-NEXT:     (local.get $b)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (local.get $c)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.extend8_s
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.load8_s
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
   ;; CHECK-NEXT:    (select
   ;; CHECK-NEXT:     (i32.extend8_s
   ;; CHECK-NEXT:      (local.get $a)
@@ -1041,8 +1052,40 @@
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (else
-  ;; CHECK-NEXT:     (i32.extend16_s
+  ;; CHECK-NEXT:     (i32.load8_s
   ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.load8_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.extend8_s
+  ;; CHECK-NEXT:       (local.get $a)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (i32.extend16_s
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:      )
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -1075,19 +1118,29 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $select-if-sign-ext (param $a i32) (param $b i32) (param $c i32)
-    ;; Select of extend8_s and extend16_s is already sign-extended to 16 bits.
+    ;; Select with matching sign-extend widths (distinct ops so they don't hoist):
+    ;; outer extend of >= width is redundant.
     (drop
-      (i32.extend16_s
+      (i32.extend8_s
         (select
           (i32.extend8_s (local.get $a))
-          (i32.extend16_s (local.get $b))
+          (i32.load8_s (local.get $b))
           (local.get $c)
         )
       )
     )
-    ;; extend8_s on select of extend8_s and extend16_s must stay.
     (drop
-      (i32.extend8_s
+      (i32.extend16_s
+        (select
+          (i32.extend8_s (local.get $a))
+          (i32.load8_s (local.get $b))
+          (local.get $c)
+        )
+      )
+    )
+    ;; Mismatched sign-extend widths on select: outer extend must stay.
+    (drop
+      (i32.extend16_s
         (select
           (i32.extend8_s (local.get $a))
           (i32.extend16_s (local.get $b))
@@ -1105,7 +1158,27 @@
         )
       )
     )
-    ;; If with two sign-extended arms: extend16_s is redundant.
+    ;; If with matching sign-extend widths (distinct ops so they don't hoist):
+    ;; outer extend of >= width is redundant.
+    (drop
+      (i32.extend8_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (i32.load8_s (local.get $b)))
+        )
+      )
+    )
+    (drop
+      (i32.extend16_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (i32.load8_s (local.get $b)))
+        )
+      )
+    )
+    ;; Mismatched sign-extend widths on if: outer extend must stay.
     (drop
       (i32.extend16_s
         (if (result i32)

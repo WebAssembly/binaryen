@@ -565,8 +565,8 @@ Index Provider::getSignExtKeptBits(Expression* curr) const {
       if (iff->ifTrue->type == iff->type && iff->ifFalse->type == iff->type) {
         auto trueBits = getSignExtKeptBits(iff->ifTrue);
         auto falseBits = getSignExtKeptBits(iff->ifFalse);
-        if (trueBits > 0 && falseBits > 0) {
-          return std::max(trueBits, falseBits);
+        if (trueBits > 0 && trueBits == falseBits) {
+          return trueBits;
         }
       } else if (iff->ifTrue->type == iff->type &&
                  iff->ifFalse->type == Type::unreachable) {
@@ -582,8 +582,8 @@ Index Provider::getSignExtKeptBits(Expression* curr) const {
         select->ifFalse->type == select->type) {
       auto trueBits = getSignExtKeptBits(select->ifTrue);
       auto falseBits = getSignExtKeptBits(select->ifFalse);
-      if (trueBits > 0 && falseBits > 0) {
-        return std::max(trueBits, falseBits);
+      if (trueBits > 0 && trueBits == falseBits) {
+        return trueBits;
       }
     }
   }
