@@ -433,6 +433,9 @@ void TranslateToFuzzReader::build() {
   addImportLoggingSupport();
   addImportCallingSupport();
   addImportSleepSupport();
+  if (allowMemory) {
+    addHashMemorySupport();
+  }
 
   // First, modify initial functions. That includes removing imports. Then,
   // use the imported module, which are function imports that we allow.
@@ -445,7 +448,6 @@ void TranslateToFuzzReader::build() {
   }
   if (allowMemory) {
     finalizeMemory();
-    addHashMemorySupport();
   }
   finalizeTable();
   shuffleExports();
@@ -1630,9 +1632,9 @@ void TranslateToFuzzReader::processFunctions() {
   // function, at most, so once we do we remove it from here.
   std::vector<Function*> moddable;
 
-  // Defined initial functions are moddable.
+  // Add all moddable functions.
   for (auto& func : wasm.functions) {
-    if (!func->imported()) {
+    if (isModdable(func.get())) {
       moddable.push_back(func.get());
     }
   }
@@ -1729,7 +1731,7 @@ void TranslateToFuzzReader::processFunctions() {
         auto& exp = wasm.exports[i];
         if (exp->kind == ExternalKind::Function && upTo(RESOLUTION) < chance) {
           auto* func = wasm.getFunction(*exp->getInternalName());
-          if (!func->imported()) {
+          if (isModdable(func)) {
             auto* call =
               builder.makeCall(pick(noParamsOrResultFuncs), {}, Type::none);
             func->body = builder.makeSequence(call, func->body);
@@ -1766,7 +1768,7 @@ void TranslateToFuzzReader::processFunctions() {
   // At the very end, add hang limit checks (so no modding can override them).
   if (fuzzParams.HANG_LIMIT > 0) {
     for (auto& func : wasm.functions) {
-      if (!func->imported()) {
+      if (isModdable(func.get())) {
         addHangLimitChecks(func.get());
       }
     }
@@ -2819,10 +2821,6 @@ void TranslateToFuzzReader::addInvocations(Function* func) {
       invoke = builder.makeDrop(invoke);
     }
     invocations.push_back(invoke);
-    // log out memory in some cases
-    if (hashMemoryName && oneIn(2)) {
-      invocations.push_back(makeMemoryHashLogging());
-    }
   }
   if (invocations.empty()) {
     return;
@@ -3036,10 +3034,10 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
 Expression* TranslateToFuzzReader::_makenone() {
   auto choice = upTo(100);
   if (choice < LOGGING_PERCENT) {
-    if (!hashMemoryName || choice < LOGGING_PERCENT / 2) {
-      return makeImportLogging();
-    } else {
+    if (hashMemoryName && oneIn(10)) {
       return makeMemoryHashLogging();
+    } else {
+      return makeImportLogging();
     }
   }
   using Self = TranslateToFuzzReader;
@@ -7163,6 +7161,12 @@ bool TranslateToFuzzReader::isCallRefImport(Name target) {
   }
   return func->imported() && func->module == "fuzzing-support" &&
          func->base.startsWith("call-ref");
+}
+
+bool TranslateToFuzzReader::isModdable(Function* func) {
+  // Imports cannot be modded, and the hash memory function has a specific form
+  // that ensures it scans all of memory and notices changes.
+  return !func->imported() && func->name != hashMemoryName;
 }
 
 Name TranslateToFuzzReader::pickStart() {
