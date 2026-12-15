@@ -18,11 +18,13 @@
   ;; CHECK-NEXT:   (br_if $out
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $none)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $if-br (param $x i32) (param $y i32)
     (block $out
-      ;; This nop prevents the entire testcase from being trivial.
+      ;; The nop prevents restructuring the block into an if, and the call
+      ;; keeps the br_if from being removed at the end of the block.
       (nop)
       ;; The if-br will turn into a br_if. The branch hint should then go on the
       ;; br_if, and remain 01.
@@ -33,6 +35,7 @@
           (br $out)
         )
       )
+      (call $none)
     )
   )
 
@@ -43,6 +46,7 @@
   ;; CHECK-NEXT:   (br_if $out
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $none)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $if-br_0 (param $x i32) (param $y i32)
@@ -56,6 +60,7 @@
           (br $out)
         )
       )
+      (call $none)
     )
   )
 
@@ -70,6 +75,7 @@
   ;; CHECK-NEXT:     (local.get $y)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $none)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $if-br_if (param $x i32) (param $y i32)
@@ -88,6 +94,7 @@
           )
         )
       )
+      (call $none)
     )
   )
 
@@ -101,6 +108,7 @@
   ;; CHECK-NEXT:     (local.get $y)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $none)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $if-br_if-no (param $x i32) (param $y i32)
@@ -116,6 +124,7 @@
           )
         )
       )
+      (call $none)
     )
   )
 
@@ -129,6 +138,7 @@
   ;; CHECK-NEXT:     (local.get $y)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $none)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $if-br_if-no-2 (param $x i32) (param $y i32)
@@ -144,6 +154,7 @@
           )
         )
       )
+      (call $none)
     )
   )
 

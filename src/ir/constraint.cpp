@@ -18,6 +18,8 @@
 
 #include "ir/constraint.h"
 #include "ir/find_all.h"
+#include "ir/gc-type-utils.h"
+#include "ir/local-utils.h"
 #include "ir/properties.h"
 #include "wasm.h"
 
@@ -193,6 +195,47 @@ Result TrueFalse(bool x) { return x ? True : False; }
 
 Result TrueFalse(Literal x) { return TrueFalse(x.getUnsigned()); }
 
+Result invertResult(Result r) {
+  if (r == True) {
+    return False;
+  }
+  if (r == False) {
+    return True;
+  }
+  return Unknown;
+}
+
+// Evaluate whether a => b, where a and b are TypeTest / NotTypeTest operations
+// on reference types.
+Result
+provesTypePair(Abstract::Op aOp, Type aType, Abstract::Op bOp, Type bType) {
+  assert((aOp == Abstract::TypeTest || aOp == Abstract::NotTypeTest) &&
+         (bOp == Abstract::TypeTest || bOp == Abstract::NotTypeTest));
+  assert(aType.isRef() && bType.isRef());
+
+  if (bOp == Abstract::NotTypeTest) {
+    return invertResult(provesTypePair(aOp, aType, Abstract::TypeTest, bType));
+  }
+
+  if (aOp == Abstract::TypeTest) {
+    if (Type::isSubType(aType, bType)) {
+      return True;
+    }
+    auto glb = Type::getGreatestLowerBound(aType, bType);
+    if (glb == Type::unreachable ||
+        GCTypeUtils::isTriviallyUninhabitable(glb)) {
+      return False;
+    }
+  } else {
+    // !matches(x, aType) and bType <: aType implies !matches(x, bType).
+    if (Type::isSubType(bType, aType)) {
+      return False;
+    }
+  }
+
+  return Unknown;
+}
+
 // Evaluate whether a => b, where a and b are operations on constants.
 Result provesConstantPair(Abstract::Op aOp,
                           const Literal& aConstant,
@@ -326,6 +369,13 @@ Result provesPair(const Constraint& a, const Constraint& b) {
   // A thing always implies its negation is false.
   if (a == b.negate()) {
     return False;
+  }
+
+  // Comparisons of two types (TypeTest / NotTypeTest).
+  auto* aType = std::get_if<Type>(&a.term);
+  auto* bType = std::get_if<Type>(&b.term);
+  if (aType && bType) {
+    return provesTypePair(a.op, *aType, b.op, *bType);
   }
 
   // Comparisons of two constants.
@@ -496,9 +546,13 @@ std::optional<Constraint> fusedApproximateAndPair(const Constraint& a,
 bool isImmediateContradiction(const Constraint& c) {
   using namespace Abstract;
 
+  if (auto* t = std::get_if<Type>(&c.term)) {
+    return c.op == Abstract::TypeTest && t->isNonNullableRef() &&
+           t->isBottomRef();
+  }
+
   auto* cc = std::get_if<Literal>(&c.term);
   if (!cc) {
-    // Only operations on constants can be immediate contradictions.
     return false;
   }
 
@@ -780,26 +834,6 @@ namespace {
 struct LocalOperations {
   SmallVector<Expression*, 10> vec;
 
-  // Check if an Expression returns a local's value (a get or reachable tee),
-  // without recording anything in |vec|.
-  static std::optional<Index> getLocal(Expression* curr) {
-    if (auto* get = curr->dynCast<LocalGet>()) {
-      return get->index;
-    }
-    if (auto* set = curr->dynCast<LocalSet>()) {
-      // We are parsing expressions in a tree, not none-typed items in a block.
-      assert(set->isTee());
-
-      // Ignore unreachable code, so the callers don't need to handle it.
-      if (set->type == Type::unreachable) {
-        return {};
-      }
-
-      return set->index;
-    }
-    return {};
-  }
-
   // Record all local operations in |curr| in execution order: a direct get or
   // tee, or any nested sets in an arbitrary expression.
   void parse(Expression* curr) {
@@ -892,7 +926,7 @@ localConstraintParseInternal(Expression* curr,
       return ParsedLocalConstraint{parsed->constraint.negate(),
                                    ParsedLocalConstraint::Exact};
     }
-    if (auto local = LocalOperations::getLocal(value)) {
+    if (auto local = LocalUtils::getLocal(value)) {
       localOperations.parse(value);
       // Canonicalize EqZ to Eq of 0.
       auto zero = Literal::makeZero(value->type);
@@ -919,8 +953,8 @@ localConstraintParseInternal(Expression* curr,
     [&](Abstract::Op op,
         Expression* left,
         Expression* right) -> std::optional<ParsedLocalConstraint> {
-    auto leftLocal = LocalOperations::getLocal(left);
-    auto rightLocal = LocalOperations::getLocal(right);
+    auto leftLocal = LocalUtils::getLocal(left);
+    auto rightLocal = LocalUtils::getLocal(right);
     std::optional<ParsedLocalConstraint> result;
     if (leftLocal) {
       // For an exact constraint, the left must be a get or a tee, and the right
@@ -998,6 +1032,17 @@ localConstraintParseInternal(Expression* curr,
     return parseBinaryArguments(Abstract::Eq, refEq->left, refEq->right);
   }
 
+  if (auto* refTest = curr->dynCast<RefTest>()) {
+    if (auto local = LocalUtils::getLocal(refTest->ref)) {
+      localOperations.parse(refTest->ref);
+      return ParsedLocalConstraint{
+        LocalConstraint{*local,
+                        Constraint{Abstract::TypeTest, {refTest->castType}}},
+        ParsedLocalConstraint::Exact};
+    }
+    return {};
+  }
+
   return {};
 }
 
@@ -1072,7 +1117,7 @@ ParsedAndedConstraints ParsedAndedConstraints::parse(Expression* curr) {
 ParsedAndedConstraints
 ParsedAndedConstraints::parseCondition(Expression* curr) {
   // A get or tee by itself is a check for not being null.
-  if (auto local = LocalOperations::getLocal(curr)) {
+  if (auto local = LocalUtils::getLocal(curr)) {
     auto value = Literal::makeZero(curr->type);
     return {LocalConstraint{*local, Constraint{Abstract::Ne, {value}}}};
   }
@@ -1172,6 +1217,8 @@ void BasicBlockConstraintMap::set(Index index, Expression* value) {
   using namespace Match;
   using namespace Abstract;
 
+  assert(!unreachable);
+
   // Apply a constraint to a value, x = C.
   if (Properties::isSingleConstantExpression(value)) {
     auto c = Properties::getLiteral(value);
@@ -1181,11 +1228,15 @@ void BasicBlockConstraintMap::set(Index index, Expression* value) {
 
   // Apply a constraint to a local, x = y.
   if (auto* get = value->dynCast<LocalGet>()) {
-    set(index, Constraint{Eq, {get->index}});
+    if (get->index != index) {
+      set(index, Constraint{Eq, {get->index}});
+    }
     return;
   }
   if (auto* tee = value->dynCast<LocalSet>()) {
-    set(index, Constraint{Eq, {tee->index}});
+    if (tee->index != index) {
+      set(index, Constraint{Eq, {tee->index}});
+    }
     return;
   }
 
@@ -1479,6 +1530,8 @@ std::ostream& operator<<(std::ostream& o, const Constraint& c) {
     o << *cc;
   } else if (auto* i = std::get_if<Index>(&c.term)) {
     o << "$" << *i;
+  } else if (auto* t = std::get_if<Type>(&c.term)) {
+    o << *t;
   }
   o << '}';
   return o;
