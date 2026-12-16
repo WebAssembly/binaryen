@@ -395,4 +395,137 @@
       )
     )
   )
+
+  ;; CHECK:      (func $binary_binary_tee_effects
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (call $import)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (call $import)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $binary_binary_tee_effects
+    (local $y i32)
+    ;; As $binary_binary_tee, but the tee's value has side effects. We still
+    ;; reorder to canonicalize, since the tee remains first.
+    (drop
+      (i32.or
+        (i32.ge_s
+          (local.tee $y
+            (call $import)
+          )
+          (i32.const 100)
+        )
+        (i32.lt_s
+          (local.get $y)
+          (i32.const 0)
+        )
+      )
+    )
+    (drop
+      (i32.or
+        (i32.lt_s
+          (local.tee $y
+            (call $import)
+          )
+          (i32.const 0)
+        )
+        (i32.ge_s
+          (local.get $y)
+          (i32.const 100)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $binary_binary_tee_not_const_direct (param $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (call $import)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.sub
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $binary_binary_tee_not_const_direct (param $x i32)
+    (local $y i32)
+    ;; Directly exercise the is<Const>() checks without inner canonicalization
+    ;; first flipping the tee/get off the left side.
+    ;; First: left->right is non-const (the two calls prevent inner flipping).
+    (drop
+      (i32.or
+        (i32.ge_s
+          (local.tee $y
+            (call $import)
+          )
+          (call $import)
+        )
+        (i32.lt_s
+          (local.get $y)
+          (i32.const 0)
+        )
+      )
+    )
+    ;; Second: right->right is non-const (i32.sub does not flip internally,
+    ;; and SubInt32 < GeSInt32).
+    (drop
+      (i32.or
+        (i32.ge_s
+          (local.tee $y
+            (local.get $x)
+          )
+          (i32.const 100)
+        )
+        (i32.sub
+          (local.get $y)
+          (call $import)
+        )
+      )
+    )
+  )
 )
