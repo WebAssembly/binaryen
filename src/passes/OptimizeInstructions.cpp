@@ -3291,12 +3291,15 @@ private:
     if (neverReorder) {
       return;
     }
-    auto swap = [&]() {
-      assert(canReorder(binary->left, binary->right));
+    auto doSwap = [&]() {
       if (binary->isRelational()) {
         binary->op = reverseRelationalOp(binary->op);
       }
       std::swap(binary->left, binary->right);
+    };
+    auto swap = [&]() {
+      assert(canReorder(binary->left, binary->right));
+      doSwap();
     };
     auto maybeSwap = [&]() -> bool {
       if (canReorder(binary->left, binary->right)) {
@@ -3479,13 +3482,14 @@ private:
           auto* get = right->left->dynCast<LocalGet>();
           if (tee && get && tee->index == get->index &&
               left->right->is<Const>() && right->right->is<Const>()) {
+            doSwap();
             // The tee and the get also swap places, so that the tee remains
             // first.
             std::swap(left->left, right->left);
-            std::swap(binary->left, binary->right);
           }
         }
       }
+      return;
     }
     if (auto* left = binary->left->dynCast<LocalGet>()) {
       auto* right = binary->right->cast<LocalGet>();

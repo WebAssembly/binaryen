@@ -266,7 +266,7 @@
   ;; CHECK:      (func $asymmetrical (param $x i32)
   ;; CHECK-NEXT:  (local $y i32)
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (i32.lt_u
+  ;; CHECK-NEXT:   (i32.gt_u
   ;; CHECK-NEXT:    (i32.lt_s
   ;; CHECK-NEXT:     (local.tee $y
   ;; CHECK-NEXT:      (local.get $x)
