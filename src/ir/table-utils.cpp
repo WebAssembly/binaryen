@@ -67,10 +67,8 @@ bool usesExpressions(ElementSegment* curr, Module* module) {
   // so that by itself does not indicate if expressions should be used when
   // emitting the table or not. But definitely anything that is not a ref.func
   // implies we are post-MVP and must use expressions.
-  bool allElementsRefFunc =
-    std::all_of(curr->data.begin(), curr->data.end(), [](Expression* entry) {
-      return entry->is<RefFunc>();
-    });
+  bool allElementsRefFunc = std::ranges::all_of(
+    curr->data, [](Expression* entry) { return entry->is<RefFunc>(); });
 
   // If the segment has a specialized (non-MVP) type, then it must use the
   // post-MVP form of using expressions.

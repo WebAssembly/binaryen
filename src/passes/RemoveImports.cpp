@@ -65,7 +65,7 @@ struct RemoveImports : public WalkerPass<PostWalker<RemoveImports>> {
   }
 
   void visitCall(Call* curr) {
-    if (!toRemove.count(curr->target)) {
+    if (!toRemove.contains(curr->target)) {
       return;
     }
     auto* func = getModule()->getFunction(curr->target);

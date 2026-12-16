@@ -1884,3 +1884,14 @@ TEST_F(TypeTest, TestSupertypes) {
   ASSERT_FALSE(sig1.getDeclaredSuperType());
   ASSERT_EQ(sig2.getDeclaredSuperType(), sig1);
 }
+
+TEST_F(TypeTest, FieldByteSize) {
+  // Simple types
+  EXPECT_EQ(Field(Type::i32, Immutable).getByteSize(), 4u);
+  EXPECT_EQ(Field(Type::i64, Immutable).getByteSize(), 8u);
+
+  // Packed types
+  EXPECT_EQ(Field(Field::PackedType::i8, Immutable).getByteSize(), 1u);
+  EXPECT_EQ(Field(Field::PackedType::i16, Immutable).getByteSize(), 2u);
+  EXPECT_EQ(Field(Field::PackedType::NotPacked, Immutable).getByteSize(), 4u);
+}

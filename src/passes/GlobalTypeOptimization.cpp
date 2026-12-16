@@ -757,7 +757,7 @@ struct GlobalTypeOptimization : public Pass {
           // which might have side effects.
           Builder builder(*getModule());
           auto* flipped = getResultOfFirst(curr->ref,
-                                           builder.makeDrop(curr->value),
+                                           curr->value,
                                            getFunction(),
                                            getModule(),
                                            getPassOptions());

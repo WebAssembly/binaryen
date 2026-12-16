@@ -200,4 +200,64 @@ TEST_F(EffectAnalyzerTest, MayNotReturnOrdering) {
   EXPECT_TRUE(EffectAnalyzer::canReorder(options, wasm, loop2, loop1));
 }
 
+TEST_F(EffectAnalyzerTest, UnreachableAndNop) {
+  // Unreachables trap.
+  Unreachable unreachable;
+  EXPECT_TRUE(EffectAnalyzer(options, wasm, &unreachable).trap);
+
+  // Nops... do not.
+  Nop nop;
+  EXPECT_FALSE(EffectAnalyzer(options, wasm, &nop).trap);
+}
+
+TEST_F(EffectAnalyzerTest, ArrayCopy) {
+  // ArrayCopy can trap, reads arrays, and writes arrays (but not structs).
+  Type arrayref =
+    Type(HeapType(Array(wasm::Field(Type::i32, Mutable))), Nullable);
+  LocalGet dest;
+  dest.index = 0;
+  dest.type = arrayref;
+  LocalGet destIndex;
+  destIndex.index = 1;
+  destIndex.type = Type::i32;
+  LocalGet src;
+  src.index = 0;
+  src.type = arrayref;
+  LocalGet srcIndex;
+  srcIndex.index = 1;
+  srcIndex.type = Type::i32;
+  LocalGet length;
+  length.index = 2;
+  length.type = Type::i32;
+  ArrayCopy arrayCopy(wasm.allocator);
+  arrayCopy.destRef = &dest;
+  arrayCopy.destIndex = &destIndex;
+  arrayCopy.srcRef = &src;
+  arrayCopy.srcIndex = &srcIndex;
+  arrayCopy.length = &length;
+  arrayCopy.finalize();
+
+  EffectAnalyzer effects(options, wasm);
+  effects.visit(&arrayCopy);
+  EXPECT_TRUE(effects.trap);
+  EXPECT_TRUE(effects.readsMutableArray);
+  EXPECT_TRUE(effects.writesArray);
+  EXPECT_FALSE(effects.readsMutableStruct);
+  EXPECT_FALSE(effects.writesStruct);
+}
+
+TEST_F(EffectAnalyzerTest, AccumulateEffects) {
+  Nop nop;
+  EffectAnalyzer effects(options, wasm);
+
+  // If we break, then we transfer control flow.
+  effects.breakTargets.insert("block");
+  EXPECT_TRUE(effects.transfersControlFlow());
+
+  // Repeated walks accumulate effects, that is, old effects are not
+  // removed.
+  effects.walk(&nop);
+  EXPECT_TRUE(effects.transfersControlFlow());
+}
+
 } // anonymous namespace

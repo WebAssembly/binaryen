@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <ranges>
 
 #include "principal-type.h"
 #include "support/disjoint_sets.h"
@@ -590,15 +591,7 @@ struct VarAssignments {
   AssignmentClasses<VarHeapType> heapTypes;
   AssignmentClasses<VarType> types;
 
-  bool operator==(const VarAssignments& other) const {
-    return nulls == other.nulls && exacts == other.exacts &&
-           shares == other.shares && heapTypes == other.heapTypes &&
-           types == other.types;
-  }
-
-  bool operator!=(const VarAssignments& other) const {
-    return !(*this == other);
-  }
+  bool operator==(const VarAssignments&) const = default;
 };
 
 // apply: replace variables with their assigned values according to
@@ -1087,10 +1080,9 @@ bool PrincipalType::compose(const PrincipalType& next) {
   // unreachable (`*`), unconstrained elements at the bottom of the stack are
   // absorbed into `*`, while any concrete types above them remain at the top of
   // the stack.
-  auto firstNonBottom =
-    std::find_if(results.begin(), results.end(), [](const VarType& t) {
-      return t != VarType{Type(Type::unreachable)};
-    });
+  auto firstNonBottom = std::ranges::find_if(results, [](const VarType& t) {
+    return t != VarType{Type(Type::unreachable)};
+  });
   results.erase(results.begin(), firstNonBottom);
 
   canonicalizeVars(*this);
@@ -1099,8 +1091,7 @@ bool PrincipalType::compose(const PrincipalType& next) {
 
 std::optional<Signature> PrincipalType::getSignature() const {
   std::vector<Type> sigParams, sigResults;
-  for (auto it = rparams.rbegin(); it != rparams.rend(); ++it) {
-    auto item = *it;
+  for (auto item : std::views::reverse(rparams)) {
     if (auto* type = std::get_if<Type>(&item)) {
       sigParams.push_back(*type);
     } else {

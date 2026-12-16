@@ -1,37 +1,37 @@
 Metrics
 total
- [exports]      : 26      
- [funcs]        : 28      
+ [exports]      : 151     
+ [funcs]        : 222     
  [globals]      : 7       
  [imports]      : 6       
  [memories]     : 1       
  [memory-data]  : 23      
- [table-data]   : 1       
+ [table-data]   : 64      
  [tables]       : 1       
  [tags]         : 0       
- [total]        : 4080    
- [vars]         : 65      
- Binary         : 296     
- Block          : 691     
- Break          : 130     
- Call           : 167     
- CallIndirect   : 12      
- Const          : 638     
- Drop           : 59      
- GlobalGet      : 338     
- GlobalSet      : 259     
- If             : 203     
- Load           : 65      
- LocalGet       : 315     
- LocalSet       : 192     
- Loop           : 99      
- MemoryGrow     : 13      
- MemorySize     : 18      
- Nop            : 59      
- RefFunc        : 1       
- Return         : 44      
- Select         : 29      
- Store          : 28      
- Switch         : 1       
- Unary          : 294     
- Unreachable    : 129     
+ [total]        : 14306   
+ [vars]         : 749     
+ Binary         : 1093    
+ Block          : 2408    
+ Break          : 381     
+ Call           : 621     
+ CallIndirect   : 118     
+ Const          : 2433    
+ Drop           : 173     
+ GlobalGet      : 1273    
+ GlobalSet      : 975     
+ If             : 749     
+ Load           : 231     
+ LocalGet       : 887     
+ LocalSet       : 649     
+ Loop           : 259     
+ MemoryGrow     : 43      
+ MemorySize     : 53      
+ Nop            : 153     
+ RefFunc        : 64      
+ Return         : 149     
+ Select         : 104     
+ Store          : 87      
+ Switch         : 3       
+ Unary          : 916     
+ Unreachable    : 484     

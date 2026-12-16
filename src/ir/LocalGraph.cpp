@@ -278,11 +278,10 @@ struct LocalGraphFlower
             continue;
           }
           pred->lastTraversedIteration = currentIteration;
-          auto lastSet = std::find_if(pred->lastSets.begin(),
-                                      pred->lastSets.end(),
-                                      [&](std::pair<Index, LocalSet*>& value) {
-                                        return value.first == index;
-                                      });
+          auto lastSet = std::ranges::find_if(
+            pred->lastSets, [&](std::pair<Index, LocalSet*>& value) {
+              return value.first == index;
+            });
           if (lastSet != pred->lastSets.end()) {
             // There is a set here, apply it, and stop the flow.
             // TODO: If we find a computed get, apply its sets and stop? That

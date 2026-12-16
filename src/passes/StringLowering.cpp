@@ -99,7 +99,7 @@ struct StringGathering : public Pass {
 
     // Sort the strings for determinism (alphabetically).
     strings = std::vector<Name>(stringSet.begin(), stringSet.end());
-    std::sort(strings.begin(), strings.end());
+    std::ranges::sort(strings);
   }
 
   // For each string, the name of the global that replaces it.
@@ -247,12 +247,12 @@ struct StringLowering : public StringGathering {
           if (useMagicImports &&
               String::convertUTF16ToUTF8(utf8, c->string.view())) {
             global->module = stringConstsModule;
-            global->base = Name(utf8.str());
+            global->base = Name(utf8.view());
           } else {
             if (assertUTF8) {
               std::stringstream escaped;
-              String::printEscaped(escaped, utf8.str());
-              Fatal() << "Cannot lower non-UTF-16 string " << escaped.str()
+              String::printEscaped(escaped, utf8.view());
+              Fatal() << "Cannot lower non-UTF-16 string " << escaped.view()
                       << '\n';
             }
             global->module = "string.const";

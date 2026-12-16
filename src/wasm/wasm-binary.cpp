@@ -704,7 +704,7 @@ void WasmBinaryWriter::writeStrings() {
   for (auto& string : allStrings) {
     sorted.push_back(string);
   }
-  std::sort(sorted.begin(), sorted.end());
+  std::ranges::sort(sorted);
   for (Index i = 0; i < sorted.size(); i++) {
     stringIndexes[sorted[i]] = i;
   }
@@ -847,7 +847,7 @@ void WasmBinaryWriter::writeDataSegments() {
       writeExpression(segment->offset);
       o << int8_t(BinaryConsts::End);
     }
-    writeInlineBuffer(segment->data.data(), segment->data.size());
+    writeInlineBuffer(segment->data);
   }
   finishSection(start);
 }
@@ -1144,7 +1144,7 @@ void WasmBinaryWriter::writeNames() {
           }
         }
         assert(localsWithNames.size());
-        std::sort(localsWithNames.begin(), localsWithNames.end());
+        std::ranges::sort(localsWithNames);
         o << U32LEB(index);
         o << U32LEB(localsWithNames.size());
         for (auto& [indexInBinary, name] : localsWithNames) {
@@ -1163,7 +1163,7 @@ void WasmBinaryWriter::writeNames() {
     std::vector<std::pair<Index, Function*>> functionsWithLabelNames;
     Index checked = 0;
     auto check = [&](Function* curr) {
-      if (funcLabelNames.count(curr->name)) {
+      if (funcLabelNames.contains(curr->name)) {
         functionsWithLabelNames.push_back({checked, curr});
       }
       checked++;
@@ -1361,7 +1361,7 @@ void WasmBinaryWriter::writeNames() {
         auto& fieldNameMap = wasm->typeNames.at(type).fieldNames;
         std::vector<std::pair<Index, Name>> fieldNames(fieldNameMap.begin(),
                                                        fieldNameMap.end());
-        std::sort(fieldNames.begin(), fieldNames.end());
+        std::ranges::sort(fieldNames);
         o << U32LEB(fieldNames.size());
         for (auto& [index, name] : fieldNames) {
           o << U32LEB(index);
@@ -1701,7 +1701,7 @@ void WasmBinaryWriter::writeDylinkSection() {
     finishSubsection(substart);
   }
 
-  writeData(wasm->dylinkSection->tail.data(), wasm->dylinkSection->tail.size());
+  writeData(wasm->dylinkSection->tail);
   finishSection(start);
 }
 
@@ -1871,9 +1871,8 @@ std::optional<BufferWithRandomAccess> WasmBinaryWriter::writeExpressionHints(
     funcHints.func = func->name;
 
     // Hints must be sorted by increasing binary offset.
-    std::sort(
-      funcHints.exprHints.begin(),
-      funcHints.exprHints.end(),
+    std::ranges::sort(
+      funcHints.exprHints,
       [](const ExprHint& a, const ExprHint& b) { return a.offset < b.offset; });
 
     funcHintsVec.emplace_back(std::move(funcHints));
@@ -1981,9 +1980,9 @@ WasmBinaryWriter::getNoReturnHintsBuffer() {
   WRITE_BOOLEAN_HINT(Annotations::NoReturnHint, noReturn);
 }
 
-void WasmBinaryWriter::writeData(const char* data, size_t size) {
-  for (size_t i = 0; i < size; i++) {
-    o << int8_t(data[i]);
+void WasmBinaryWriter::writeData(std::span<const char> data) {
+  for (char c : data) {
+    o << int8_t(c);
   }
 }
 
@@ -1991,9 +1990,9 @@ void WasmBinaryWriter::writeInlineString(std::string_view name) {
   o.writeInlineString(name);
 }
 
-void WasmBinaryWriter::writeInlineBuffer(const char* data, size_t size) {
-  o << U32LEB(size);
-  writeData(data, size);
+void WasmBinaryWriter::writeInlineBuffer(std::span<const char> data) {
+  o << U32LEB(data.size());
+  writeData(data);
 }
 
 bool WasmBinaryWriter::isLocalUsed(Function* func, Index local) const {

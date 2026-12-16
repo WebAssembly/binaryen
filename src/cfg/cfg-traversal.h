@@ -648,18 +648,12 @@ struct CFGWalker : public PostWalker<SubType, VisitorType> {
         block->out.clear();
         continue;
       }
-      block->in.erase(std::remove_if(block->in.begin(),
-                                     block->in.end(),
-                                     [&alive](BasicBlock* other) {
-                                       return !alive.contains(other);
-                                     }),
-                      block->in.end());
-      block->out.erase(std::remove_if(block->out.begin(),
-                                      block->out.end(),
-                                      [&alive](BasicBlock* other) {
-                                        return !alive.contains(other);
-                                      }),
-                       block->out.end());
+      std::erase_if(block->in, [&alive](BasicBlock* other) {
+        return !alive.contains(other);
+      });
+      std::erase_if(block->out, [&alive](BasicBlock* other) {
+        return !alive.contains(other);
+      });
     }
   }
 
@@ -687,13 +681,13 @@ struct CFGWalker : public PostWalker<SubType, VisitorType> {
       block->contents.dump(static_cast<SubType*>(this)->getFunction());
       for (auto& in : block->in) {
         assert(debugIds.contains(in));
-        assert(std::find(in->out.begin(), in->out.end(), block.get()) !=
+        assert(std::ranges::find(in->out, block.get()) !=
                in->out.end()); // must be a parallel link back
       }
       for (auto& out : block->out) {
         assert(debugIds.contains(out));
         std::cout << "    out: " << debugIds[out] << "\n";
-        assert(std::find(out->in.begin(), out->in.end(), block.get()) !=
+        assert(std::ranges::find(out->in, block.get()) !=
                out->in.end()); // must be a parallel link back
       }
       checkDuplicates(block->in);

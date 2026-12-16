@@ -502,10 +502,8 @@ struct DAE : public Pass {
         if (calls.empty()) {
           continue;
         }
-        bool allDropped =
-          std::all_of(calls.begin(), calls.end(), [&](Call* call) {
-            return allDroppedCalls.contains(call);
-          });
+        bool allDropped = std::ranges::all_of(
+          calls, [&](Call* call) { return allDroppedCalls.contains(call); });
         if (!allDropped) {
           continue;
         }

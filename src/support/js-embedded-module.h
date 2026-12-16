@@ -38,9 +38,7 @@ struct EmbeddedModule {
   // Decoded binary Wasm module bytes.
   std::vector<char> bytes;
 
-  bool operator==(const EmbeddedModule& other) const {
-    return start == other.start && end == other.end && bytes == other.bytes;
-  }
+  bool operator==(const EmbeddedModule&) const = default;
 };
 
 // Scans JavaScript source code `js` and returns all embedded byte array

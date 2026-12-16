@@ -55,11 +55,7 @@ template<class Specific> class AbstractChildIterator {
 
     Iterator(const Self* parent, Index index) : parent(parent), index(index) {}
 
-    bool operator!=(const Iterator& other) const {
-      return index != other.index || parent != other.parent;
-    }
-
-    bool operator==(const Iterator& other) const { return !(*this != other); }
+    bool operator==(const Iterator& other) const = default;
 
     void operator++() { index++; }
 

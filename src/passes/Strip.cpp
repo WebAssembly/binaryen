@@ -42,8 +42,7 @@ struct Strip : public Pass {
   void run(Module* module) override {
     // Remove name and debug sections.
     auto& sections = module->customSections;
-    sections.erase(std::remove_if(sections.begin(), sections.end(), decider),
-                   sections.end());
+    std::erase_if(sections, decider);
     // If we're cleaning up debug info, clear on the function and module too.
     CustomSection temp;
     temp.name = BinaryConsts::CustomSections::Name;

@@ -658,8 +658,6 @@ struct ExecutionResults {
     return true;
   }
 
-  bool operator!=(ExecutionResults& other) { return !((*this) == other); }
-
   FunctionResult run(Function* func, Module& wasm, ModuleRunner& instance) {
     // Clear the continuation state after each run of an export.
     struct CleanUp {

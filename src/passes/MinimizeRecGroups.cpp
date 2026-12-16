@@ -702,7 +702,7 @@ struct MinimizeRecGroups : Pass {
     auto classSize = typeClasses.begin()->second.size();
     for (auto& [shape, members] : typeClasses) {
       assert(members.size() == classSize);
-      std::sort(members.begin(), members.end(), [&](HeapType a, HeapType b) {
+      std::ranges::sort(members, [&](HeapType a, HeapType b) {
         return indexInLeastOrder.at(a) < indexInLeastOrder.at(b);
       });
     }

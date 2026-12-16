@@ -49,9 +49,7 @@ private:
 public:
   PossibleConstantValues() : value(None()) {}
 
-  bool operator==(const PossibleConstantValues& other) const {
-    return value == other.value;
-  }
+  bool operator==(const PossibleConstantValues&) const = default;
 
   // Notes the contents of an expression and update our internal knowledge based
   // on it and all previous values noted.

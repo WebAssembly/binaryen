@@ -79,9 +79,6 @@ public:
     bool operator==(const child_iterator& other) const {
       return child == other.child;
     }
-    bool operator!=(const child_iterator& other) const {
-      return !(*this == other);
-    }
     child_iterator& operator++() {
       assert(!error);
       child = child.getNext(error);

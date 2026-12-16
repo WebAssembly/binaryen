@@ -28,7 +28,15 @@ enum WebLimitations : uint32_t {
   MaxTableSize = 10 * 1000 * 1000,
   MaxFunctionBodySize = 128 * 1024,
   MaxFunctionLocals = 50 * 1000,
-  MaxFunctionParams = 1000
+  MaxFunctionParams = 1000,
+  // We assume that no array has 2^31 or more elements, so that array.len is
+  // never negative as a signed i32. The spec allows longer arrays, but VMs on
+  // the web do not create them: V8 and JavaScriptCore limit an array to about
+  // 1 GiB, and SpiderMonkey to 1987654321 bytes. This bound is looser than
+  // any of those; all we need is a clear sign bit. For V8 and SpiderMonkey see
+  // https://github.com/v8/v8/blob/250ff120e39a55b2a8db33489994a874cdc3d776/src/wasm/wasm-objects.h#L2028-L2038
+  // https://github.com/mozilla-firefox/firefox/blob/6db35b8f6d30d573a2814f1e9bf91e6464e519f2/js/src/wasm/WasmConstants.h#L1239-L1246
+  MaxArrayLength = (1u << 31) - 1
 };
 
 // Web limits allow up to 1000 function parameters, but other implementations,

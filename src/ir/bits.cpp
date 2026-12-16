@@ -28,6 +28,7 @@
 #include "support/index.h"
 #include "support/utilities.h"
 #include "wasm-builder.h"
+#include "wasm-limits.h"
 #include "wasm-type.h"
 #include "wasm.h"
 
@@ -473,6 +474,9 @@ Index Provider::getMaxBits(Expression* curr) const {
     if (!block->name.is() && !block->list.empty() && block->type.isConcrete()) {
       return getMaxBits(block->list.back());
     }
+  } else if (curr->is<ArrayLen>() && curr->type == Type::i32) {
+    // An array has at most MaxArrayLength elements.
+    return std::bit_width(uint32_t(WebLimitations::MaxArrayLength));
   }
   switch (curr->type.getBasic()) {
     case Type::i32:

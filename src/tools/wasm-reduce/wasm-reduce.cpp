@@ -201,7 +201,6 @@ struct ProgramResult {
   bool operator==(ProgramResult& other) {
     return code == other.code && output == other.output;
   }
-  bool operator!=(ProgramResult& other) { return !(*this == other); }
 
   bool failed() { return code != 0; }
 
@@ -749,7 +748,7 @@ struct Reducer
       // struct.new_with_default.
       if (!structNew->isWithDefault() && structNew->type != Type::unreachable) {
         auto& fields = structNew->type.getHeapType().getStruct().fields;
-        if (std::all_of(fields.begin(), fields.end(), [&](auto& field) {
+        if (std::ranges::all_of(fields, [&](auto& field) {
               return field.type.isDefaultable();
             })) {
           ExpressionList operands(getModule()->allocator);
@@ -992,9 +991,9 @@ struct Reducer
 
     // Second, try to replace elements with a "zero".
     auto it =
-      std::find_if_not(module->elementSegments.begin(),
-                       module->elementSegments.end(),
-                       [&](auto& segment) { return segment->data.empty(); });
+      std::ranges::find_if_not(module->elementSegments, [&](auto& segment) {
+        return segment->data.empty();
+      });
 
     Expression* first = nullptr;
     if (it != module->elementSegments.end()) {
@@ -1318,9 +1317,8 @@ struct Reducer
     // If we are left with a single function that is not exported or used in
     // a table, that is useful as then we can change the return type.
     bool allTablesEmpty =
-      std::all_of(module->elementSegments.begin(),
-                  module->elementSegments.end(),
-                  [&](auto& segment) { return segment->data.empty(); });
+      std::ranges::all_of(module->elementSegments,
+                          [&](auto& segment) { return segment->data.empty(); });
 
     if (module->functions.size() == 1 && module->exports.empty() &&
         allTablesEmpty) {

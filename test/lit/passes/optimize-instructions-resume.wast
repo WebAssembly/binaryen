@@ -433,12 +433,7 @@
   ;; TNH-NEXT:    (drop
   ;; TNH-NEXT:     (ref.null nocont)
   ;; TNH-NEXT:    )
-  ;; TNH-NEXT:    (block (result (ref $cont-none))
-  ;; TNH-NEXT:     (drop
-  ;; TNH-NEXT:      (local.get $cond)
-  ;; TNH-NEXT:     )
-  ;; TNH-NEXT:     (local.get $c)
-  ;; TNH-NEXT:    )
+  ;; TNH-NEXT:    (local.get $c)
   ;; TNH-NEXT:   )
   ;; TNH-NEXT:  )
   ;; TNH-NEXT: )

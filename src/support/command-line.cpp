@@ -159,8 +159,7 @@ Options& Options::add(const std::string& longName,
   options.push_back(
     {longName, shortName, description, category, arguments, action, hidden, 0});
 
-  if (std::find(categories.begin(), categories.end(), category) ==
-      categories.end()) {
+  if (std::ranges::find(categories, category) == categories.end()) {
     categories.push_back(category);
   }
 

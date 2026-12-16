@@ -1456,8 +1456,7 @@ struct OptimizeInstructions
         // The call_ref is not reached; leave this for DCE.
         return;
       }
-      curr->operands.back() =
-        getResultOfFirst(lastOperand, builder.makeDrop(curr->target));
+      curr->operands.back() = getResultOfFirst(lastOperand, curr->target);
       replaceCurrent(builder.makeCall(
         ref->func, curr->operands, curr->type, curr->isReturn));
       return;
@@ -1824,8 +1823,7 @@ struct OptimizeInstructions
             select->ifFalse->type != Type::unreachable) {
           ref = builder.makeSequence(
             builder.makeDrop(select->ifTrue),
-            getResultOfFirst(select->ifFalse,
-                             builder.makeDrop(select->condition)));
+            getResultOfFirst(select->ifFalse, select->condition));
           return false;
         }
         if (flowsOutNull(select->ifFalse) &&
@@ -2095,11 +2093,11 @@ struct OptimizeInstructions
         auto order = curr->ref->type.getHeapType().isShared()
                        ? curr->order
                        : MemoryOrder::Unordered;
-        replaceCurrent(builder.makeStructGet(
-          curr->index,
-          getResultOfFirst(curr->ref, builder.makeDrop(curr->value)),
-          order,
-          curr->type));
+        replaceCurrent(
+          builder.makeStructGet(curr->index,
+                                getResultOfFirst(curr->ref, curr->value),
+                                order,
+                                curr->type));
         return;
       }
     }
@@ -3726,7 +3724,7 @@ private:
           // past the condition. If there are side effects that force us to use
           // a scratch local, then it is probably worth the extra local to
           // execute the value expression once instead of twice.
-          return getResultOfFirst(ifTrue, builder.makeDrop(c));
+          return getResultOfFirst(ifTrue, c);
         }
         // Otherwise, check if the values are identical, but we would have to
         // keep both. In this case the benefit is less, so we only optimize if
@@ -4410,11 +4408,10 @@ private:
   //  * Often shifts are more common than muls.
   //  * The constant is smaller.
   template<typename T> Expression* optimizePowerOf2Mul(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
     auto shifts = std::countr_zero(c);
-    binary->op = std::is_same<T, uint32_t>::value ? ShlInt32 : ShlInt64;
+    binary->op = std::is_same_v<T, uint32_t> ? ShlInt32 : ShlInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
   }
@@ -4425,20 +4422,18 @@ private:
   //  * Usually ands are more common than urems.
   //  * The constant is slightly smaller.
   template<typename T> Expression* optimizePowerOf2URem(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
-    binary->op = std::is_same<T, uint32_t>::value ? AndInt32 : AndInt64;
+    binary->op = std::is_same_v<T, uint32_t> ? AndInt32 : AndInt64;
     binary->right->cast<Const>()->value = Literal(c - 1);
     return binary;
   }
 
   template<typename T> Expression* optimizePowerOf2UDiv(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
     auto shifts = std::countr_zero(c);
-    binary->op = std::is_same<T, uint32_t>::value ? ShrUInt32 : ShrUInt64;
+    binary->op = std::is_same_v<T, uint32_t> ? ShrUInt32 : ShrUInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
   }
@@ -4461,11 +4456,10 @@ private:
     // So inversion of C_pot is valid because it changes only the sign
     // of the exponent part and doesn't touch the significand part,
     // which remains the same (zeros).
-    static_assert(std::is_same<T, float>::value ||
-                    std::is_same<T, double>::value,
+    static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>,
                   "type mismatch");
     double invDivisor = 1.0 / (double)c;
-    binary->op = std::is_same<T, float>::value ? MulFloat32 : MulFloat64;
+    binary->op = std::is_same_v<T, float> ? MulFloat32 : MulFloat64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(invDivisor));
     return binary;
   }
@@ -6216,14 +6210,14 @@ private:
             // the amount of the effects as well as moving them. For an if,
             // the side effects execute once, so there is no problem.
             // TODO: handle certain side effects when possible in select
-            bool validEffects = std::is_same<T, If>::value ||
+            bool validEffects = std::is_same_v<T, If> ||
                                 !ShallowEffectAnalyzer(
                                    getPassOptions(), *getModule(), curr->ifTrue)
                                    .hasSideEffects();
 
             // In addition, check for specific limitations of select.
             bool validChildren =
-              !std::is_same<T, Select>::value ||
+              !std::is_same_v<T, Select> ||
               Properties::canEmitSelectWithArms(ifTrueChild, ifFalseChild);
 
             if (validTypes && validEffects && validChildren) {

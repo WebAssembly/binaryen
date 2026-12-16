@@ -67,25 +67,24 @@ struct ReorderLocals : public WalkerPass<PostWalker<ReorderLocals>> {
       newToOld[i] = i;
     }
     // sort, keeping params in front (where they will not be moved)
-    std::sort(
-      newToOld.begin(), newToOld.end(), [this, curr](Index a, Index b) -> bool {
-        if (curr->isParam(a) && !curr->isParam(b)) {
-          return true;
-        }
-        if (curr->isParam(b) && !curr->isParam(a)) {
-          return false;
-        }
-        if (curr->isParam(b) && curr->isParam(a)) {
+    std::ranges::sort(newToOld, [this, curr](Index a, Index b) -> bool {
+      if (curr->isParam(a) && !curr->isParam(b)) {
+        return true;
+      }
+      if (curr->isParam(b) && !curr->isParam(a)) {
+        return false;
+      }
+      if (curr->isParam(b) && curr->isParam(a)) {
+        return a < b;
+      }
+      if (counts[a] == counts[b]) {
+        if (counts[a] == 0) {
           return a < b;
         }
-        if (counts[a] == counts[b]) {
-          if (counts[a] == 0) {
-            return a < b;
-          }
-          return firstUses[a] < firstUses[b];
-        }
-        return counts[a] > counts[b];
-      });
+        return firstUses[a] < firstUses[b];
+      }
+      return counts[a] > counts[b];
+    });
     // sorting left params in front, perhaps slightly reordered. verify and fix.
     size_t numParams = curr->getParams().size();
     for (size_t i = 0; i < numParams; i++) {

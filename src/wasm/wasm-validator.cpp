@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <concepts>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -40,10 +41,8 @@ namespace wasm {
 namespace {
 
 // Print anything that can be streamed to an ostream
-template<typename T,
-         typename std::enable_if<!std::is_base_of<
-           Expression,
-           typename std::remove_pointer<T>::type>::value>::type* = nullptr>
+template<typename T>
+  requires(!std::derived_from<std::remove_pointer_t<T>, Expression>)
 inline std::ostream&
 printModuleComponent(T curr, std::ostringstream& stream, Module& wasm) {
   stream << curr << std::endl;
@@ -5573,9 +5572,9 @@ bool WasmValidator::validate(Module& module, Flags flags) {
   // Print all the data.
   if (!info.valid.load() && !info.quiet) {
     for (auto& func : module.functions) {
-      std::cerr << info.getStream(func.get()).str();
+      std::cerr << info.getStream(func.get()).view();
     }
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }
@@ -5592,8 +5591,8 @@ bool WasmValidator::validate(Function* func, Module& module, Flags flags) {
   FunctionValidator(module, &info).validate(func);
   // print all the data
   if (!info.valid.load() && !info.quiet) {
-    std::cerr << info.getStream(func).str();
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(func).view();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }

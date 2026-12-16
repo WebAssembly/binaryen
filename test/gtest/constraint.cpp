@@ -2252,7 +2252,7 @@ TEST(ConstraintTest, ParseProvenBounds) {
               (LocalConstraint{1, Constraint{c.expectedOp, {c.expectedLit}}}));
   }
 
-  // 3. Non-strict comparisons and equality emit nothing.
+  // 3. Non-strict comparisons and equality against unknown bits emit nothing.
   for (auto op : {EqInt32, NeInt32, LeSInt32, GeSInt32, LeUInt32, GeUInt32}) {
     auto* call = builder.makeCall("foo", {}, Type::i32);
     auto* leftLocal =
@@ -2420,6 +2420,130 @@ TEST(ConstraintTest, ParseProvenBounds) {
     auto parsed = ParsedAndedConstraints::parse(expr);
     EXPECT_TRUE(parsed.empty());
     EXPECT_TRUE(parsed.hasUnknown);
+  }
+
+  // 11. Tighter bounds from Bits::getMaxBits on the other operand.
+  auto makeMasked = [&](Index local, int64_t mask, Type type) {
+    return builder.makeBinary(
+      type == Type::i32 ? AndInt32 : AndInt64,
+      builder.makeLocalGet(local, type),
+      builder.makeConst(Literal::makeFromInt64(mask, type)));
+  };
+
+  auto lit255 = Literal(int32_t(255));
+  for (auto c : {
+         Case{LtSInt32, Type::i32, LtS, lit255},
+         Case{LtUInt32, Type::i32, LtU, lit255},
+         Case{LeSInt32, Type::i32, LeS, lit255},
+         Case{LeUInt32, Type::i32, LeU, lit255},
+       }) {
+    auto* masked = makeMasked(1, 255, Type::i32);
+    auto* expr =
+      builder.makeBinary(c.wasmOp, builder.makeLocalGet(0, Type::i32), masked);
+    EXPECT_EQ(LocalConstraint::parse(expr), std::nullopt);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{0, Constraint{c.expectedOp, {c.expectedLit}}}));
+    parsed.negate();
+    EXPECT_TRUE(parsed.empty());
+  }
+
+  for (auto c : {
+         Case{GtUInt32, Type::i32, LtU, lit255},
+         Case{GeUInt32, Type::i32, LeU, lit255},
+       }) {
+    auto* masked = makeMasked(1, 255, Type::i32);
+    auto* expr =
+      builder.makeBinary(c.wasmOp, masked, builder.makeLocalGet(0, Type::i32));
+    EXPECT_EQ(LocalConstraint::parse(expr), std::nullopt);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{0, Constraint{c.expectedOp, {c.expectedLit}}}));
+  }
+
+  // EqZ around a max-bits inequality must not negate the one-way bound.
+  for (auto op : {LtUInt32, LeUInt32}) {
+    auto* inner = builder.makeBinary(
+      op, builder.makeLocalGet(0, Type::i32), makeMasked(1, 255, Type::i32));
+    auto* expr = builder.makeUnary(EqZInt32, inner);
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
+
+  // GeS and GeU emit nothing even when the other operand has bounded max bits.
+  for (auto op : {GeSInt32, GeUInt32}) {
+    auto* expr = builder.makeBinary(
+      op, builder.makeLocalGet(0, Type::i32), makeMasked(1, 255, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.empty());
+    EXPECT_TRUE(parsed.hasUnknown);
+  }
+
+  // 31-bit (i32) and 63-bit (i64) boundaries: LeS omits tautological <=_s
+  // INT_MAX, while LeU and LtU emit INT_MAX.
+  for (auto [type, maxLit, mask] : {
+         std::tuple{Type::i32, maxI32, int64_t(0x7fffffff)},
+         std::tuple{Type::i64, maxI64, int64_t(0x7fffffffffffffff)},
+       }) {
+    auto* leS = builder.makeBinary(Abstract::getBinary(type, Abstract::LeS),
+                                   builder.makeLocalGet(0, type),
+                                   makeMasked(1, mask, type));
+    auto parsedLeS = ParsedAndedConstraints::parse(leS);
+    EXPECT_TRUE(parsedLeS.empty());
+    EXPECT_TRUE(parsedLeS.hasUnknown);
+
+    for (auto [absOp, expectedOp] : {
+           std::pair{Abstract::LeU, LeU},
+           std::pair{Abstract::LtU, LtU},
+         }) {
+      auto* expr = builder.makeBinary(Abstract::getBinary(type, absOp),
+                                      builder.makeLocalGet(0, type),
+                                      makeMasked(1, mask, type));
+      auto parsed = ParsedAndedConstraints::parse(expr);
+      EXPECT_TRUE(parsed.hasUnknown);
+      ASSERT_EQ(parsed.size(), 1);
+      EXPECT_EQ(parsed[0],
+                (LocalConstraint{0, Constraint{expectedOp, {maxLit}}}));
+    }
+  }
+
+  // 0-bit boundary: y & 0 has 0 max bits, yielding a bound of 0.
+  for (auto [wasmOp, expectedOp] : {
+         std::pair{LtUInt32, LtU},
+         std::pair{LeUInt32, LeU},
+         std::pair{LtSInt32, LtS},
+         std::pair{LeSInt32, LeS},
+       }) {
+    auto* expr = builder.makeBinary(
+      wasmOp, builder.makeLocalGet(0, Type::i32), makeMasked(1, 0, Type::i32));
+    auto parsed = ParsedAndedConstraints::parse(expr);
+    EXPECT_TRUE(parsed.hasUnknown);
+    ASSERT_EQ(parsed.size(), 1);
+    EXPECT_EQ(parsed[0],
+              (LocalConstraint{0, Constraint{expectedOp, {zero32}}}));
+  }
+
+  // ArrayLen intersection: WebLimitations::MaxArrayLength gives 31 max bits.
+  {
+    Type arrayRef(HeapType(Array(Field(Type::i32, Mutable))), Nullable);
+    for (auto [wasmOp, expectedOp] : {
+           std::pair{LtUInt32, LtU},
+           std::pair{LeUInt32, LeU},
+         }) {
+      auto* len = builder.makeArrayLen(builder.makeLocalGet(1, arrayRef));
+      auto* expr =
+        builder.makeBinary(wasmOp, builder.makeLocalGet(0, Type::i32), len);
+      auto parsed = ParsedAndedConstraints::parse(expr);
+      EXPECT_TRUE(parsed.hasUnknown);
+      ASSERT_EQ(parsed.size(), 1);
+      EXPECT_EQ(parsed[0],
+                (LocalConstraint{0, Constraint{expectedOp, {maxI32}}}));
+    }
   }
 }
 

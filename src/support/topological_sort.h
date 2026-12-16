@@ -127,9 +127,6 @@ template<typename Cmp> struct TopologicalOrdersImpl {
   bool operator==(const TopologicalOrdersImpl& other) const {
     return selectors.empty() == other.selectors.empty();
   }
-  bool operator!=(const TopologicalOrdersImpl& other) const {
-    return !(*this == other);
-  }
   const std::vector<Index>& operator*() const { return buf; }
   const std::vector<Index>* operator->() const { return &buf; }
   TopologicalOrdersImpl& operator++() {
