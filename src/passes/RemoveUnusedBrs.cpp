@@ -298,16 +298,13 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
   void stopFlow() { flows.clear(); }
 
   void removeValueFlow(Flows& currFlows) {
-    currFlows.erase(std::remove_if(currFlows.begin(),
-                                   currFlows.end(),
-                                   [&](Expression** currp) {
-                                     auto* curr = *currp;
-                                     if (auto* ret = curr->dynCast<Return>()) {
-                                       return ret->value;
-                                     }
-                                     return curr->cast<Break>()->value;
-                                   }),
-                    currFlows.end());
+    std::erase_if(currFlows, [&](Expression** currp) {
+      auto* curr = *currp;
+      if (auto* ret = curr->dynCast<Return>()) {
+        return ret->value != nullptr;
+      }
+      return curr->cast<Break>()->value != nullptr;
+    });
   }
 
   void stopValueFlow() { removeValueFlow(flows); }

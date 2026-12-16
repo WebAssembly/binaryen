@@ -374,10 +374,9 @@ struct LegalizeAndPruneJSInterface : public LegalizeJSInterface {
       // look for SIMD etc.
       auto sig = func->getSig();
       auto illegal = isIllegal(sig.results);
-      illegal =
-        illegal || std::any_of(sig.params.begin(),
-                               sig.params.end(),
-                               [&](const Type& t) { return isIllegal(t); });
+      illegal = illegal || std::ranges::any_of(sig.params, [&](const Type& t) {
+                  return isIllegal(t);
+                });
       if (!illegal) {
         continue;
       }

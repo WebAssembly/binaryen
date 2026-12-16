@@ -2681,8 +2681,8 @@ struct PrintExpressionContents
   }
   template<typename ResumeType>
   static void handleResumeTable(std::ostream& o, ResumeType* curr) {
-    static_assert(std::is_base_of<ResumeType, Resume>::value ||
-                  std::is_base_of<ResumeType, ResumeThrow>::value);
+    static_assert(std::is_base_of_v<ResumeType, Resume> ||
+                  std::is_base_of_v<ResumeType, ResumeThrow>);
     for (Index i = 0; i < curr->handlerTags.size(); i++) {
       o << " (";
       printMedium(o, "on ");
@@ -3260,7 +3260,7 @@ void PrintSExpression::visitExport(Export* curr) {
   printMedium(o, "export ");
   std::stringstream escaped;
   String::printEscaped(escaped, curr->name.view());
-  printText(o, escaped.str(), false) << " (";
+  printText(o, escaped.view(), false) << " (";
   switch (curr->kind) {
     case ExternalKind::Function:
       o << "func";
@@ -3290,8 +3290,8 @@ void PrintSExpression::emitImportHeader(Importable* curr) {
   std::stringstream escapedModule, escapedBase;
   String::printEscaped(escapedModule, curr->module.view());
   String::printEscaped(escapedBase, curr->base.view());
-  printText(o, escapedModule.str(), false) << ' ';
-  printText(o, escapedBase.str(), false) << ' ';
+  printText(o, escapedModule.view(), false) << ' ';
+  printText(o, escapedBase.view(), false) << ' ';
 }
 
 void PrintSExpression::visitGlobal(Global* curr) {

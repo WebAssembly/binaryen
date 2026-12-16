@@ -28,6 +28,8 @@
 // as necessary.
 //
 
+#include <ranges>
+
 #include "ir/manipulation.h"
 #include "ir/module-utils.h"
 #include "ir/names.h"
@@ -332,8 +334,7 @@ void MemoryPacking::zeroOutTrampledData(
   // Iterate in reverse, tracking the disjoint regions of memory covered by the
   // segments seen so far as a map from a region's start address to its end.
   std::map<uint64_t, uint64_t> covered;
-  for (auto it = dataSegments.rbegin(); it != dataSegments.rend(); ++it) {
-    auto& segment = *it;
+  for (auto& segment : std::views::reverse(dataSegments)) {
     if (!segment->isActive() || segment->data.empty()) {
       continue;
     }

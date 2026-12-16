@@ -94,8 +94,7 @@ struct I64ToI32Lowering : public WalkerPass<PostWalker<I64ToI32Lowering>> {
   private:
     void freeIdx() {
       auto& freeList = pass.freeTemps[ty.getBasic()];
-      assert(std::find(freeList.begin(), freeList.end(), idx) ==
-             freeList.end());
+      assert(std::ranges::find(freeList, idx) == freeList.end());
       freeList.push_back(idx);
     }
 

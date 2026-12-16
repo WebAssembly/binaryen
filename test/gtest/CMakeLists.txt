@@ -8,9 +8,11 @@ endif()
 set(unittest_SOURCES
   abstract.cpp
   arena.cpp
+  bits.cpp
   cast-check.cpp
   cfg.cpp
   constraint.cpp
+  cost.cpp
   dataflow.cpp
   delta_debugging.cpp
   dfa_minimization.cpp
@@ -46,6 +48,7 @@ set(unittest_SOURCES
   topological-sort.cpp
   type-builder.cpp
   type-updating.cpp
+  unique_deferring_queue.cpp
   validator.cpp
   wat-lexer.cpp
   wto.cpp

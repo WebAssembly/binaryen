@@ -69,9 +69,6 @@ public:
                *this,
                other);
     }
-    bool operator!=(const Element& other) const noexcept {
-      return !(*this == other);
-    }
   };
 
   Element getBottom() const noexcept { return Element{Bot{}}; }

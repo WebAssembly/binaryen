@@ -201,8 +201,6 @@ struct Node {
     return true;
   }
 
-  bool operator!=(const Node& other) const { return !(*this == other); }
-
   // As mentioned above, comparisons return i1. This checks
   // if an operation is of that sort.
   bool returnsI1() {
