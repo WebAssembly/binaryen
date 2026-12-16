@@ -262,4 +262,69 @@
       )
     )
   )
+
+  ;; CHECK:      (func $asymmetrical (param $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.lt_u
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.lt_u
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 100)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $asymmetrical (param $x i32)
+    (local $y i32)
+    ;; A tee-get pair we can reorder, like $binary_binary_tee, but the outer
+    ;; binary is asymmetrical, and changes when we flip: lt_u becomes gt_u.
+    (drop
+      (i32.lt_u
+        (i32.ge_s
+          (local.tee $y
+            (local.get $x)
+          )
+          (i32.const 100)
+        )
+        (i32.lt_s
+          (local.get $y)
+          (i32.const 0)
+        )
+      )
+    )
+    (drop
+      (i32.lt_u
+        (i32.lt_s
+          (local.tee $y
+            (local.get $x)
+          )
+          (i32.const 0)
+        )
+        (i32.ge_s
+          (local.get $y)
+          (i32.const 100)
+        )
+      )
+    )
+  )
 )
