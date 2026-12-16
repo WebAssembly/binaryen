@@ -3291,17 +3291,22 @@ private:
     if (neverReorder) {
       return;
     }
-    auto swap = [&]() {
-      assert(canReorder(binary->left, binary->right));
+    auto doSwap = [&]() {
       if (binary->isRelational()) {
         binary->op = reverseRelationalOp(binary->op);
       }
       std::swap(binary->left, binary->right);
     };
-    auto maybeSwap = [&]() {
+    auto swap = [&]() {
+      assert(canReorder(binary->left, binary->right));
+      doSwap();
+    };
+    auto maybeSwap = [&]() -> bool {
       if (canReorder(binary->left, binary->right)) {
         swap();
+        return true;
       }
+      return false;
     };
     // Prefer a const on the right.
     if (binary->left->is<Const>() && !binary->right->is<Const>()) {
@@ -3423,12 +3428,13 @@ private:
     }
     // Prefer a get on the right.
     if (binary->left->is<LocalGet>() && !binary->right->is<LocalGet>()) {
-      return maybeSwap();
+      maybeSwap();
+      return;
     }
     // Sort by the node id type, if different.
     if (binary->left->_id != binary->right->_id) {
       if (binary->left->_id > binary->right->_id) {
-        return maybeSwap();
+        maybeSwap();
       }
       return;
     }
@@ -3436,19 +3442,57 @@ private:
     if (auto* left = binary->left->dynCast<Unary>()) {
       auto* right = binary->right->cast<Unary>();
       if (left->op > right->op) {
-        return maybeSwap();
+        maybeSwap();
       }
+      return;
     }
     if (auto* left = binary->left->dynCast<Binary>()) {
       auto* right = binary->right->cast<Binary>();
       if (left->op > right->op) {
-        return maybeSwap();
+        if (!maybeSwap()) {
+          // We failed to swap this thing that we wanted to. Manually handle
+          // common patterns that can be swapped, like a tee on the left and a
+          // get on the right, with only constants in between:
+          //
+          //  (binary
+          //    (left
+          //      (tee)
+          //      (C1)
+          //    )
+          //    (right
+          //      (get)
+          //      (C2)
+          //    )
+          //  )
+          //
+          // =>
+          //
+          //  (binary
+          //    (right
+          //      (tee)
+          //      (C2)
+          //    )
+          //    (left
+          //      (get)
+          //      (C1)
+          //    )
+          //  )
+          //
+          if (areMatchingTeeAndGet(left->left, right->left) &&
+              left->right->is<Const>() && right->right->is<Const>()) {
+            doSwap();
+            // The tee and the get also swap places, so that the tee remains
+            // first.
+            std::swap(left->left, right->left);
+          }
+        }
       }
+      return;
     }
     if (auto* left = binary->left->dynCast<LocalGet>()) {
       auto* right = binary->right->cast<LocalGet>();
       if (left->index > right->index) {
-        return maybeSwap();
+        maybeSwap();
       }
     }
   }
