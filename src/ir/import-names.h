@@ -28,9 +28,7 @@ struct ImportNames {
   Name module;
   Name name;
 
-  bool operator==(const ImportNames& other) const {
-    return module == other.module && name == other.name;
-  }
+  bool operator==(const ImportNames&) const = default;
 };
 
 } // namespace wasm

@@ -40,9 +40,7 @@ struct TextPos {
   size_t line;
   size_t col;
 
-  bool operator==(const TextPos& other) const {
-    return line == other.line && col == other.col;
-  }
+  bool operator==(const TextPos&) const = default;
 };
 
 inline std::ostream& operator<<(std::ostream& os, const TextPos& pos) {

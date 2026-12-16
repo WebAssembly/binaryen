@@ -246,9 +246,7 @@ struct FeatureSet {
     return !(features & ~other.features);
   }
 
-  bool operator==(const FeatureSet& other) const {
-    return isSubsetOf(other) && other.isSubsetOf(*this);
-  }
+  bool operator==(const FeatureSet&) const = default;
 
   FeatureSet& operator|=(const FeatureSet& other) {
     features |= other.features;

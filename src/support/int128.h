@@ -23,9 +23,7 @@ struct Int128 {
   uint64_t high;
   uint64_t low;
 
-  bool operator==(const Int128& other) const {
-    return high == other.high && low == other.low;
-  }
+  bool operator==(const Int128&) const = default;
 };
 
 // Computes the 128-bit product of two signed 64-bit integers.
