@@ -2,6 +2,9 @@
 ;; RUN: wasm-opt %s --optimize-instructions -S -o - | filecheck %s
 
 (module
+  ;; CHECK:      (import "a" "b" (func $import (result i32)))
+  (import "a" "b" (func $import (result i32)))
+
   ;; CHECK:      (func $binary_binary_gets (param $x i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.or
@@ -323,6 +326,71 @@
         (i32.ge_s
           (local.get $y)
           (i32.const 100)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $binary_binary_tee_not_const (param $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.le_s
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.or
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.tee $y
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.le_s
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $binary_binary_tee_not_const (param $x i32)
+    (local $y i32)
+    ;; As binary_binary_tee, but without a const on the right. We do not
+    ;; reorder the tee and the get (but other internal reorderings happen).
+    (drop
+      (i32.or
+        (i32.ge_s
+          (local.tee $y
+            (local.get $x)
+          )
+          (call $import) ;; This changed.
+        )
+        (i32.lt_s
+          (local.get $y)
+          (i32.const 0)
+        )
+      )
+    )
+    (drop
+      (i32.or
+        (i32.lt_s
+          (local.tee $y
+            (local.get $x)
+          )
+          (i32.const 0)
+        )
+        (i32.ge_s
+          (local.get $y)
+          (call $import) ;; This changed.
         )
       )
     )
