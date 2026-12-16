@@ -24,6 +24,7 @@
 #include <cassert>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <type_traits>
 
 #include "ir/import-utils.h"
@@ -1494,8 +1495,8 @@ public:
 
   // helpers
   void writeInlineString(std::string_view name);
-  void writeInlineBuffer(const char* data, size_t size);
-  void writeData(const char* data, size_t size);
+  void writeInlineBuffer(std::span<const char> data);
+  void writeData(std::span<const char> data);
 
   struct Buffer {
     const char* data;
