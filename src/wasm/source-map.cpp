@@ -955,6 +955,9 @@ buildRanges(const SourceMapLocations& locations,
     }
   };
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+
   size_t funcIdx = 0;
   std::optional<size_t> gapOffset;
   for (const auto& [offset, locs] : locations) {
@@ -1021,6 +1024,9 @@ buildRanges(const SourceMapLocations& locations,
   while (!openStack.empty()) {
     closeTopRange(finalCloseOff);
   }
+
+#pragma GCC diagnostic pop
+
   return rootRanges;
 }
 
