@@ -1144,7 +1144,7 @@ void ModuleSplitter::shareImportableItems() {
       }
     }
     (primary.*removeElements)(
-      [&](auto* element) { return elementsToRemove.count(element->name); });
+      [&](auto* element) { return elementsToRemove.contains(element->name); });
   };
 
   shareElements(primary.memories,
