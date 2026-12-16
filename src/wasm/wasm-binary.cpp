@@ -704,7 +704,7 @@ void WasmBinaryWriter::writeStrings() {
   for (auto& string : allStrings) {
     sorted.push_back(string);
   }
-  std::sort(sorted.begin(), sorted.end());
+  std::ranges::sort(sorted);
   for (Index i = 0; i < sorted.size(); i++) {
     stringIndexes[sorted[i]] = i;
   }
@@ -1144,7 +1144,7 @@ void WasmBinaryWriter::writeNames() {
           }
         }
         assert(localsWithNames.size());
-        std::sort(localsWithNames.begin(), localsWithNames.end());
+        std::ranges::sort(localsWithNames);
         o << U32LEB(index);
         o << U32LEB(localsWithNames.size());
         for (auto& [indexInBinary, name] : localsWithNames) {
@@ -1361,7 +1361,7 @@ void WasmBinaryWriter::writeNames() {
         auto& fieldNameMap = wasm->typeNames.at(type).fieldNames;
         std::vector<std::pair<Index, Name>> fieldNames(fieldNameMap.begin(),
                                                        fieldNameMap.end());
-        std::sort(fieldNames.begin(), fieldNames.end());
+        std::ranges::sort(fieldNames);
         o << U32LEB(fieldNames.size());
         for (auto& [index, name] : fieldNames) {
           o << U32LEB(index);
@@ -1871,9 +1871,8 @@ std::optional<BufferWithRandomAccess> WasmBinaryWriter::writeExpressionHints(
     funcHints.func = func->name;
 
     // Hints must be sorted by increasing binary offset.
-    std::sort(
-      funcHints.exprHints.begin(),
-      funcHints.exprHints.end(),
+    std::ranges::sort(
+      funcHints.exprHints,
       [](const ExprHint& a, const ExprHint& b) { return a.offset < b.offset; });
 
     funcHintsVec.emplace_back(std::move(funcHints));

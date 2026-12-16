@@ -99,7 +99,7 @@ struct StringGathering : public Pass {
 
     // Sort the strings for determinism (alphabetically).
     strings = std::vector<Name>(stringSet.begin(), stringSet.end());
-    std::sort(strings.begin(), strings.end());
+    std::ranges::sort(strings);
   }
 
   // For each string, the name of the global that replaces it.

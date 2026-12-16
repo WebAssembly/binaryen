@@ -960,8 +960,7 @@ void Rethrow::finalize() { type = Type::unreachable; }
 void ThrowRef::finalize() { type = Type::unreachable; }
 
 bool TryTable::hasCatchAll() const {
-  return std::any_of(
-    catchTags.begin(), catchTags.end(), [](Name t) { return !t; });
+  return std::ranges::any_of(catchTags, [](Name t) { return !t; });
 }
 
 static void populateTryTableSentTypes(TryTable* curr, Module* wasm) {

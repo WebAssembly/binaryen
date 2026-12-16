@@ -172,14 +172,13 @@ StringifyProcessor::repeatSubstrings(std::vector<uint32_t>& hashString) {
   std::vector<SuffixTree::RepeatedSubstring> substrings(st.begin(), st.end());
   for (auto& substring : substrings) {
     // Sort by increasing start index to ensure determinism.
-    std::sort(substring.StartIndices.begin(), substring.StartIndices.end());
+    std::ranges::sort(substring.StartIndices);
   }
   // Substrings are sorted so that the longest substring that repeats the most
   // times is ordered first. This is done so that we can assume the most
   // worthwhile substrings to outline come first.
-  std::sort(
-    substrings.begin(),
-    substrings.end(),
+  std::ranges::sort(
+    substrings,
     [](SuffixTree::RepeatedSubstring a, SuffixTree::RepeatedSubstring b) {
       size_t aWeight = a.Length * a.StartIndices.size();
       size_t bWeight = b.Length * b.StartIndices.size();
@@ -780,11 +779,10 @@ struct Outlining : public Pass {
       // result, the sequences of a function must be sorted by
       // smallest start index, otherwise reconstruction will miss outlining a
       // repeat sequence.
-      std::sort(seqByFunc[func].begin(),
-                seqByFunc[func].end(),
-                [](OutliningSequence a, OutliningSequence b) {
-                  return a.startIdx < b.startIdx;
-                });
+      std::ranges::sort(seqByFunc[func],
+                        [](OutliningSequence a, OutliningSequence b) {
+                          return a.startIdx < b.startIdx;
+                        });
       ReconstructStringifyWalker reconstruct(module, module->getFunction(func));
       reconstruct.sequences = std::move(seqByFunc[func]);
       ODBG(printReconstruct(module,
