@@ -16,11 +16,11 @@
 
 #include <unordered_map>
 
-#include "analysis/cfg.h"
 #include "cfg/cfg-traversal.h"
+#include "cfg/cfg.h"
 #include "wasm-stack.h"
 
-namespace wasm::analysis {
+namespace wasm {
 
 CFG CFG::fromFunction(Function* func, Module* wasm) {
   struct CFGBuilder : CFGWalker<CFGBuilder,
@@ -129,4 +129,4 @@ CFGBlockIndexes::CFGBlockIndexes(const CFG& cfg) {
   }
 }
 
-} // namespace wasm::analysis
+} // namespace wasm
