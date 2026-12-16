@@ -3477,8 +3477,8 @@ private:
           //
           auto* tee = left->left->dynCast<LocalSet>();
           auto* get = right->left->dynCast<LocalGet>();
-          if (tee && get && tee->index == get->index && left->right->is<Const>() &&
-              right->right->is<Const>()) {
+          if (tee && get && tee->index == get->index &&
+              left->right->is<Const>() && right->right->is<Const>()) {
             // The tee and the get also swap places, so that the tee remains
             // first.
             std::swap(left->left, right->left);
