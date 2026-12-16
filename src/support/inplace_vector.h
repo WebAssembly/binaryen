@@ -123,10 +123,6 @@ public:
     return true;
   }
 
-  bool operator!=(const inplace_vector<T, N>& other) const {
-    return !(*this == other);
-  }
-
   // iteration
 
   struct Iterator : wasm::ParentIndexIterator<inplace_vector<T, N>*, Iterator> {
