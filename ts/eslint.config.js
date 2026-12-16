@@ -117,7 +117,7 @@ export default [
 		languageOptions: {
 			globals: {...globals.node},
 			parser: tseslint.parser,
-			parserOptions: {project: ["./tsconfig.json", "./test/tsconfig.json"]},
+			parserOptions: {projectService: true},
 		},
 		plugins: {"@typescript-eslint": tseslint.plugin},
 
