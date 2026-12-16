@@ -231,7 +231,7 @@
     (local $y i32)
     ;; As above, but while the tee and the get do not agree on the index, they
     ;; also cannot be reordered normally, due to a conflict (a nested tee of
-    ;; $x, which cannot move before the get of $x). We do not reorder.
+    ;; $x, which cannot move after the get of $x). We do not reorder.
     (drop
       (i32.or
         (i32.ge_s
