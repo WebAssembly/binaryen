@@ -166,10 +166,6 @@ public:
     return flexible == other.flexible;
   }
 
-  bool operator!=(const SmallVector<T, N>& other) const {
-    return !(*this == other);
-  }
-
   // iteration
 
   struct Iterator : ParentIndexIterator<SmallVector<T, N>*, Iterator> {
