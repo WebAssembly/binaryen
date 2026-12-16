@@ -3478,9 +3478,7 @@ private:
           //    )
           //  )
           //
-          auto* tee = left->left->dynCast<LocalSet>();
-          auto* get = right->left->dynCast<LocalGet>();
-          if (tee && get && tee->index == get->index &&
+          if (areMatchingTeeAndGet(left->left, right->left) &&
               left->right->is<Const>() && right->right->is<Const>()) {
             doSwap();
             // The tee and the get also swap places, so that the tee remains
