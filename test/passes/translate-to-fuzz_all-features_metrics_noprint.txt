@@ -9,7 +9,7 @@ total
  [table-data]   : 62      
  [tables]       : 2       
  [tags]         : 2       
- [total]        : 84922   
+ [total]        : 84920   
  [vars]         : 4130    
  ArrayCmpxchg   : 22      
  ArrayCopy      : 38      
@@ -29,13 +29,13 @@ total
  Block          : 6159    
  BrOn           : 549     
  Break          : 850     
- Call           : 805     
+ Call           : 804     
  CallIndirect   : 173     
  CallRef        : 179     
  Const          : 11095   
  ContNew        : 107     
  DataDrop       : 7       
- Drop           : 754     
+ Drop           : 753     
  ElemDrop       : 16      
  GlobalGet      : 4189    
  GlobalSet      : 1867    
