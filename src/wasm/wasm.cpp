@@ -2025,9 +2025,7 @@ void removeModuleElements(Vector& v,
       it++;
     }
   }
-  v.erase(
-    std::remove_if(v.begin(), v.end(), [&](auto& e) { return pred(e.get()); }),
-    v.end());
+  std::erase_if(v, [&](auto& e) { return pred(e.get()); });
 }
 
 void Module::removeExports(std::function<bool(Export*)> pred) {

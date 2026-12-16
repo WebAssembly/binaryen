@@ -643,19 +643,15 @@ private:
     // pointer stored in bodyTargets.
     BranchUtils::NameSet localBodyTargets;
     // remove things that are untoward and cannot be optimized
-    tails.erase(
-      std::remove_if(tails.begin(),
-                     tails.end(),
-                     [&](Tail& tail) {
-                       if (tail.expr && modifieds.contains(tail.expr)) {
-                         return true;
-                       }
-                       if (tail.block && modifieds.contains(tail.block)) {
-                         return true;
-                       }
-                       return false;
-                     }),
-      tails.end());
+    std::erase_if(tails, [&](Tail& tail) {
+      if (tail.expr && modifieds.contains(tail.expr)) {
+        return true;
+      }
+      if (tail.block && modifieds.contains(tail.block)) {
+        return true;
+      }
+      return false;
+    });
     // now let's try to find subsets that are mergeable. we don't look hard
     // for the most optimal; further passes may find more
     // effectiveSize: TODO: special-case fallthrough, matters for returns
@@ -719,25 +715,20 @@ private:
     // let's see if we can merge deeper than num, to num + 1
     auto next = tails;
     // remove tails that are too short, or that we hit an item we can't handle
-    next.erase(std::remove_if(next.begin(),
-                              next.end(),
-                              [&](Tail& tail) {
-                                if (effectiveSize(tail) < num + 1) {
-                                  return true;
-                                }
-                                auto* newItem = getItem(tail, num);
-                                // ignore tails that break to outside blocks. we
-                                // want to move code to the very outermost
-                                // position, so such code cannot be moved
-                                // TODO: this should not be a problem in
-                                //       *non*-terminating tails, but
-                                //       double-verify that
-                                if (hasExitingBranches(newItem)) {
-                                  return true;
-                                }
-                                return false;
-                              }),
-               next.end());
+    std::erase_if(next, [&](Tail& tail) {
+      if (effectiveSize(tail) < num + 1) {
+        return true;
+      }
+      auto* newItem = getItem(tail, num);
+      // ignore tails that break to outside blocks. we want to move code to the
+      // very outermost position, so such code cannot be moved
+      // TODO: this should not be a problem in *non*-terminating tails, but
+      //       double-verify that
+      if (hasExitingBranches(newItem)) {
+        return true;
+      }
+      return false;
+    });
     // if we have enough to investigate, do so
     if (next.size() >= 2) {
       // now we want to find a mergeable item - any item that is equal among a
@@ -770,34 +761,25 @@ private:
         while (items.size() >= 2) {
           auto first = items[0];
           std::vector<Expression*> others;
-          items.erase(
-            std::remove_if(items.begin(),
-                           items.end(),
-                           [&](Expression* item) {
-                             if (item ==
-                                   first || // don't bother comparing the first
-                                 ExpressionAnalyzer::equal(item, first)) {
-                               // equal, keep it
-                               return false;
-                             } else {
-                               // unequal, look at it later
-                               others.push_back(item);
-                               return true;
-                             }
-                           }),
-            items.end());
+          std::erase_if(items, [&](Expression* item) {
+            if (item == first || // don't bother comparing the first
+                ExpressionAnalyzer::equal(item, first)) {
+              // equal, keep it
+              return false;
+            } else {
+              // unequal, look at it later
+              others.push_back(item);
+              return true;
+            }
+          });
           if (items.size() >= 2) {
             // possible merge here, investigate it
             auto* correct = items[0];
             auto explore = next;
-            explore.erase(std::remove_if(explore.begin(),
-                                         explore.end(),
-                                         [&](Tail& tail) {
-                                           auto* item = getItem(tail, num);
-                                           return !ExpressionAnalyzer::equal(
-                                             item, correct);
-                                         }),
-                          explore.end());
+            std::erase_if(explore, [&](Tail& tail) {
+              auto* item = getItem(tail, num);
+              return !ExpressionAnalyzer::equal(item, correct);
+            });
             // try to optimize this deeper tail. if we succeed, then stop here,
             // as the changes may influence us. we leave further opts to further
             // passes (as this is rare in practice, it's generally not a perf

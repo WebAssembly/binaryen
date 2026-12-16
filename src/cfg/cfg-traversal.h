@@ -648,18 +648,12 @@ struct CFGWalker : public PostWalker<SubType, VisitorType> {
         block->out.clear();
         continue;
       }
-      block->in.erase(std::remove_if(block->in.begin(),
-                                     block->in.end(),
-                                     [&alive](BasicBlock* other) {
-                                       return !alive.contains(other);
-                                     }),
-                      block->in.end());
-      block->out.erase(std::remove_if(block->out.begin(),
-                                      block->out.end(),
-                                      [&alive](BasicBlock* other) {
-                                        return !alive.contains(other);
-                                      }),
-                       block->out.end());
+      std::erase_if(block->in, [&alive](BasicBlock* other) {
+        return !alive.contains(other);
+      });
+      std::erase_if(block->out, [&alive](BasicBlock* other) {
+        return !alive.contains(other);
+      });
     }
   }
 
