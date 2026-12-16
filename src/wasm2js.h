@@ -166,7 +166,7 @@ bool needsBufferView(Module& wasm) {
   return need;
 }
 
-IString stringToIString(std::string str) { return IString(str.c_str()); }
+IString stringToIString(std::string_view str) { return IString(str); }
 
 // Used when taking a wasm name and generating a JS identifier. Each scope here
 // is used to ensure that all names have a unique name but the same wasm name
@@ -859,7 +859,7 @@ void Wasm2JSBuilder::addExports(Ref ast, Module* wasm) {
         {
           std::ostringstream buffer;
           buffer << '_' << identName;
-          auto setterParam = stringToIString(buffer.str());
+          auto setterParam = stringToIString(buffer.view());
 
           auto block = ValueBuilder::makeBlock();
 

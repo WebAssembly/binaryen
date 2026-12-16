@@ -247,12 +247,12 @@ struct StringLowering : public StringGathering {
           if (useMagicImports &&
               String::convertUTF16ToUTF8(utf8, c->string.view())) {
             global->module = stringConstsModule;
-            global->base = Name(utf8.str());
+            global->base = Name(utf8.view());
           } else {
             if (assertUTF8) {
               std::stringstream escaped;
-              String::printEscaped(escaped, utf8.str());
-              Fatal() << "Cannot lower non-UTF-16 string " << escaped.str()
+              String::printEscaped(escaped, utf8.view());
+              Fatal() << "Cannot lower non-UTF-16 string " << escaped.view()
                       << '\n';
             }
             global->module = "string.const";
