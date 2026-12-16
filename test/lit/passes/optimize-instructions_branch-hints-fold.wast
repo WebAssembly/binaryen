@@ -177,9 +177,6 @@
  )
 
  ;; CHECK:      (func $always-fold-select (type $4) (param $x i32) (param $y i32) (result i32)
- ;; CHECK-NEXT:  (drop
- ;; CHECK-NEXT:   (local.get $y)
- ;; CHECK-NEXT:  )
  ;; CHECK-NEXT:  (@metadata.code.branch_hint "\00")
  ;; CHECK-NEXT:  (if (result i32)
  ;; CHECK-NEXT:   (local.get $x)
@@ -192,23 +189,16 @@
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )
  ;; NO_FO:      (func $always-fold-select (type $4) (param $x i32) (param $y i32) (result i32)
- ;; NO_FO-NEXT:  (local $2 i32)
- ;; NO_FO-NEXT:  (local.set $2
- ;; NO_FO-NEXT:   (@metadata.code.branch_hint "\00")
- ;; NO_FO-NEXT:   (if (result i32)
- ;; NO_FO-NEXT:    (local.get $x)
- ;; NO_FO-NEXT:    (then
- ;; NO_FO-NEXT:     (i32.const 10)
- ;; NO_FO-NEXT:    )
- ;; NO_FO-NEXT:    (else
- ;; NO_FO-NEXT:     (i32.const 20)
- ;; NO_FO-NEXT:    )
+ ;; NO_FO-NEXT:  (@metadata.code.branch_hint "\00")
+ ;; NO_FO-NEXT:  (if (result i32)
+ ;; NO_FO-NEXT:   (local.get $x)
+ ;; NO_FO-NEXT:   (then
+ ;; NO_FO-NEXT:    (i32.const 10)
+ ;; NO_FO-NEXT:   )
+ ;; NO_FO-NEXT:   (else
+ ;; NO_FO-NEXT:    (i32.const 20)
  ;; NO_FO-NEXT:   )
  ;; NO_FO-NEXT:  )
- ;; NO_FO-NEXT:  (drop
- ;; NO_FO-NEXT:   (local.get $y)
- ;; NO_FO-NEXT:  )
- ;; NO_FO-NEXT:  (local.get $2)
  ;; NO_FO-NEXT: )
  (func $always-fold-select (param $x i32) (param $y i32) (result i32)
   ;; A select with different metadata is still foldable: the code was executed
@@ -317,7 +307,9 @@
  ;; CHECK-NEXT:   (block (result i32)
  ;; CHECK-NEXT:    (drop
  ;; CHECK-NEXT:     (block (result (ref $i32_=>_none))
- ;; CHECK-NEXT:      (nop)
+ ;; CHECK-NEXT:      (call $call-ref-fallthrough
+ ;; CHECK-NEXT:       (i32.const 0)
+ ;; CHECK-NEXT:      )
  ;; CHECK-NEXT:      (ref.func $call-ref-fallthrough)
  ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
@@ -334,7 +326,9 @@
  ;; NO_FO-NEXT:    )
  ;; NO_FO-NEXT:    (drop
  ;; NO_FO-NEXT:     (block (result (ref $i32_=>_none))
- ;; NO_FO-NEXT:      (nop)
+ ;; NO_FO-NEXT:      (call $call-ref-fallthrough
+ ;; NO_FO-NEXT:       (i32.const 0)
+ ;; NO_FO-NEXT:      )
  ;; NO_FO-NEXT:      (ref.func $call-ref-fallthrough)
  ;; NO_FO-NEXT:     )
  ;; NO_FO-NEXT:    )
@@ -344,11 +338,13 @@
  ;; NO_FO-NEXT: )
  (func $call-ref-fallthrough (type $i32_=>_none) (param $x i32)
   ;; getResultOfFirst must respect neverReorder and use a scratch local instead
-  ;; of reordering the dropped call_ref target before the last operand.
+  ;; of reordering an effectful dropped call_ref target before the last operand.
   (call_ref $i32_=>_none
    (local.get $x)
    (block (result (ref $i32_=>_none))
-    (nop)
+    (call $call-ref-fallthrough
+     (i32.const 0)
+    )
     (ref.func $call-ref-fallthrough)
    )
   )
