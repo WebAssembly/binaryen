@@ -18,7 +18,9 @@
 #define wasm_learning_h
 
 #include <algorithm>
+#include <memory>
 #include <random>
+#include <vector>
 
 namespace wasm {
 
