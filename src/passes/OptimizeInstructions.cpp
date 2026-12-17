@@ -19,6 +19,7 @@
 //
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <type_traits>
 
@@ -39,7 +40,6 @@
 #include <ir/match.h>
 #include <ir/ordering.h>
 #include <ir/properties.h>
-#include <ir/type-updating.h>
 #include <ir/utils.h>
 #include <pass.h>
 #include <support/stdckdint.h>
@@ -530,41 +530,16 @@ struct OptimizeInstructions
       }
       {
         if (getModule()->features.hasSignExt()) {
-          Const *c1, *c2;
-          Expression* x;
           // i64(x) << 56 >> 56   ==>   i64.extend8_s(x)
           // i64(x) << 48 >> 48   ==>   i64.extend16_s(x)
           // i64(x) << 32 >> 32   ==>   i64.extend32_s(x)
-          if (matches(curr,
-                      binary(ShrSInt64,
-                             binary(ShlInt64, any(&x), i64(&c1)),
-                             i64(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (64 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int64, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int64, x));
-              case 32:
-                return replaceCurrent(builder.makeUnary(ExtendS32Int64, x));
-              default:
-                break;
-            }
-          }
           // i32(x) << 24 >> 24   ==>   i32.extend8_s(x)
           // i32(x) << 16 >> 16   ==>   i32.extend16_s(x)
-          if (matches(curr,
-                      binary(ShrSInt32,
-                             binary(ShlInt32, any(&x), i32(&c1)),
-                             i32(&c2))) &&
-              Bits::getEffectiveShifts(c1) == Bits::getEffectiveShifts(c2)) {
-            switch (32 - Bits::getEffectiveShifts(c1)) {
-              case 8:
-                return replaceCurrent(builder.makeUnary(ExtendS8Int32, x));
-              case 16:
-                return replaceCurrent(builder.makeUnary(ExtendS16Int32, x));
-              default:
-                break;
+          if (auto* x = Bits::getSignExtValue(curr)) {
+            auto keptBits = Bits::getSignExtKeptBits(curr);
+            if (keptBits == 8 || keptBits == 16 || keptBits == 32) {
+              return replaceCurrent(
+                Bits::makeSignExt(x, keptBits / 8, *getModule()));
             }
           }
         }
@@ -651,7 +626,7 @@ struct OptimizeInstructions
           uint64_t right = c->value.getUnsigned();
           Index totalBits = c->type.getByteSize() * 8;
           Index numRelevantBits = totalBits - bits + 1;
-          Index setRelevantBits = Bits::popCount(right >> (bits - 1));
+          Index setRelevantBits = std::popcount(right >> (bits - 1));
           // If all the relevant bits on C are zero
           // then we can mask off the high bits instead of sign-extending x.
           // This is valid because if x is negative, then the comparison was
@@ -793,7 +768,7 @@ struct OptimizeInstructions
           curr->op = c == -1 ? EqInt32 : GeUInt32;
           return replaceCurrent(curr);
         }
-        if (Bits::isPowerOf2((uint32_t)c)) {
+        if (std::has_single_bit((uint32_t)c)) {
           switch (curr->op) {
             case MulInt32:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint32_t)c));
@@ -827,7 +802,7 @@ struct OptimizeInstructions
           return replaceCurrent(
             Builder(*getModule()).makeUnary(ExtendUInt32, curr));
         }
-        if (Bits::isPowerOf2((uint64_t)c)) {
+        if (std::has_single_bit((uint64_t)c)) {
           switch (curr->op) {
             case MulInt64:
               return replaceCurrent(optimizePowerOf2Mul(curr, (uint64_t)c));
@@ -859,6 +834,36 @@ struct OptimizeInstructions
         return replaceCurrent(ret);
       }
     }
+
+    // GC patterns, which we run before conditionalizing (as turning an Or into
+    // a conditional If can prevent these GC opts from running later).
+    {
+      // Testing for null, then testing a type, can be folded into a single
+      // test (see similar code in optimizeTernary):
+      //
+      //   is_null(x) | ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      // And the same with the is_null and ref.test flipped (order does not
+      // matter).
+      //
+      using namespace Abstract;
+      using namespace Match;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr,
+                  binary(Or, refIsNull(any(&x)), refTest(&test, any(&y)))) ||
+          matches(curr,
+                  binary(Or, refTest(&test, any(&x)), refIsNull(any(&y))))) {
+        if (areConsecutiveInputsEqualAndFoldable(x, y)) {
+          test->ref = x;
+          test->castType = test->castType.with(Nullable);
+          replaceCurrent(test);
+          return;
+        }
+      }
+    }
+
     if (curr->op == AndInt32 || curr->op == OrInt32) {
       if (curr->op == AndInt32) {
         if (auto* ret = combineAnd(curr)) {
@@ -896,8 +901,9 @@ struct OptimizeInstructions
     if (auto* ret = replaceZeroBitsWithZero(curr)) {
       return replaceCurrent(ret);
     }
-    // finally, try more expensive operations on the curr in
-    // the case that they have no side effects
+
+    // Finally, try more expensive operations on the curr in the case that they
+    // have no side effects.
     if (!effects(curr->left).hasSideEffects()) {
       if (ExpressionAnalyzer::equal(curr->left, curr->right)) {
         if (auto* ret = optimizeBinaryWithEqualEffectlessChildren(curr)) {
@@ -946,7 +952,7 @@ struct OptimizeInstructions
         Binary* inner;
         if (matches(curr, unary(EqZ, binary(&inner, RemS, any(), ival(&c)))) &&
             (c->value.isSignedMin() ||
-             Bits::isPowerOf2(c->value.abs().getInteger()))) {
+             std::has_single_bit(c->value.abs().getUnsigned()))) {
           inner->op = Abstract::getBinary(c->type, And);
           if (c->value.isSignedMin()) {
             c->value = Literal::makeSignedMax(c->type);
@@ -1253,39 +1259,7 @@ struct OptimizeInstructions
           return replaceCurrent(ret);
         }
       }
-      if (optimizeTernary(curr)) {
-        return;
-      }
-
-      // GC if-else patterns
-      if (curr->type != Type::unreachable) {
-        using namespace Match;
-
-        // Testing for null, then testing a type, can be folded into a single
-        // test with the appropriate nullability:
-        //
-        //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref $T)(x)
-        //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
-        //     ref.test_(ref null $T)(x)
-        //
-        bool nullResult;
-        Expression *x, *y;
-        RefTest* test;
-        if (matches(curr,
-                    if_(refIsNull(any(&x)),
-                        bval(&nullResult),
-                        refTest(&test, any(&y))))) {
-          if (curr->condition->type != Type::unreachable &&
-              test->type != Type::unreachable && x->type.isRef() &&
-              y->type.isRef() && areConsecutiveInputsEqualAndFoldable(x, y)) {
-            test->ref = x;
-            test->castType =
-              test->castType.with(nullResult ? Nullable : NonNullable);
-            return replaceCurrent(test);
-          }
-        }
-      }
+      optimizeTernary(curr);
     }
   }
 
@@ -1446,8 +1420,6 @@ struct OptimizeInstructions
       return;
     }
 
-    auto features = getModule()->features;
-
     // It is possible the target is not a function reference, but we can infer
     // the fallthrough value there. It takes more work to optimize this case,
     // but it is pretty important to allow a call_ref to become a fast direct
@@ -1477,32 +1449,14 @@ struct OptimizeInstructions
 
       // In the presence of operands, we must execute the code in curr->target
       // after the last operand and before the call happens. Interpose at the
-      // last operand:
-      //
-      // (call ref.func-from-curr->target)
-      //  (operand1)
-      //  (..)
-      //  (operandN-1)
-      //  (block
-      //   (local.set $temp (operandN))
-      //   (drop curr->target)
-      //   (local.get $temp)
-      //  )
-      // )
+      // last operand using getResultOfFirst so we avoid a scratch local when
+      // reordering is safe.
       auto* lastOperand = curr->operands.back();
-      auto lastOperandType = lastOperand->type;
-      if (lastOperandType == Type::unreachable) {
+      if (lastOperand->type == Type::unreachable) {
         // The call_ref is not reached; leave this for DCE.
         return;
       }
-      Index tempLocal = builder.addVar(
-        getFunction(),
-        TypeUpdating::getValidLocalType(lastOperandType, features));
-      auto* set = builder.makeLocalSet(tempLocal, lastOperand);
-      auto* drop = builder.makeDrop(curr->target);
-      auto* get = TypeUpdating::fixLocalGet(
-        builder.makeLocalGet(tempLocal, lastOperandType), *getModule());
-      curr->operands.back() = builder.makeBlock({set, drop, get});
+      curr->operands.back() = getResultOfFirst(lastOperand, curr->target);
       replaceCurrent(builder.makeCall(
         ref->func, curr->operands, curr->type, curr->isReturn));
       return;
@@ -1783,8 +1737,12 @@ struct OptimizeInstructions
   }
 
   Expression* getResultOfFirst(Expression* first, Expression* second) {
-    return wasm::getResultOfFirst(
-      first, second, getFunction(), getModule(), getPassOptions());
+    return wasm::getResultOfFirst(first,
+                                  second,
+                                  getFunction(),
+                                  getModule(),
+                                  getPassOptions(),
+                                  neverReorder);
   }
 
   // Optimize an instruction and the reference it operates on, under the
@@ -1865,8 +1823,7 @@ struct OptimizeInstructions
             select->ifFalse->type != Type::unreachable) {
           ref = builder.makeSequence(
             builder.makeDrop(select->ifTrue),
-            getResultOfFirst(select->ifFalse,
-                             builder.makeDrop(select->condition)));
+            getResultOfFirst(select->ifFalse, select->condition));
           return false;
         }
         if (flowsOutNull(select->ifFalse) &&
@@ -2136,11 +2093,11 @@ struct OptimizeInstructions
         auto order = curr->ref->type.getHeapType().isShared()
                        ? curr->order
                        : MemoryOrder::Unordered;
-        replaceCurrent(builder.makeStructGet(
-          curr->index,
-          getResultOfFirst(curr->ref, builder.makeDrop(curr->value)),
-          order,
-          curr->type));
+        replaceCurrent(
+          builder.makeStructGet(curr->index,
+                                getResultOfFirst(curr->ref, curr->value),
+                                order,
+                                curr->type));
         return;
       }
     }
@@ -3554,7 +3511,7 @@ private:
         // bool(i32(x) % min_s)  ==>  bool(x & max_s)
         if (auto* c = binary->right->dynCast<Const>()) {
           if (c->value.isSignedMin() ||
-              Bits::isPowerOf2(c->value.abs().geti32())) {
+              std::has_single_bit(uint32_t(c->value.abs().geti32()))) {
             binary->op = AndInt32;
             if (c->value.isSignedMin()) {
               c->value = Literal::makeSignedMax(Type::i32);
@@ -3757,24 +3714,17 @@ private:
       if (matches(curr, select(any(&ifTrue), any(&ifFalse), any(&c)))) {
         // Check if the values are identical and we can keep just the first one.
         if (areConsecutiveInputsEqualAndFoldable(ifTrue, ifFalse)) {
+          // We generally skip optimizing unreachable selects, but an
+          // optimization on the children might have made them newly
+          // unreachable.
+          if (!ifTrue->type.isConcrete()) {
+            return nullptr;
+          }
           // We can keep just the ifTrue branch, but we need to move its value
           // past the condition. If there are side effects that force us to use
           // a scratch local, then it is probably worth the extra local to
           // execute the value expression once instead of twice.
-          if (canReorder(ifTrue, c)) {
-            return builder.makeSequence(builder.makeDrop(c), ifTrue);
-          }
-          // We generally skip optimizing unreachable selects, but an
-          // optimization on the children might have made them newly
-          // unreachable. We cannot create a scratch local in that case.
-          if (!ifTrue->type.isConcrete()) {
-            return nullptr;
-          }
-          auto scratch = builder.addVar(getFunction(), ifTrue->type);
-          return builder.makeBlock(
-            {builder.makeLocalSet(scratch, ifTrue),
-             builder.makeDrop(c),
-             builder.makeLocalGet(scratch, ifTrue->type)});
+          return getResultOfFirst(ifTrue, c);
         }
         // Otherwise, check if the values are identical, but we would have to
         // keep both. In this case the benefit is less, so we only optimize if
@@ -4458,11 +4408,10 @@ private:
   //  * Often shifts are more common than muls.
   //  * The constant is smaller.
   template<typename T> Expression* optimizePowerOf2Mul(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
-    binary->op = std::is_same<T, uint32_t>::value ? ShlInt32 : ShlInt64;
+    auto shifts = std::countr_zero(c);
+    binary->op = std::is_same_v<T, uint32_t> ? ShlInt32 : ShlInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
   }
@@ -4473,20 +4422,18 @@ private:
   //  * Usually ands are more common than urems.
   //  * The constant is slightly smaller.
   template<typename T> Expression* optimizePowerOf2URem(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
-    binary->op = std::is_same<T, uint32_t>::value ? AndInt32 : AndInt64;
+    binary->op = std::is_same_v<T, uint32_t> ? AndInt32 : AndInt64;
     binary->right->cast<Const>()->value = Literal(c - 1);
     return binary;
   }
 
   template<typename T> Expression* optimizePowerOf2UDiv(Binary* binary, T c) {
-    static_assert(std::is_same<T, uint32_t>::value ||
-                    std::is_same<T, uint64_t>::value,
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
                   "type mismatch");
-    auto shifts = Bits::countTrailingZeroes(c);
-    binary->op = std::is_same<T, uint32_t>::value ? ShrUInt32 : ShrUInt64;
+    auto shifts = std::countr_zero(c);
+    binary->op = std::is_same_v<T, uint32_t> ? ShrUInt32 : ShrUInt64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(shifts));
     return binary;
   }
@@ -4509,11 +4456,10 @@ private:
     // So inversion of C_pot is valid because it changes only the sign
     // of the exponent part and doesn't touch the significand part,
     // which remains the same (zeros).
-    static_assert(std::is_same<T, float>::value ||
-                    std::is_same<T, double>::value,
+    static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>,
                   "type mismatch");
     double invDivisor = 1.0 / (double)c;
-    binary->op = std::is_same<T, float>::value ? MulFloat32 : MulFloat64;
+    binary->op = std::is_same_v<T, float> ? MulFloat32 : MulFloat64;
     binary->right->cast<Const>()->value = Literal(static_cast<T>(invDivisor));
     return binary;
   }
@@ -4598,7 +4544,7 @@ private:
           curr,
           binary(Mul, binary(&inner, Sub, ival(0), any(&left)), ival()))) {
       if (getPassOptions().shrinkLevel != 0 ||
-          !Bits::isPowerOf2(right->value.getInteger())) {
+          !std::has_single_bit(uint64_t(right->value.getInteger()))) {
         right->value = right->value.neg();
         curr->left = left;
         return curr;
@@ -4625,7 +4571,7 @@ private:
       if (matches(curr,
                   binary(Ne, binary(&inner, RemS, any(), ival(&c)), ival(0))) &&
           (c->value.isSignedMin() ||
-           Bits::isPowerOf2(c->value.abs().getInteger()))) {
+           std::has_single_bit(c->value.abs().getUnsigned()))) {
         inner->op = Abstract::getBinary(c->type, And);
         if (c->value.isSignedMin()) {
           c->value = Literal::makeSignedMax(c->type);
@@ -6121,8 +6067,8 @@ private:
   }
 
   // Optimize an if-else or a select, something with a condition and two
-  // arms with outputs. Returns true if curr was replaced.
-  template<typename T> bool optimizeTernary(T* curr) {
+  // arms with outputs.
+  template<typename T> void optimizeTernary(T* curr) {
     using namespace Abstract;
     using namespace Match;
     Builder builder(*getModule());
@@ -6181,7 +6127,7 @@ private:
         assert(curr->type == Type::i32 && un->type == Type::i32);
         curr->finalize();
         replaceCurrent(un);
-        return true;
+        return;
       }
     }
 
@@ -6264,14 +6210,14 @@ private:
             // the amount of the effects as well as moving them. For an if,
             // the side effects execute once, so there is no problem.
             // TODO: handle certain side effects when possible in select
-            bool validEffects = std::is_same<T, If>::value ||
+            bool validEffects = std::is_same_v<T, If> ||
                                 !ShallowEffectAnalyzer(
                                    getPassOptions(), *getModule(), curr->ifTrue)
                                    .hasSideEffects();
 
             // In addition, check for specific limitations of select.
             bool validChildren =
-              !std::is_same<T, Select>::value ||
+              !std::is_same_v<T, Select> ||
               Properties::canEmitSelectWithArms(ifTrueChild, ifFalseChild);
 
             if (validTypes && validEffects && validChildren) {
@@ -6306,10 +6252,44 @@ private:
           refinalize = true;
         }
         replaceCurrent(chain[0]);
-        return true;
+        return;
       }
     }
-    return false;
+
+    // GC patterns
+    if (curr->type != Type::unreachable) {
+      // Testing for null, then testing a type, can be folded into a single
+      // test with the appropriate nullability:
+      //
+      //   is_null(x) ? 0 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref $T)(x)
+      //   is_null(x) ? 1 : ref.test_(ref [null] $T)(x) =>
+      //     ref.test_(ref null $T)(x)
+      //
+      bool nullResult;
+      Expression *x, *y;
+      RefTest* test;
+      if (matches(curr->condition, refIsNull(any(&x))) &&
+          matches(curr->ifTrue, bval(&nullResult)) &&
+          matches(curr->ifFalse, refTest(&test, any(&y)))) {
+        if (curr->condition->type != Type::unreachable &&
+            test->type != Type::unreachable && x->type.isRef() &&
+            y->type.isRef()) {
+          // Ifs have their condition first, and selects have them later, so we
+          // must consider x and y differently depending on curr.
+          constexpr bool isIf = std::same_as<T, If>;
+          auto* first = isIf ? x : y;
+          auto* second = isIf ? y : x;
+          if (areConsecutiveInputsEqualAndFoldable(first, second)) {
+            test->ref = first;
+            test->castType =
+              test->castType.with(nullResult ? Nullable : NonNullable);
+            replaceCurrent(test);
+            return;
+          }
+        }
+      }
+    }
   }
 };
 

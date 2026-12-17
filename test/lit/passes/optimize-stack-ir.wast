@@ -35,6 +35,7 @@
   (type $8 (func (result i64)))
   ;; CHECK:      (type $9 (func (param i32 i64)))
   (type $9 (func (param i32 i64)))
+  (type $array16 (array (mut i16)))
 
   ;; CHECK:      (type $15 (func (param eqref) (result i32)))
 
@@ -42,13 +43,17 @@
 
   ;; CHECK:      (type $17 (func (param stringref) (result i64)))
 
-  ;; CHECK:      (type $18 (func (param i32 i64 f32) (result i32)))
+  ;; CHECK:      (type $18 (func (param i32) (result i64)))
 
-  ;; CHECK:      (type $19 (func (param i32 i32)))
+  ;; CHECK:      (type $19 (func (result stringref)))
 
-  ;; CHECK:      (type $20 (func (param i32 i64) (result i32)))
+  ;; CHECK:      (type $20 (func (param i32 i64 f32) (result i32)))
 
-  ;; CHECK:      (type $21 (func (param i32 f32) (result i32)))
+  ;; CHECK:      (type $21 (func (param i32 i32)))
+
+  ;; CHECK:      (type $22 (func (param i32 i64) (result i32)))
+
+  ;; CHECK:      (type $23 (func (param i32 f32) (result i32)))
 
   ;; CHECK:      (import "env" "_emscripten_asm_const_vi" (func $_emscripten_asm_const_vi (type $FUNCSIG$v)))
   (import "env" "_emscripten_asm_const_vi" (func $_emscripten_asm_const_vi))
@@ -204,7 +209,6 @@
   )
 
   ;; CHECK:      (func $doubleCompares (type $FUNCSIG$ddd) (param $x f64) (param $y f64) (result f64)
-  ;; CHECK-NEXT:  (local $t f64)
   ;; CHECK-NEXT:  (local $Int f64)
   ;; CHECK-NEXT:  (local $Double i32)
   ;; CHECK-NEXT:  block $topmost (result f64)
@@ -568,7 +572,6 @@
   )
 
   ;; CHECK:      (func $big_uint_div_u (type $5) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  i32.const -1
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  i32.div_u
@@ -1066,7 +1069,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  i32.const 2
@@ -1081,7 +1083,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-1 (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  i32.const 2
@@ -1099,7 +1100,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-1b (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  i32.const 2
@@ -1119,7 +1119,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-1c (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack
   ;; CHECK-NEXT:  i32.const 2
@@ -1214,8 +1213,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-multi-4 (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  i32.const 2
@@ -1240,8 +1237,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-multi-5 (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  i32.const 2
@@ -1266,7 +1261,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-multi-6-justone (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp1 i32)
   ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
@@ -1300,7 +1294,6 @@
 
   ;; CHECK:      (func $local-to-stack-multi-7-justone (type $6) (param $x i32) (result i32)
   ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  local.set $temp1
@@ -1334,8 +1327,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-overlapping-multi-8 (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  i32.const 1
@@ -1358,8 +1349,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-overlapping-multi-9-yes (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  i32.const 1
@@ -1382,8 +1371,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-through-control-flow (type $FUNCSIG$v)
-  ;; CHECK-NEXT:  (local $temp1 i32)
-  ;; CHECK-NEXT:  (local $temp2 i32)
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  call $local-to-stack-multi-4
   ;; CHECK-NEXT:  i32.const 1
@@ -1414,7 +1401,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-in-control-flow (type $FUNCSIG$v)
-  ;; CHECK-NEXT:  (local $temp1 i32)
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  if
   ;; CHECK-NEXT:   i32.const 0
@@ -1445,7 +1431,6 @@
   )
 
   ;; CHECK:      (func $remove-block (type $6) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (local $temp i32)
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  call $remove-block
   ;; CHECK-NEXT:  i32.const 1
@@ -1501,7 +1486,6 @@
 
   ;; A ref.eq with an intervening value: its operands can be swapped.
   ;; CHECK:      (func $local-to-stack-ref-eq (type $15) (param $x eqref) (result i32)
-  ;; CHECK-NEXT:  (local $temp eqref)
   ;; CHECK-NEXT:  local.get $x
   ;; CHECK-NEXT:  call $eqref-value
   ;; CHECK-NEXT:  local.get $x
@@ -1530,7 +1514,6 @@
 
   ;; f32.min has swappable operands, so the set/get pair can be removed.
   ;; CHECK:      (func $local-to-stack-f32-min (type $10) (param $x f32) (result f32)
-  ;; CHECK-NEXT:  (local $temp f32)
   ;; CHECK-NEXT:  local.get $x
   ;; CHECK-NEXT:  call $float-value
   ;; CHECK-NEXT:  local.get $x
@@ -1588,28 +1571,22 @@
   )
 
   ;; CHECK:      (func $null-string-new (type $8) (result i64)
-  ;; CHECK-NEXT:  (local $y i64)
   ;; CHECK-NEXT:  i64.const 1
-  ;; CHECK-NEXT:  local.set $y
   ;; CHECK-NEXT:  ref.null none
   ;; CHECK-NEXT:  ref.as_non_null
   ;; CHECK-NEXT:  i32.const 0
   ;; CHECK-NEXT:  i32.const 0
-  ;; CHECK-NEXT:  unreachable
+  ;; CHECK-NEXT:  string.new_wtf16_array
+  ;; CHECK-NEXT:  drop
   ;; CHECK-NEXT: )
   (func $null-string-new (result i64)
+    ;; String array operations with null-typed arrays are emitted directly, so
+    ;; local.set $y can be eliminated onto the stack across them.
     (local $y i64)
-    ;; Previously, local2Stack thought the un-DCE'd drop and
-    ;; string.new_wtf16_array below consumed all three operands and returned the
-    ;; stack to this height, so it wrongly eliminated this local.set and the
-    ;; final local.get $y.
     (local.set $y
       (i64.const 1)
     )
     (drop
-      ;; Has a null-typed array ref, so the binary writer emits unreachable
-      ;; instead of consuming its three operands. StackIRGenerator must also
-      ;; emit unreachable so dce removes the drop and local.get $y below.
       (string.new_wtf16_array
         (ref.as_non_null
           (ref.null none)
@@ -1622,22 +1599,21 @@
   )
 
   ;; CHECK:      (func $null-string-encode (type $17) (param $str stringref) (result i64)
-  ;; CHECK-NEXT:  (local $y i64)
   ;; CHECK-NEXT:  i64.const 1
-  ;; CHECK-NEXT:  local.set $y
   ;; CHECK-NEXT:  local.get $str
   ;; CHECK-NEXT:  ref.null none
   ;; CHECK-NEXT:  ref.as_non_null
   ;; CHECK-NEXT:  i32.const 0
-  ;; CHECK-NEXT:  unreachable
+  ;; CHECK-NEXT:  string.encode_wtf16_array
+  ;; CHECK-NEXT:  drop
   ;; CHECK-NEXT: )
   (func $null-string-encode (param $str stringref) (result i64)
+    ;; Same as above, for string.encode_wtf16_array with a null-typed array.
     (local $y i64)
     (local.set $y
       (i64.const 1)
     )
     (drop
-      ;; Same as above, for string.encode_wtf16_array with a null-typed array.
       (string.encode_wtf16_array
         (local.get $str)
         (ref.as_non_null
@@ -1649,8 +1625,88 @@
     (local.get $y)
   )
 
+  ;; CHECK:      (func $null-array-get (type $18) (param $p i32) (result i64)
+  ;; CHECK-NEXT:  (local $y i64)
+  ;; CHECK-NEXT:  i64.const 1
+  ;; CHECK-NEXT:  local.set $y
+  ;; CHECK-NEXT:  ref.null none
+  ;; CHECK-NEXT:  ref.as_non_null
+  ;; CHECK-NEXT:  i32.const 0
+  ;; CHECK-NEXT:  unreachable
+  ;; CHECK-NEXT: )
+  (func $null-array-get (param $p i32) (result i64)
+    ;; array.get_u on a null-typed array ref cannot be written with a type
+    ;; immediate, so Stack IR generation must emit unreachable (matching binary
+    ;; writing) so dead code elimination removes the drop and local.get $y
+    ;; below instead of letting local.set $y be eliminated onto the stack.
+    (local $y i64)
+    (local.set $y
+      (i64.const 1)
+    )
+    (drop
+      (array.get_u $array16
+        (ref.as_non_null
+          (ref.null none)
+        )
+        (i32.const 0)
+      )
+    )
+    (local.get $y)
+  )
+
+  ;; CHECK:      (func $string-wtf16-get (type $5) (result i32)
+  ;; CHECK-NEXT:  string.const "abc"
+  ;; CHECK-NEXT:  i32.const 1
+  ;; CHECK-NEXT:  stringview_wtf16.get_codeunit
+  ;; CHECK-NEXT: )
+  (func $string-wtf16-get (result i32)
+    ;; Operands of stringview_wtf16.get_codeunit can be eliminated onto the
+    ;; stack now that binary writing emits the instruction directly without
+    ;; special handling for local.get operands.
+    (local $s stringref)
+    (local $pos i32)
+    (local.set $s
+      (string.const "abc")
+    )
+    (local.set $pos
+      (i32.const 1)
+    )
+    (stringview_wtf16.get_codeunit
+      (local.get $s)
+      (local.get $pos)
+    )
+  )
+
+  ;; CHECK:      (func $string-slice-wtf (type $19) (result stringref)
+  ;; CHECK-NEXT:  string.const "abc"
+  ;; CHECK-NEXT:  i32.const 1
+  ;; CHECK-NEXT:  i32.const 2
+  ;; CHECK-NEXT:  stringview_wtf16.slice
+  ;; CHECK-NEXT: )
+  (func $string-slice-wtf (result stringref)
+    ;; Operands of stringview_wtf16.slice can be eliminated onto the stack now
+    ;; that binary writing emits the instruction directly without special
+    ;; handling for local.get operands.
+    (local $s stringref)
+    (local $start i32)
+    (local $end i32)
+    (local.set $s
+      (string.const "abc")
+    )
+    (local.set $start
+      (i32.const 1)
+    )
+    (local.set $end
+      (i32.const 2)
+    )
+    (stringview_wtf16.slice
+      (local.get $s)
+      (local.get $start)
+      (local.get $end)
+    )
+  )
+
   ;; CHECK:      (func $local-to-stack-block-param-single (type $6) (param $cond i32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $cond
   ;; CHECK-NEXT:  i32.const 10
   ;; CHECK-NEXT:  i32.add
@@ -1689,8 +1745,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-block-param-two (type $3) (param $a i32) (param $b i32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
-  ;; CHECK-NEXT:  (local $y i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  i32.add
@@ -1698,7 +1752,7 @@
   ;; CHECK-NEXT:  i32.const 2
   ;; CHECK-NEXT:  i32.add
   ;; CHECK-NEXT:  block $out (type $3) (param i32 i32) (result i32)
-  ;; CHECK-NEXT:   block $in (type $19) (param i32 i32)
+  ;; CHECK-NEXT:   block $in (type $21) (param i32 i32)
   ;; CHECK-NEXT:    i32.add
   ;; CHECK-NEXT:    br_if $in
   ;; CHECK-NEXT:    i32.const 7
@@ -1741,8 +1795,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-block-param-reversed-symmetric (type $3) (param $a i32) (param $b i32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
-  ;; CHECK-NEXT:  (local $y i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  i32.add
@@ -1793,8 +1845,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-block-param-outer-survives (type $3) (param $a i32) (param $b i32) (result i32)
-  ;; CHECK-NEXT:  (local $z i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  i32.add
@@ -1831,7 +1881,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-block-param-outer-blocked (type $3) (param $a i32) (param $b i32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  (local $z i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
@@ -1872,7 +1921,6 @@
   )
 
   ;; CHECK:      (func $local-to-stack-block-param-deep-nested (type $6) (param $a i32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  i32.add
@@ -1940,10 +1988,7 @@
     )
   )
 
-  ;; CHECK:      (func $local-to-stack-block-param-deep-varying (type $18) (param $a i32) (param $b i64) (param $c f32) (result i32)
-  ;; CHECK-NEXT:  (local $x i32)
-  ;; CHECK-NEXT:  (local $y i64)
-  ;; CHECK-NEXT:  (local $z f32)
+  ;; CHECK:      (func $local-to-stack-block-param-deep-varying (type $20) (param $a i32) (param $b i64) (param $c f32) (result i32)
   ;; CHECK-NEXT:  local.get $a
   ;; CHECK-NEXT:  i32.const 1
   ;; CHECK-NEXT:  i32.add
@@ -1951,7 +1996,7 @@
   ;; CHECK-NEXT:   local.get $b
   ;; CHECK-NEXT:   i64.const 2
   ;; CHECK-NEXT:   i64.add
-  ;; CHECK-NEXT:   block $b2 (type $20) (param i32 i64) (result i32)
+  ;; CHECK-NEXT:   block $b2 (type $22) (param i32 i64) (result i32)
   ;; CHECK-NEXT:    i32.wrap_i64
   ;; CHECK-NEXT:    if
   ;; CHECK-NEXT:     i32.const 10
@@ -1960,7 +2005,7 @@
   ;; CHECK-NEXT:    local.get $c
   ;; CHECK-NEXT:    f32.const 3
   ;; CHECK-NEXT:    f32.add
-  ;; CHECK-NEXT:    block $b3 (type $21) (param i32 f32) (result i32)
+  ;; CHECK-NEXT:    block $b3 (type $23) (param i32 f32) (result i32)
   ;; CHECK-NEXT:     f32.const 0
   ;; CHECK-NEXT:     f32.gt
   ;; CHECK-NEXT:     if

@@ -34,7 +34,6 @@
   ;; CHECK:      (type $12 (func (param i32 eqref)))
 
   ;; CHECK:      (func $multivalue-return (type $1) (result i32 f64 anyref)
-  ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  tuple.make 3
   ;; CHECK-NEXT: )
@@ -65,15 +64,12 @@
   ;; ROUNDTRIP:      (type $12 (func (param i32 eqref)))
 
   ;; ROUNDTRIP:      (func $multivalue-return (type $1) (result i32 f64 anyref)
-  ;; ROUNDTRIP-NEXT:  (local $temp i32)
-  ;; ROUNDTRIP-NEXT:  (local $1 f64)
-  ;; ROUNDTRIP-NEXT:  (local $2 anyref)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT: )
   (func $multivalue-return (result i32 f64 anyref)
     (local $temp (tuple i32 f64 anyref))
-    ;; We can remove all these tuple operations after optiming and
-    ;; roundtripping (though a few locals will be added in roundtripping FIXME).
+    ;; We can remove all these tuple operations and locals after optimizing and
+    ;; roundtripping.
     (tuple.make 3
       (tuple.extract 3 0
         (local.tee $temp
@@ -103,8 +99,6 @@
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -135,16 +129,11 @@
   )
 
   ;; CHECK:      (func $multivalue-return-extra (type $6) (result i32 f64 anyref eqref)
-  ;; CHECK-NEXT:  (local $temp (tuple i32 f64 anyref))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  ref.null none
   ;; CHECK-NEXT:  tuple.make 4
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $multivalue-return-extra (type $6) (result i32 f64 anyref eqref)
-  ;; ROUNDTRIP-NEXT:  (local $temp i32)
-  ;; ROUNDTRIP-NEXT:  (local $1 f64)
-  ;; ROUNDTRIP-NEXT:  (local $2 anyref)
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  ref.null none
   ;; ROUNDTRIP-NEXT:  tuple.make 4
@@ -185,8 +174,6 @@
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -237,8 +224,6 @@
   ;; ROUNDTRIP-NEXT:  (local $2 f64)
   ;; ROUNDTRIP-NEXT:  (local $3 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_6 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -286,8 +271,6 @@
   ;; ROUNDTRIP-NEXT:  (local $1 f64)
   ;; ROUNDTRIP-NEXT:  (local $2 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -339,8 +322,6 @@
   ;; ROUNDTRIP-NEXT:  (local $2 f64)
   ;; ROUNDTRIP-NEXT:  (local $3 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_6 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -389,19 +370,12 @@
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $multivalue-return-non-extract (type $2) (param $other f64) (result i32 f64 anyref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
-  ;; ROUNDTRIP-NEXT:  (local $scratch i32)
   ;; ROUNDTRIP-NEXT:  (local $3 f64)
   ;; ROUNDTRIP-NEXT:  (local $4 f64)
   ;; ROUNDTRIP-NEXT:  (local $5 f64)
   ;; ROUNDTRIP-NEXT:  (local $6 anyref)
   ;; ROUNDTRIP-NEXT:  (local $7 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch_8 (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_9 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_10 i32)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_11 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_12 i32)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_13 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_14 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch_8
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -448,8 +422,6 @@
   )
 
   ;; CHECK:      (func $multiple-multivalue-return (type $3) (param $0 i32) (param $1 f64) (param $2 anyref)
-  ;; CHECK-NEXT:  (local $temp3 (tuple i32 f64 anyref))
-  ;; CHECK-NEXT:  (local $temp2 (tuple i32 f64))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  call $multiple-multivalue-return
   ;; CHECK-NEXT:  call $multivalue-return-too-short
@@ -459,14 +431,6 @@
   ;; CHECK-NEXT:  call $multiple-multivalue-return
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $multiple-multivalue-return (type $3) (param $0 i32) (param $1 f64) (param $2 anyref)
-  ;; ROUNDTRIP-NEXT:  (local $temp3 i32)
-  ;; ROUNDTRIP-NEXT:  (local $temp2 i32)
-  ;; ROUNDTRIP-NEXT:  (local $5 f64)
-  ;; ROUNDTRIP-NEXT:  (local $6 f64)
-  ;; ROUNDTRIP-NEXT:  (local $7 anyref)
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_9 (tuple i32 f64))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_10 (tuple i32 f64 anyref))
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  call $multiple-multivalue-return
   ;; ROUNDTRIP-NEXT:  call $multivalue-return-too-short
@@ -525,7 +489,6 @@
 
   ;; CHECK:      (func $multiple-multivalue-return-local-reuse (type $3) (param $0 i32) (param $1 f64) (param $2 anyref)
   ;; CHECK-NEXT:  (local $temp3 (tuple i32 f64 anyref))
-  ;; CHECK-NEXT:  (local $temp2 (tuple i32 f64))
   ;; CHECK-NEXT:  call $multivalue-return
   ;; CHECK-NEXT:  local.tee $temp3
   ;; CHECK-NEXT:  tuple.extract 3 0
@@ -544,13 +507,9 @@
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $multiple-multivalue-return-local-reuse (type $3) (param $0 i32) (param $1 f64) (param $2 anyref)
   ;; ROUNDTRIP-NEXT:  (local $temp3 i32)
-  ;; ROUNDTRIP-NEXT:  (local $temp2 i32)
-  ;; ROUNDTRIP-NEXT:  (local $5 f64)
-  ;; ROUNDTRIP-NEXT:  (local $6 f64)
-  ;; ROUNDTRIP-NEXT:  (local $7 anyref)
+  ;; ROUNDTRIP-NEXT:  (local $4 f64)
+  ;; ROUNDTRIP-NEXT:  (local $5 anyref)
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 f64 anyref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_9 f64)
-  ;; ROUNDTRIP-NEXT:  (local $scratch_10 i32)
   ;; ROUNDTRIP-NEXT:  call $multivalue-return
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 0
@@ -558,15 +517,15 @@
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 1
   ;; ROUNDTRIP-NEXT:  local.get $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 3 2
-  ;; ROUNDTRIP-NEXT:  local.set $7
   ;; ROUNDTRIP-NEXT:  local.set $5
+  ;; ROUNDTRIP-NEXT:  local.set $4
   ;; ROUNDTRIP-NEXT:  local.tee $temp3
+  ;; ROUNDTRIP-NEXT:  local.get $4
   ;; ROUNDTRIP-NEXT:  local.get $5
-  ;; ROUNDTRIP-NEXT:  local.get $7
   ;; ROUNDTRIP-NEXT:  call $multiple-multivalue-return
   ;; ROUNDTRIP-NEXT:  local.get $temp3
+  ;; ROUNDTRIP-NEXT:  local.get $4
   ;; ROUNDTRIP-NEXT:  local.get $5
-  ;; ROUNDTRIP-NEXT:  local.get $7
   ;; ROUNDTRIP-NEXT:  call $multiple-multivalue-return
   ;; ROUNDTRIP-NEXT: )
   (func $multiple-multivalue-return-local-reuse (param i32 f64 anyref)
@@ -683,11 +642,8 @@
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_3 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_4 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_5 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_6 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_7 i32)
   ;; ROUNDTRIP-NEXT:  call $make-nondefaultable
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 2 0
@@ -768,11 +724,8 @@
   ;; ROUNDTRIP:      (func $if-nondefaultable-no-last-get (type $0) (result (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 (ref eq))
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 (ref eq)))
   ;; ROUNDTRIP-NEXT:  (local $scratch_3 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_5 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_6 i32)
   ;; ROUNDTRIP-NEXT:  call $make-nondefaultable
   ;; ROUNDTRIP-NEXT:  call $use-nondefaultable
   ;; ROUNDTRIP-NEXT:  i32.const 0
@@ -848,13 +801,9 @@
   ;; ROUNDTRIP:      (func $if-nondefaultable-extra-set (type $0) (result (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 (ref eq))
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 (ref eq)))
   ;; ROUNDTRIP-NEXT:  (local $scratch_3 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_5 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_6 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_7 (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_8 i32)
   ;; ROUNDTRIP-NEXT:  call $make-nondefaultable
   ;; ROUNDTRIP-NEXT:  call $use-nondefaultable
   ;; ROUNDTRIP-NEXT:  i32.const 0
@@ -937,11 +886,8 @@
   ;; ROUNDTRIP:      (func $if-defaultable (type $4) (result eqref)
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 eqref)
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 eqref))
   ;; ROUNDTRIP-NEXT:  (local $scratch_3 (tuple i32 eqref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_4 i32)
   ;; ROUNDTRIP-NEXT:  (local $scratch_5 (tuple i32 eqref))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_6 i32)
   ;; ROUNDTRIP-NEXT:  call $make-defaultable
   ;; ROUNDTRIP-NEXT:  call $use-defaultable
   ;; ROUNDTRIP-NEXT:  i32.const 0
@@ -1017,7 +963,6 @@
   ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 (ref eq))
   ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 (ref eq)))
-  ;; ROUNDTRIP-NEXT:  (local $scratch_3 i32)
   ;; ROUNDTRIP-NEXT:  call $make-nondefaultable
   ;; ROUNDTRIP-NEXT:  local.tee $scratch
   ;; ROUNDTRIP-NEXT:  tuple.extract 2 0
@@ -1076,9 +1021,7 @@
   ;; CHECK-NEXT:  tuple.extract 2 1
   ;; CHECK-NEXT: )
   ;; ROUNDTRIP:      (func $try-table-unreachable-defaultable (type $4) (result eqref)
-  ;; ROUNDTRIP-NEXT:  (local $temp i32)
   ;; ROUNDTRIP-NEXT:  (local $1 eqref)
-  ;; ROUNDTRIP-NEXT:  (local $scratch (tuple i32 eqref))
   ;; ROUNDTRIP-NEXT:  call $make-defaultable
   ;; ROUNDTRIP-NEXT:  call $use-defaultable
   ;; ROUNDTRIP-NEXT:  block $catch

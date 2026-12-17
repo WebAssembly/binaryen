@@ -11,7 +11,7 @@
 
 namespace wasm::analysis {
 
-template<Lattice L, TransferFunction TxFn> class MonotoneCFGAnalyzer {
+template<Lattice L, TransferFunction<L> TxFn> class MonotoneCFGAnalyzer {
   using Element = typename L::Element;
 
   L& lattice;

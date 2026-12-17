@@ -36,8 +36,7 @@ bool Name::isIDChar(char c) {
   static std::array<char, 23> otherIDChars = {
     {'!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '/', ':',
      '<', '=', '>', '?', '@', '\\', '^', '_', '`', '|', '~'}};
-  return std::find(otherIDChars.begin(), otherIDChars.end(), c) !=
-         otherIDChars.end();
+  return std::ranges::find(otherIDChars, c) != otherIDChars.end();
 }
 
 std::ostream& Name::print(std::ostream& o) const {
@@ -47,7 +46,7 @@ std::ostream& Name::print(std::ostream& o) const {
   // quoted identifiers and has a limited set of valid idchars.
   o << '$';
   auto str = view();
-  if (size() >= 1 && std::all_of(str.begin(), str.end(), isIDChar)) {
+  if (size() >= 1 && std::ranges::all_of(str, isIDChar)) {
     return o << str;
   } else {
     return String::printEscaped(o, str);

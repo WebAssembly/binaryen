@@ -766,7 +766,6 @@
  )
 
  ;; CHECK:      (func $nesting-both-less (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  if
  ;; CHECK-NEXT:   local.get $param
@@ -806,7 +805,6 @@
  )
 
  ;; CHECK:      (func $nesting-both-after (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  if
  ;; CHECK-NEXT:   local.get $param
@@ -855,7 +853,6 @@
  )
 
  ;; CHECK:      (func $nesting-irrelevant (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT: )
@@ -899,7 +896,6 @@
  )
 
  ;; CHECK:      (func $nesting-after (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT:  local.get $param
@@ -925,7 +921,6 @@
  )
 
  ;; CHECK:      (func $nesting-reverse (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT:  local.get $param

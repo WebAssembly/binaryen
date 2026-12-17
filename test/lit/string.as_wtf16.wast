@@ -25,33 +25,20 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; RTRIP:      (func $codeunit (type $1) (result i32)
-  ;; RTRIP-NEXT:  (local $0 i32)
   ;; RTRIP-NEXT:  (stringview_wtf16.get_codeunit
   ;; RTRIP-NEXT:   (string.const "abc")
-  ;; RTRIP-NEXT:   (block (result i32)
-  ;; RTRIP-NEXT:    (local.set $0
-  ;; RTRIP-NEXT:     (i32.const 0)
-  ;; RTRIP-NEXT:    )
-  ;; RTRIP-NEXT:    (local.get $0)
-  ;; RTRIP-NEXT:   )
+  ;; RTRIP-NEXT:   (i32.const 0)
   ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT: )
   ;; RRTRP:      (func $codeunit (type $1) (result i32)
-  ;; RRTRP-NEXT:  (local $0 i32)
-  ;; RRTRP-NEXT:  (local $1 i32)
   ;; RRTRP-NEXT:  (stringview_wtf16.get_codeunit
   ;; RRTRP-NEXT:   (string.const "abc")
-  ;; RRTRP-NEXT:   (block (result i32)
-  ;; RRTRP-NEXT:    (local.set $1
-  ;; RRTRP-NEXT:     (i32.const 0)
-  ;; RRTRP-NEXT:    )
-  ;; RRTRP-NEXT:    (local.get $1)
-  ;; RRTRP-NEXT:   )
+  ;; RRTRP-NEXT:   (i32.const 0)
   ;; RRTRP-NEXT:  )
   ;; RRTRP-NEXT: )
   (func $codeunit (result i32)
-    ;; This should parse ok with the conversion skipped. The roundtrip will
-    ;; include scratch locals.
+    ;; This should parse ok with the conversion skipped. The roundtrip will not
+    ;; need scratch locals.
     (stringview_wtf16.get_codeunit
       (string.as_wtf16
         (string.const "abc")
@@ -83,7 +70,6 @@
   ;; RRTRP-NEXT: )
   (func $codeunit-get (result i32)
     (local $pos i32)
-    ;; This will not use a scratch local for pos.
     (stringview_wtf16.get_codeunit
       (string.const "abc")
       (local.get $pos)
@@ -98,60 +84,22 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; RTRIP:      (func $slice (type $0) (result stringref)
-  ;; RTRIP-NEXT:  (local $0 i32)
-  ;; RTRIP-NEXT:  (local $1 i32)
-  ;; RTRIP-NEXT:  (local $scratch i32)
   ;; RTRIP-NEXT:  (stringview_wtf16.slice
   ;; RTRIP-NEXT:   (string.const "abc")
-  ;; RTRIP-NEXT:   (block (result i32)
-  ;; RTRIP-NEXT:    (local.set $0
-  ;; RTRIP-NEXT:     (block (result i32)
-  ;; RTRIP-NEXT:      (local.set $scratch
-  ;; RTRIP-NEXT:       (i32.const 1)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.set $1
-  ;; RTRIP-NEXT:       (i32.const 2)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.get $scratch)
-  ;; RTRIP-NEXT:     )
-  ;; RTRIP-NEXT:    )
-  ;; RTRIP-NEXT:    (local.get $0)
-  ;; RTRIP-NEXT:   )
-  ;; RTRIP-NEXT:   (local.get $1)
+  ;; RTRIP-NEXT:   (i32.const 1)
+  ;; RTRIP-NEXT:   (i32.const 2)
   ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT: )
   ;; RRTRP:      (func $slice (type $0) (result stringref)
-  ;; RRTRP-NEXT:  (local $0 i32)
-  ;; RRTRP-NEXT:  (local $1 i32)
-  ;; RRTRP-NEXT:  (local $scratch i32)
-  ;; RRTRP-NEXT:  (local $3 i32)
-  ;; RRTRP-NEXT:  (local $4 i32)
-  ;; RRTRP-NEXT:  (local $scratch_5 i32)
   ;; RRTRP-NEXT:  (stringview_wtf16.slice
   ;; RRTRP-NEXT:   (string.const "abc")
-  ;; RRTRP-NEXT:   (block (result i32)
-  ;; RRTRP-NEXT:    (local.set $3
-  ;; RRTRP-NEXT:     (block (result i32)
-  ;; RRTRP-NEXT:      (local.set $scratch_5
-  ;; RRTRP-NEXT:       (i32.const 1)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $1
-  ;; RRTRP-NEXT:       (i32.const 2)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $4
-  ;; RRTRP-NEXT:       (local.get $1)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.get $scratch_5)
-  ;; RRTRP-NEXT:     )
-  ;; RRTRP-NEXT:    )
-  ;; RRTRP-NEXT:    (local.get $3)
-  ;; RRTRP-NEXT:   )
-  ;; RRTRP-NEXT:   (local.get $4)
+  ;; RRTRP-NEXT:   (i32.const 1)
+  ;; RRTRP-NEXT:   (i32.const 2)
   ;; RRTRP-NEXT:  )
   ;; RRTRP-NEXT: )
   (func $slice (result stringref)
-    ;; This should parse ok with the conversion skipped. The roundtrip will
-    ;; include scratch locals.
+    ;; This should parse ok with the conversion skipped. The roundtrip will not
+    ;; need scratch locals.
     (stringview_wtf16.slice
       (string.as_wtf16
         (string.const "abc")
@@ -171,56 +119,18 @@
   ;; CHECK-NEXT: )
   ;; RTRIP:      (func $slice-start-get (type $0) (result stringref)
   ;; RTRIP-NEXT:  (local $start i32)
-  ;; RTRIP-NEXT:  (local $1 i32)
-  ;; RTRIP-NEXT:  (local $2 i32)
-  ;; RTRIP-NEXT:  (local $scratch i32)
   ;; RTRIP-NEXT:  (stringview_wtf16.slice
   ;; RTRIP-NEXT:   (string.const "abc")
-  ;; RTRIP-NEXT:   (block (result i32)
-  ;; RTRIP-NEXT:    (local.set $1
-  ;; RTRIP-NEXT:     (block (result i32)
-  ;; RTRIP-NEXT:      (local.set $scratch
-  ;; RTRIP-NEXT:       (local.get $start)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.set $2
-  ;; RTRIP-NEXT:       (i32.const 2)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.get $scratch)
-  ;; RTRIP-NEXT:     )
-  ;; RTRIP-NEXT:    )
-  ;; RTRIP-NEXT:    (local.get $1)
-  ;; RTRIP-NEXT:   )
-  ;; RTRIP-NEXT:   (local.get $2)
+  ;; RTRIP-NEXT:   (local.get $start)
+  ;; RTRIP-NEXT:   (i32.const 2)
   ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT: )
   ;; RRTRP:      (func $slice-start-get (type $0) (result stringref)
   ;; RRTRP-NEXT:  (local $start i32)
-  ;; RRTRP-NEXT:  (local $1 i32)
-  ;; RRTRP-NEXT:  (local $2 i32)
-  ;; RRTRP-NEXT:  (local $scratch i32)
-  ;; RRTRP-NEXT:  (local $4 i32)
-  ;; RRTRP-NEXT:  (local $5 i32)
-  ;; RRTRP-NEXT:  (local $scratch_6 i32)
   ;; RRTRP-NEXT:  (stringview_wtf16.slice
   ;; RRTRP-NEXT:   (string.const "abc")
-  ;; RRTRP-NEXT:   (block (result i32)
-  ;; RRTRP-NEXT:    (local.set $4
-  ;; RRTRP-NEXT:     (block (result i32)
-  ;; RRTRP-NEXT:      (local.set $scratch_6
-  ;; RRTRP-NEXT:       (local.get $start)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $2
-  ;; RRTRP-NEXT:       (i32.const 2)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $5
-  ;; RRTRP-NEXT:       (local.get $2)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.get $scratch_6)
-  ;; RRTRP-NEXT:     )
-  ;; RRTRP-NEXT:    )
-  ;; RRTRP-NEXT:    (local.get $4)
-  ;; RRTRP-NEXT:   )
-  ;; RRTRP-NEXT:   (local.get $5)
+  ;; RRTRP-NEXT:   (local.get $start)
+  ;; RRTRP-NEXT:   (i32.const 2)
   ;; RRTRP-NEXT:  )
   ;; RRTRP-NEXT: )
   (func $slice-start-get (result stringref)
@@ -243,56 +153,18 @@
   ;; CHECK-NEXT: )
   ;; RTRIP:      (func $slice-end-get (type $0) (result stringref)
   ;; RTRIP-NEXT:  (local $end i32)
-  ;; RTRIP-NEXT:  (local $1 i32)
-  ;; RTRIP-NEXT:  (local $2 i32)
-  ;; RTRIP-NEXT:  (local $scratch i32)
   ;; RTRIP-NEXT:  (stringview_wtf16.slice
   ;; RTRIP-NEXT:   (string.const "abc")
-  ;; RTRIP-NEXT:   (block (result i32)
-  ;; RTRIP-NEXT:    (local.set $1
-  ;; RTRIP-NEXT:     (block (result i32)
-  ;; RTRIP-NEXT:      (local.set $scratch
-  ;; RTRIP-NEXT:       (i32.const 1)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.set $2
-  ;; RTRIP-NEXT:       (local.get $end)
-  ;; RTRIP-NEXT:      )
-  ;; RTRIP-NEXT:      (local.get $scratch)
-  ;; RTRIP-NEXT:     )
-  ;; RTRIP-NEXT:    )
-  ;; RTRIP-NEXT:    (local.get $1)
-  ;; RTRIP-NEXT:   )
-  ;; RTRIP-NEXT:   (local.get $2)
+  ;; RTRIP-NEXT:   (i32.const 1)
+  ;; RTRIP-NEXT:   (local.get $end)
   ;; RTRIP-NEXT:  )
   ;; RTRIP-NEXT: )
   ;; RRTRP:      (func $slice-end-get (type $0) (result stringref)
   ;; RRTRP-NEXT:  (local $end i32)
-  ;; RRTRP-NEXT:  (local $1 i32)
-  ;; RRTRP-NEXT:  (local $2 i32)
-  ;; RRTRP-NEXT:  (local $scratch i32)
-  ;; RRTRP-NEXT:  (local $4 i32)
-  ;; RRTRP-NEXT:  (local $5 i32)
-  ;; RRTRP-NEXT:  (local $scratch_6 i32)
   ;; RRTRP-NEXT:  (stringview_wtf16.slice
   ;; RRTRP-NEXT:   (string.const "abc")
-  ;; RRTRP-NEXT:   (block (result i32)
-  ;; RRTRP-NEXT:    (local.set $4
-  ;; RRTRP-NEXT:     (block (result i32)
-  ;; RRTRP-NEXT:      (local.set $scratch_6
-  ;; RRTRP-NEXT:       (i32.const 1)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $2
-  ;; RRTRP-NEXT:       (local.get $end)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.set $5
-  ;; RRTRP-NEXT:       (local.get $2)
-  ;; RRTRP-NEXT:      )
-  ;; RRTRP-NEXT:      (local.get $scratch_6)
-  ;; RRTRP-NEXT:     )
-  ;; RRTRP-NEXT:    )
-  ;; RRTRP-NEXT:    (local.get $4)
-  ;; RRTRP-NEXT:   )
-  ;; RRTRP-NEXT:   (local.get $5)
+  ;; RRTRP-NEXT:   (i32.const 1)
+  ;; RRTRP-NEXT:   (local.get $end)
   ;; RRTRP-NEXT:  )
   ;; RRTRP-NEXT: )
   (func $slice-end-get (result stringref)

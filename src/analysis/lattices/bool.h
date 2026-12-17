@@ -33,14 +33,8 @@ struct Bool {
     Element(const Element& other) = default;
     Element(Element&& other) = default;
     operator bool() const noexcept { return val; }
-    bool operator==(const Element& other) const noexcept {
-      return val == other.val;
-    }
+    bool operator==(const Element&) const noexcept = default;
     bool operator==(bool other) const noexcept { return val == other; }
-    bool operator!=(const Element& other) const noexcept {
-      return !(*this == other);
-    }
-    bool operator!=(bool other) const noexcept { return !(*this == other); }
     Element& operator=(const Element& other) = default;
     Element& operator=(Element&& other) = default;
     Element& operator=(bool other) {
@@ -75,9 +69,7 @@ struct Bool {
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Bool>);
-#endif // defined(__cpp_lib_concepts)
 
 } // namespace wasm::analysis
 

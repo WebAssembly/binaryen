@@ -15,6 +15,7 @@
  */
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cstdint>
 
@@ -24,20 +25,24 @@
 #include "ir/literal-utils.h"
 #include "ir/load-utils.h"
 #include "ir/match.h"
-#include "support/bits.h"
 #include "support/index.h"
 #include "support/utilities.h"
 #include "wasm-builder.h"
+#include "wasm-limits.h"
 #include "wasm-type.h"
 #include "wasm.h"
 
 namespace wasm::Bits {
 
 Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
+  Builder builder(wasm);
   if (value->type == Type::i32) {
     if (bytes == 1 || bytes == 2) {
+      if (wasm.features.hasSignExt()) {
+        return builder.makeUnary(bytes == 1 ? ExtendS8Int32 : ExtendS16Int32,
+                                 value);
+      }
       auto shifts = bytes == 1 ? 24 : 16;
-      Builder builder(wasm);
       return builder.makeBinary(
         ShrSInt32,
         builder.makeBinary(
@@ -47,12 +52,18 @@ Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
         LiteralUtils::makeFromInt32(shifts, Type::i32, wasm));
     }
     assert(bytes == 4);
-    return value; // nothing to do
+    // Nothing to do.
+    return value;
   } else {
     assert(value->type == Type::i64);
     if (bytes == 1 || bytes == 2 || bytes == 4) {
+      if (wasm.features.hasSignExt()) {
+        return builder.makeUnary(
+          bytes == 1 ? ExtendS8Int64
+                     : (bytes == 2 ? ExtendS16Int64 : ExtendS32Int64),
+          value);
+      }
       auto shifts = bytes == 1 ? 56 : (bytes == 2 ? 48 : 32);
-      Builder builder(wasm);
       return builder.makeBinary(
         ShrSInt64,
         builder.makeBinary(
@@ -62,7 +73,8 @@ Expression* makeSignExt(Expression* value, Index bytes, Module& wasm) {
         LiteralUtils::makeFromInt32(shifts, Type::i64, wasm));
     }
     assert(bytes == 8);
-    return value; // nothing to do
+    // Nothing to do.
+    return value;
   }
 }
 
@@ -216,7 +228,7 @@ Index Provider::getMaxBits(Expression* curr) const {
           }
           int32_t rhs = c->value.geti32();
           uint32_t absRhs = rhs < 0 ? -uint32_t(rhs) : uint32_t(rhs);
-          auto bitsRight = Index(ceilLog2(absRhs));
+          auto bitsRight = Index(std::bit_width(absRhs - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 32;
@@ -224,7 +236,8 @@ Index Provider::getMaxBits(Expression* curr) const {
       case RemUInt32: {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
-          auto bitsRight = Index(ceilLog2(c->value.geti32()));
+          auto bitsRight =
+            Index(std::bit_width(uint32_t(c->value.geti32()) - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 32;
@@ -314,7 +327,7 @@ Index Provider::getMaxBits(Expression* curr) const {
           }
           int64_t rhs = c->value.geti64();
           uint64_t absRhs = rhs < 0 ? -uint64_t(rhs) : uint64_t(rhs);
-          auto bitsRight = Index(ceilLog2(absRhs));
+          auto bitsRight = Index(std::bit_width(absRhs - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 64;
@@ -322,7 +335,8 @@ Index Provider::getMaxBits(Expression* curr) const {
       case RemUInt64: {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
-          auto bitsRight = Index(ceilLog2(c->value.geti64()));
+          auto bitsRight =
+            Index(std::bit_width(uint64_t(c->value.geti64()) - 1));
           return std::min(maxBitsLeft, bitsRight);
         }
         return 64;
@@ -460,6 +474,9 @@ Index Provider::getMaxBits(Expression* curr) const {
     if (!block->name.is() && !block->list.empty() && block->type.isConcrete()) {
       return getMaxBits(block->list.back());
     }
+  } else if (curr->is<ArrayLen>() && curr->type == Type::i32) {
+    // An array has at most MaxArrayLength elements.
+    return std::bit_width(uint32_t(WebLimitations::MaxArrayLength));
   }
   switch (curr->type.getBasic()) {
     case Type::i32:

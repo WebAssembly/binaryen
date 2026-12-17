@@ -704,7 +704,7 @@ void WasmBinaryWriter::writeStrings() {
   for (auto& string : allStrings) {
     sorted.push_back(string);
   }
-  std::sort(sorted.begin(), sorted.end());
+  std::ranges::sort(sorted);
   for (Index i = 0; i < sorted.size(); i++) {
     stringIndexes[sorted[i]] = i;
   }
@@ -727,8 +727,7 @@ void WasmBinaryWriter::writeStrings() {
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    writeInlineString(wtf8.str());
+    writeInlineString(wtf8.view());
   }
 
   finishSection(start);
@@ -848,7 +847,7 @@ void WasmBinaryWriter::writeDataSegments() {
       writeExpression(segment->offset);
       o << int8_t(BinaryConsts::End);
     }
-    writeInlineBuffer(segment->data.data(), segment->data.size());
+    writeInlineBuffer(segment->data);
   }
   finishSection(start);
 }
@@ -1104,7 +1103,7 @@ void WasmBinaryWriter::writeNames() {
     auto check = [&](Function* curr) {
       auto numLocals = curr->getNumLocals();
       for (Index i = 0; i < numLocals; ++i) {
-        if (curr->hasLocalName(i)) {
+        if (curr->hasLocalName(i) && isLocalUsed(curr, i)) {
           functionsWithLocalNames.push_back({checked, curr});
           break;
         }
@@ -1125,7 +1124,8 @@ void WasmBinaryWriter::writeNames() {
         std::vector<std::pair<Index, Name>> localsWithNames;
         auto numLocals = func->getNumLocals();
         for (Index indexInFunc = 0; indexInFunc < numLocals; ++indexInFunc) {
-          if (func->hasLocalName(indexInFunc)) {
+          if (func->hasLocalName(indexInFunc) &&
+              isLocalUsed(func, indexInFunc)) {
             Index indexInBinary;
             auto iter = funcMappedLocals.find(func->name);
             if (iter != funcMappedLocals.end()) {
@@ -1144,7 +1144,7 @@ void WasmBinaryWriter::writeNames() {
           }
         }
         assert(localsWithNames.size());
-        std::sort(localsWithNames.begin(), localsWithNames.end());
+        std::ranges::sort(localsWithNames);
         o << U32LEB(index);
         o << U32LEB(localsWithNames.size());
         for (auto& [indexInBinary, name] : localsWithNames) {
@@ -1163,7 +1163,7 @@ void WasmBinaryWriter::writeNames() {
     std::vector<std::pair<Index, Function*>> functionsWithLabelNames;
     Index checked = 0;
     auto check = [&](Function* curr) {
-      if (funcLabelNames.count(curr->name)) {
+      if (funcLabelNames.contains(curr->name)) {
         functionsWithLabelNames.push_back({checked, curr});
       }
       checked++;
@@ -1361,7 +1361,7 @@ void WasmBinaryWriter::writeNames() {
         auto& fieldNameMap = wasm->typeNames.at(type).fieldNames;
         std::vector<std::pair<Index, Name>> fieldNames(fieldNameMap.begin(),
                                                        fieldNameMap.end());
-        std::sort(fieldNames.begin(), fieldNames.end());
+        std::ranges::sort(fieldNames);
         o << U32LEB(fieldNames.size());
         for (auto& [index, name] : fieldNames) {
           o << U32LEB(index);
@@ -1701,7 +1701,7 @@ void WasmBinaryWriter::writeDylinkSection() {
     finishSubsection(substart);
   }
 
-  writeData(wasm->dylinkSection->tail.data(), wasm->dylinkSection->tail.size());
+  writeData(wasm->dylinkSection->tail);
   finishSection(start);
 }
 
@@ -1871,9 +1871,8 @@ std::optional<BufferWithRandomAccess> WasmBinaryWriter::writeExpressionHints(
     funcHints.func = func->name;
 
     // Hints must be sorted by increasing binary offset.
-    std::sort(
-      funcHints.exprHints.begin(),
-      funcHints.exprHints.end(),
+    std::ranges::sort(
+      funcHints.exprHints,
       [](const ExprHint& a, const ExprHint& b) { return a.offset < b.offset; });
 
     funcHintsVec.emplace_back(std::move(funcHints));
@@ -1981,9 +1980,9 @@ WasmBinaryWriter::getNoReturnHintsBuffer() {
   WRITE_BOOLEAN_HINT(Annotations::NoReturnHint, noReturn);
 }
 
-void WasmBinaryWriter::writeData(const char* data, size_t size) {
-  for (size_t i = 0; i < size; i++) {
-    o << int8_t(data[i]);
+void WasmBinaryWriter::writeData(std::span<const char> data) {
+  for (char c : data) {
+    o << int8_t(c);
   }
 }
 
@@ -1991,9 +1990,13 @@ void WasmBinaryWriter::writeInlineString(std::string_view name) {
   o.writeInlineString(name);
 }
 
-void WasmBinaryWriter::writeInlineBuffer(const char* data, size_t size) {
-  o << U32LEB(size);
-  writeData(data, size);
+void WasmBinaryWriter::writeInlineBuffer(std::span<const char> data) {
+  o << U32LEB(data.size());
+  writeData(data);
+}
+
+bool WasmBinaryWriter::isLocalUsed(Function* func, Index local) const {
+  return !moduleStackIR || moduleStackIR->isLocalUsed(func, local);
 }
 
 void WasmBinaryWriter::writeType(Type type) {
@@ -2091,8 +2094,12 @@ void WasmBinaryWriter::writeType(Type type) {
   o << S32LEB(ret);
 }
 
-void WasmBinaryWriter::writeHeapType(HeapType type, Exactness exactness) {
-  type = type.asWrittenGivenFeatures(wasm->features);
+void WasmBinaryWriter::writeHeapType(HeapType type,
+                                     Exactness exactness,
+                                     bool generalize) {
+  if (generalize) {
+    type = type.asWrittenGivenFeatures(wasm->features);
+  }
   if (!wasm->features.hasCustomDescriptors()) {
     exactness = Inexact;
   }
@@ -5132,6 +5139,8 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringNew(StringNewWTF16Array);
         case BinaryConsts::StringFromCodePoint:
           return builder.makeStringNew(StringNewFromCodePoint);
+        case BinaryConsts::StringFromCharCode:
+          return builder.makeStringNew(StringNewFromCharCode);
         case BinaryConsts::StringAsWTF16:
           // This turns into nothing because we do not represent stringviews in
           // the IR.
@@ -5154,9 +5163,9 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringTest();
         case BinaryConsts::StringCompare:
           return builder.makeStringEq(StringEqCompare);
-        case BinaryConsts::StringViewWTF16GetCodePoint:
+        case BinaryConsts::StringWTF16Get:
           return builder.makeStringWTF16Get();
-        case BinaryConsts::StringViewWTF16Slice:
+        case BinaryConsts::StringSliceWTF:
           return builder.makeStringSliceWTF();
         case BinaryConsts::AnyConvertExtern:
           return builder.makeRefAs(AnyConvertExtern);
@@ -5238,8 +5247,7 @@ void WasmBinaryReader::readStrings() {
     if (!String::convertWTF8ToWTF16(wtf16, string.view())) {
       throwError("invalid string constant");
     }
-    // TODO: Use wtf16.view() once we have C++20.
-    strings.push_back(wtf16.str());
+    strings.push_back(wtf16.view());
   }
 }
 
@@ -5429,7 +5437,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
       auto num = getU32LEB();
@@ -5466,7 +5475,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
     }

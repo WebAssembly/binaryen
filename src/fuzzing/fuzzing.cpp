@@ -433,6 +433,9 @@ void TranslateToFuzzReader::build() {
   addImportLoggingSupport();
   addImportCallingSupport();
   addImportSleepSupport();
+  if (allowMemory) {
+    addHashMemorySupport();
+  }
 
   // First, modify initial functions. That includes removing imports. Then,
   // use the imported module, which are function imports that we allow.
@@ -445,7 +448,6 @@ void TranslateToFuzzReader::build() {
   }
   if (allowMemory) {
     finalizeMemory();
-    addHashMemorySupport();
   }
   finalizeTable();
   shuffleExports();
@@ -663,9 +665,8 @@ void TranslateToFuzzReader::setupTables() {
   // specific function types may have a smaller chance of getting functions.
   Table* table = nullptr;
   Type funcref = Type(HeapType::func, Nullable);
-  auto iter = std::find_if(wasm.tables.begin(),
-                           wasm.tables.end(),
-                           [&](auto& table) { return table->type == funcref; });
+  auto iter = std::ranges::find_if(
+    wasm.tables, [&](auto& table) { return table->type == funcref; });
   if (iter != wasm.tables.end()) {
     table = iter->get();
   } else {
@@ -699,11 +700,9 @@ void TranslateToFuzzReader::setupTables() {
   }
   funcrefTableName = table->name;
   bool hasFuncrefElemSegment =
-    std::any_of(wasm.elementSegments.begin(),
-                wasm.elementSegments.end(),
-                [&](auto& segment) {
-                  return segment->isActive() && segment->type == funcref;
-                });
+    std::ranges::any_of(wasm.elementSegments, [&](auto& segment) {
+      return segment->isActive() && segment->type == funcref;
+    });
   auto addressType = wasm.getTable(funcrefTableName)->addressType;
   if (!hasFuncrefElemSegment) {
     // TODO: use a random table
@@ -716,10 +715,8 @@ void TranslateToFuzzReader::setupTables() {
   // When EH is enabled, set up an exnref table.
   if (wasm.features.hasExceptionHandling()) {
     Type exnref = Type(HeapType::exn, Nullable);
-    auto iter =
-      std::find_if(wasm.tables.begin(), wasm.tables.end(), [&](auto& table) {
-        return table->type == exnref;
-      });
+    auto iter = std::ranges::find_if(
+      wasm.tables, [&](auto& table) { return table->type == exnref; });
     if (iter != wasm.tables.end()) {
       // Use the existing one.
       exnrefTableName = iter->get()->name;
@@ -1630,9 +1627,9 @@ void TranslateToFuzzReader::processFunctions() {
   // function, at most, so once we do we remove it from here.
   std::vector<Function*> moddable;
 
-  // Defined initial functions are moddable.
+  // Add all moddable functions.
   for (auto& func : wasm.functions) {
-    if (!func->imported()) {
+    if (isModdable(func.get())) {
       moddable.push_back(func.get());
     }
   }
@@ -1729,7 +1726,7 @@ void TranslateToFuzzReader::processFunctions() {
         auto& exp = wasm.exports[i];
         if (exp->kind == ExternalKind::Function && upTo(RESOLUTION) < chance) {
           auto* func = wasm.getFunction(*exp->getInternalName());
-          if (!func->imported()) {
+          if (isModdable(func)) {
             auto* call =
               builder.makeCall(pick(noParamsOrResultFuncs), {}, Type::none);
             func->body = builder.makeSequence(call, func->body);
@@ -1766,7 +1763,7 @@ void TranslateToFuzzReader::processFunctions() {
   // At the very end, add hang limit checks (so no modding can override them).
   if (fuzzParams.HANG_LIMIT > 0) {
     for (auto& func : wasm.functions) {
-      if (!func->imported()) {
+      if (isModdable(func.get())) {
         addHangLimitChecks(func.get());
       }
     }
@@ -1842,10 +1839,9 @@ Function* TranslateToFuzzReader::addFunction() {
   // outside.
   auto paramType = func->getParams();
   auto resultType = func->getResults();
-  bool validExportParams =
-    std::all_of(paramType.begin(), paramType.end(), [&](Type t) {
-      return t.isDefaultable() && isValidPublicType(t);
-    });
+  bool validExportParams = std::ranges::all_of(paramType, [&](Type t) {
+    return t.isDefaultable() && isValidPublicType(t);
+  });
   if (!preserveImportsAndExports && validExportParams &&
       isValidPublicType(resultType) && (numAddedFunctions == 0 || oneIn(2)) &&
       !wasm.getExportOrNull(func->name)) {
@@ -2819,10 +2815,6 @@ void TranslateToFuzzReader::addInvocations(Function* func) {
       invoke = builder.makeDrop(invoke);
     }
     invocations.push_back(invoke);
-    // log out memory in some cases
-    if (hashMemoryName && oneIn(2)) {
-      invocations.push_back(makeMemoryHashLogging());
-    }
   }
   if (invocations.empty()) {
     return;
@@ -2931,7 +2923,7 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
       options.add(
         FeatureSet::MVP, &Self::makeMemorySize, &Self::makeMemoryGrow);
     }
-    if (std::any_of(wasm.tables.begin(), wasm.tables.end(), [&](auto& table) {
+    if (std::ranges::any_of(wasm.tables, [&](auto& table) {
           return table->addressType == type;
         })) {
       options.add(
@@ -3036,10 +3028,10 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
 Expression* TranslateToFuzzReader::_makenone() {
   auto choice = upTo(100);
   if (choice < LOGGING_PERCENT) {
-    if (!hashMemoryName || choice < LOGGING_PERCENT / 2) {
-      return makeImportLogging();
-    } else {
+    if (hashMemoryName && oneIn(10)) {
       return makeMemoryHashLogging();
+    } else {
+      return makeImportLogging();
     }
   }
   using Self = TranslateToFuzzReader;
@@ -4583,9 +4575,8 @@ Expression* TranslateToFuzzReader::makeCompoundRef(Type type) {
       std::vector<Expression*> values;
       // If there is a nondefaultable field, we must provide the value and not
       // depend on defaults. Also do that randomly half the time.
-      if (std::any_of(
-            fields.begin(),
-            fields.end(),
+      if (std::ranges::any_of(
+            fields,
             [&](const Field& field) { return !field.type.isDefaultable(); }) ||
           oneIn(2)) {
         for (auto& field : fields) {
@@ -4677,9 +4668,8 @@ Expression* TranslateToFuzzReader::makeStringConst() {
     lastWasLeadingSurrogate = false;
   }
   std::stringstream wtf16;
-  // TODO: Use wtf16.view() once we have C++20.
-  String::convertWTF8ToWTF16(wtf16, wtf8.str());
-  return builder.makeStringConst(wtf16.str());
+  String::convertWTF8ToWTF16(wtf16, wtf8.view());
+  return builder.makeStringConst(wtf16.view());
 }
 
 Expression* TranslateToFuzzReader::makeStringConcat() {
@@ -6881,8 +6871,7 @@ Type TranslateToFuzzReader::getStorableType() {
 Type TranslateToFuzzReader::getLoggableType() { return pick(loggableTypes); }
 
 bool TranslateToFuzzReader::isLoggableType(Type type) {
-  return std::find(loggableTypes.begin(), loggableTypes.end(), type) !=
-         loggableTypes.end();
+  return std::ranges::find(loggableTypes, type) != loggableTypes.end();
 }
 
 bool TranslateToFuzzReader::isUninhabitable(Type type) {
@@ -7164,6 +7153,12 @@ bool TranslateToFuzzReader::isCallRefImport(Name target) {
   }
   return func->imported() && func->module == "fuzzing-support" &&
          func->base.startsWith("call-ref");
+}
+
+bool TranslateToFuzzReader::isModdable(Function* func) {
+  // Imports cannot be modded, and the hash memory function has a specific form
+  // that ensures it scans all of memory and notices changes.
+  return !func->imported() && func->name != hashMemoryName;
 }
 
 Name TranslateToFuzzReader::pickStart() {

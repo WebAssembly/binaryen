@@ -1,0 +1,4 @@
+(module
+  (import "b" "x" (func $g))
+  (start $g)
+)

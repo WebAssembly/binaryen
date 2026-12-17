@@ -154,10 +154,8 @@ private:
 // Deduction guide.
 template<typename L> Vector(L&&, size_t) -> Vector<L>;
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<Vector<Bool>>);
 static_assert(Lattice<Vector<Flat<bool>>>);
-#endif
 
 } // namespace wasm::analysis
 

@@ -18,6 +18,8 @@
 #define wasm_literal_h
 
 #include <array>
+#include <bit>
+#include <compare>
 #include <iostream>
 #include <optional>
 #include <variant>
@@ -79,9 +81,9 @@ public:
   explicit Literal(int64_t init) : i64(init), type(Type::i64) {}
   explicit Literal(uint64_t init) : i64(init), type(Type::i64) {}
   explicit Literal(float init)
-    : i32(bit_cast<int32_t>(init)), type(Type::f32) {}
+    : i32(std::bit_cast<int32_t>(init)), type(Type::f32) {}
   explicit Literal(double init)
-    : i64(bit_cast<int64_t>(init)), type(Type::f64) {}
+    : i64(std::bit_cast<int64_t>(init)), type(Type::f64) {}
   // v128 literal from bytes
   explicit Literal(const uint8_t init[16]);
   // v128 literal from lane value literals
@@ -117,9 +119,9 @@ public:
       case Type::i64:
         return i64 == 0LL;
       case Type::f32:
-        return bit_cast<float>(i32) == 0.0f;
+        return std::bit_cast<float>(i32) == 0.0f;
       case Type::f64:
-        return bit_cast<double>(i64) == 0.0;
+        return std::bit_cast<double>(i64) == 0.0;
       case Type::v128: {
         uint8_t zeros[16] = {0};
         return memcmp(&v128, zeros, 16) == 0;
@@ -308,11 +310,11 @@ public:
   }
   float getf32() const {
     assert(type == Type::f32);
-    return bit_cast<float>(i32);
+    return std::bit_cast<float>(i32);
   }
   double getf64() const {
     assert(type == Type::f64);
-    return bit_cast<double>(i64);
+    return std::bit_cast<double>(i64);
   }
   std::array<uint8_t, 16> getv128() const;
   Name getFunc() const;
@@ -351,11 +353,11 @@ public:
   }
   float reinterpretf32() const {
     assert(type == Type::i32);
-    return bit_cast<float>(i32);
+    return std::bit_cast<float>(i32);
   }
   double reinterpretf64() const {
     assert(type == Type::i64);
-    return bit_cast<double>(i64);
+    return std::bit_cast<double>(i64);
   }
 
   int64_t getInteger() const;
@@ -367,8 +369,7 @@ public:
   // be compared bitwise (which means that a Literal containing a nan
   // would be equal to itself, if the bits are equal).
   bool operator==(const Literal& other) const;
-  bool operator!=(const Literal& other) const;
-  bool operator<(const Literal& other) const;
+  std::strong_ordering operator<=>(const Literal& other) const;
 
   bool isNaN() const;
   bool isCanonicalNaN() const;
@@ -376,8 +377,6 @@ public:
 
   static uint32_t NaNPayload(float f);
   static uint64_t NaNPayload(double f);
-  static float setQuietNaN(float f);
-  static double setQuietNaN(double f);
 
   static void printFloat(std::ostream& o, float f);
   static void printDouble(std::ostream& o, double d);

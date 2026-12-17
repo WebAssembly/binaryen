@@ -54,7 +54,7 @@
     )
    )
    (nop)
-   (br_if $out
+   (drop
     (local.get $x)
    )
   )
@@ -96,7 +96,7 @@
      )
     )
     (nop)
-    (br_if $out7
+    (drop
      (local.get $x)
     )
    )
@@ -120,7 +120,7 @@
    (br_if $out80
     (local.get $x)
    )
-   (br_if $out80
+   (drop
     (call $b14)
    )
   )
