@@ -20,6 +20,7 @@
 #include "ir/manipulation.h"
 #include "parsing.h"
 #include "wasm.h"
+#include <concepts>
 #include <optional>
 
 namespace wasm {
@@ -206,11 +207,7 @@ public:
   }
 
   template<typename T>
-  using bool_if_not_expr_t =
-    std::enable_if_t<std::negation_v<std::is_convertible<T, Expression*>>,
-                     bool>;
-
-  template<typename T, bool_if_not_expr_t<T> = true>
+    requires(!std::convertible_to<T, Expression*>)
   Block* makeBlock(const T& items, std::optional<Type> type = std::nullopt) {
     auto* ret = wasm.allocator.alloc<Block>();
     ret->list.set(items);
@@ -218,7 +215,8 @@ public:
     return ret;
   }
 
-  template<typename T, bool_if_not_expr_t<T> = true>
+  template<typename T>
+    requires(!std::convertible_to<T, Expression*>)
   Block* makeBlock(Name name,
                    const T& items,
                    std::optional<Type> type = std::nullopt) {
@@ -1294,7 +1292,8 @@ public:
                            Expression* ref,
                            Expression* start = nullptr,
                            Expression* end = nullptr) {
-    assert((start && end) != (op == StringNewFromCodePoint));
+    assert((start && end) !=
+           (op == StringNewFromCodePoint || op == StringNewFromCharCode));
     auto* ret = wasm.allocator.alloc<StringNew>();
     ret->op = op;
     ret->ref = ref;
@@ -1534,8 +1533,7 @@ public:
         wtf16 << uint8_t(u & 0xFF);
         wtf16 << uint8_t(u >> 8);
       }
-      // TODO: Use wtf16.view() once we have C++20.
-      return makeStringConst(wtf16.str());
+      return makeStringConst(wtf16.view());
     }
     if (type.isRef() && type.getHeapType().isMaybeShared(HeapType::ext)) {
       return makeRefAs(ExternConvertAny,
@@ -1618,9 +1616,10 @@ public:
     return blockify(blockify(any, append), args...);
   }
 
-  // ensure a node is a block, if it isn't already, and optionally append to the
-  // block this variant sets a name for the block, so it will not reuse a block
-  // already named
+  // Ensure a node is a block, if it isn't already, and optionally append to the
+  // block. This variant sets a name for the block, so it will not reuse a block
+  // already named or one whose trailing element cannot supply the requested
+  // concrete type.
   Block* blockifyWithName(Expression* any,
                           Name name,
                           Expression* append = nullptr,
@@ -1629,7 +1628,15 @@ public:
     if (any) {
       block = any->dynCast<Block>();
     }
-    if (!block || block->name.is()) {
+    bool canReuse = block && !block->name.is();
+    if (canReuse && !append && type && type->isConcrete()) {
+      // A block with a concrete type must end in an expression of a compatible
+      // type (or unreachable). An unnamed unreachable block can end in a dead
+      // none-typed instruction, so wrap it instead of reusing it.
+      canReuse = !block->list.empty() &&
+                 Type::isSubType(block->list.back()->type, *type);
+    }
+    if (!canReuse) {
       block = makeBlock(name, any);
     } else {
       block->name = name;

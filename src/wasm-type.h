@@ -226,13 +226,11 @@ public:
                                          : (id & ~SharedMask));
   }
 
-  // (In)equality must be defined for both HeapType and BasicHeapType because it
-  // is otherwise ambiguous whether to convert both this and other to int or
+  // Equality must be defined for both HeapType and BasicHeapType because it is
+  // otherwise ambiguous whether to convert both this and other to int or
   // convert other to HeapType.
-  bool operator==(const HeapType& other) const { return id == other.id; }
+  bool operator==(const HeapType&) const = default;
   bool operator==(const BasicHeapType& other) const { return id == other; }
-  bool operator!=(const HeapType& other) const { return id != other.id; }
-  bool operator!=(const BasicHeapType& other) const { return id != other; }
 
   // Returns true if left is a subtype of right. Subtype includes itself.
   static bool isSubType(HeapType left, HeapType right);
@@ -477,13 +475,11 @@ public:
     return static_cast<BasicType>(id);
   }
 
-  // (In)equality must be defined for both Type and BasicType because it is
+  // Equality must be defined for both Type and BasicType because it is
   // otherwise ambiguous whether to convert both this and other to int or
   // convert other to Type.
-  bool operator==(const Type& other) const { return id == other.id; }
+  bool operator==(const Type&) const = default;
   bool operator==(const BasicType& other) const { return id == other; }
-  bool operator!=(const Type& other) const { return id != other.id; }
-  bool operator!=(const BasicType& other) const { return id != other; }
 
   // Returns the type size in bytes. Only single types are supported.
   unsigned getByteSize() const;
@@ -590,9 +586,8 @@ Type Type::asWrittenGivenFeatures(FeatureSet feats) const {
     // Check whether we would change anything before doing the work of
     // constructing a new tuple type.
     const auto& tuple = getTuple();
-    bool hasChange = std::any_of(tuple.begin(), tuple.end(), [&](Type t) {
-      return t.asWrittenGivenFeatures(feats) != t;
-    });
+    bool hasChange = std::ranges::any_of(
+      tuple, [&](Type t) { return t.asWrittenGivenFeatures(feats) != t; });
     if (!hasChange) {
       return *this;
     }
@@ -663,8 +658,7 @@ class RecGroup {
 public:
   explicit RecGroup(uintptr_t id) : id(id) {}
   constexpr TypeID getID() const { return id; }
-  bool operator==(const RecGroup& other) const { return id == other.id; }
-  bool operator!=(const RecGroup& other) const { return id != other.id; }
+  bool operator==(const RecGroup&) const = default;
   size_t size() const;
 
   struct Iterator : ParentIndexIterator<const RecGroup*, Iterator> {
@@ -684,20 +678,14 @@ struct Signature {
   Type results;
   Signature() : params(Type::none), results(Type::none) {}
   Signature(Type params, Type results) : params(params), results(results) {}
-  bool operator==(const Signature& other) const {
-    return params == other.params && results == other.results;
-  }
-  bool operator!=(const Signature& other) const { return !(*this == other); }
+  bool operator==(const Signature&) const = default;
   std::string toString() const;
 };
 
 struct Continuation {
   HeapType type;
   Continuation(HeapType type) : type(type) {}
-  bool operator==(const Continuation& other) const {
-    return type == other.type;
-  }
-  bool operator!=(const Continuation& other) const { return !(*this == other); }
+  bool operator==(const Continuation&) const = default;
   std::string toString() const;
 };
 
@@ -726,11 +714,7 @@ struct Field {
     return false;
   }
 
-  bool operator==(const Field& other) const {
-    return type == other.type && packedType == other.packedType &&
-           mutable_ == other.mutable_;
-  }
-  bool operator!=(const Field& other) const { return !(*this == other); }
+  bool operator==(const Field&) const = default;
   std::string toString() const;
 
   unsigned getByteSize() const;
@@ -746,8 +730,7 @@ struct Struct {
   Struct(const Struct& other) : fields(other.fields) {}
   Struct(const FieldList& fields) : fields(fields) {}
   Struct(FieldList&& fields) : fields(std::move(fields)) {}
-  bool operator==(const Struct& other) const { return fields == other.fields; }
-  bool operator!=(const Struct& other) const { return !(*this == other); }
+  bool operator==(const Struct&) const = default;
   std::string toString() const;
 
   // Prevent accidental copies
@@ -760,8 +743,7 @@ struct Array {
   Array() = default;
   Array(const Array& other) : element(other.element) {}
   Array(Field element) : element(element) {}
-  bool operator==(const Array& other) const { return element == other.element; }
-  bool operator!=(const Array& other) const { return !(*this == other); }
+  bool operator==(const Array&) const = default;
   std::string toString() const;
 
   Array& operator=(const Array& other) = default;
@@ -957,9 +939,7 @@ struct TypeBuilder {
 
   struct RecGroupCollision {
     FeatureSet missingFeatures;
-    bool operator==(const RecGroupCollision& other) const {
-      return missingFeatures == other.missingFeatures;
-    }
+    bool operator==(const RecGroupCollision&) const = default;
   };
 
   struct ErrorReason : std::variant<ErrorReasonKind, RecGroupCollision> {
@@ -973,7 +953,6 @@ struct TypeBuilder {
     }
 
     bool operator==(ErrorReasonKind kind) const { return getKind() == kind; }
-    bool operator!=(ErrorReasonKind kind) const { return getKind() != kind; }
   };
 
   struct Error {
@@ -1087,9 +1066,7 @@ struct DescriptorChain {
       return it;
     }
 
-    bool operator==(const Iterator& other) const { return type == other.type; }
-
-    bool operator!=(const Iterator& other) const { return !(*this == other); }
+    bool operator==(const Iterator&) const = default;
   };
 
   Iterator begin() const { return Iterator{base}; }

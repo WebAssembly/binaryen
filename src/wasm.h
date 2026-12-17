@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <compare>
 #include <limits>
 #include <map>
 #include <optional>
@@ -624,6 +625,7 @@ enum StringNewOp {
   StringNewLossyUTF8Array,
   StringNewWTF16Array,
   StringNewFromCodePoint,
+  StringNewFromCharCode,
 };
 
 enum StringMeasureOp {
@@ -810,32 +812,32 @@ public:
   void finalize() {}
 
   template<class T> bool is() const {
-    static_assert(std::is_base_of<Expression, T>::value,
+    static_assert(std::is_base_of_v<Expression, T>,
                   "Expression is not a base of destination type T");
     return int(_id) == int(T::SpecificId);
   }
 
   template<class T> T* dynCast() {
-    static_assert(std::is_base_of<Expression, T>::value,
+    static_assert(std::is_base_of_v<Expression, T>,
                   "Expression is not a base of destination type T");
     return int(_id) == int(T::SpecificId) ? (T*)this : nullptr;
   }
 
   template<class T> const T* dynCast() const {
-    static_assert(std::is_base_of<Expression, T>::value,
+    static_assert(std::is_base_of_v<Expression, T>,
                   "Expression is not a base of destination type T");
     return int(_id) == int(T::SpecificId) ? (const T*)this : nullptr;
   }
 
   template<class T> T* cast() {
-    static_assert(std::is_base_of<Expression, T>::value,
+    static_assert(std::is_base_of_v<Expression, T>,
                   "Expression is not a base of destination type T");
     assert(int(_id) == int(T::SpecificId));
     return (T*)this;
   }
 
   template<class T> const T* cast() const {
-    static_assert(std::is_base_of<Expression, T>::value,
+    static_assert(std::is_base_of_v<Expression, T>,
                   "Expression is not a base of destination type T");
     assert(int(_id) == int(T::SpecificId));
     return (const T*)this;
@@ -2468,28 +2470,7 @@ public:
                    lineNumber = BinaryLocation(-1),
                    columnNumber = BinaryLocation(-1);
     std::optional<BinaryLocation> symbolNameIndex;
-    DebugLocation() = default;
-    DebugLocation(BinaryLocation fileIndex,
-                  BinaryLocation lineNumber,
-                  BinaryLocation columnNumber,
-                  std::optional<BinaryLocation> symbolNameIndex = std::nullopt)
-      : fileIndex(fileIndex), lineNumber(lineNumber),
-        columnNumber(columnNumber), symbolNameIndex(symbolNameIndex) {}
-    bool operator==(const DebugLocation& other) const {
-      return fileIndex == other.fileIndex && lineNumber == other.lineNumber &&
-             columnNumber == other.columnNumber &&
-             symbolNameIndex == other.symbolNameIndex;
-    }
-    bool operator!=(const DebugLocation& other) const {
-      return !(*this == other);
-    }
-    bool operator<(const DebugLocation& other) const {
-      return fileIndex != other.fileIndex     ? fileIndex < other.fileIndex
-             : lineNumber != other.lineNumber ? lineNumber < other.lineNumber
-             : columnNumber != other.columnNumber
-               ? columnNumber < other.columnNumber
-               : symbolNameIndex < other.symbolNameIndex;
-    }
+    auto operator<=>(const DebugLocation& other) const = default;
     void dump() const {
       std::cerr << (symbolNameIndex ? symbolNameIndex.value() : -1) << " @ "
                 << fileIndex << ":" << lineNumber << ":" << columnNumber

@@ -520,8 +520,7 @@ private:
     }
     bool isNone() { return std::get_if<NoScope>(&scope); }
     bool isInputLocal(Index local) const {
-      return std::find(inputLocals.begin(), inputLocals.end(), local) !=
-             inputLocals.end();
+      return std::ranges::find(inputLocals, local) != inputLocals.end();
     }
     Function* getFunction() {
       if (auto* funcScope = std::get_if<FuncScope>(&scope)) {

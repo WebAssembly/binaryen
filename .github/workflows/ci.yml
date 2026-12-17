@@ -51,8 +51,6 @@ jobs:
       matrix:
         # Test on the oldest support Ubuntu version in addition to `latest`.
         # Build using the oldest macOS runner available on GitHub Actions.
-        # emsdk CI currently uses Xcode 15.4 (macOS 14), which is unavailable
-        # here, so we also test Clang 15 + libc++ in `build-clang-15`.
         os: [ubuntu-22.04, ubuntu-latest, macos-15, windows-latest, windows-11-arm]
     steps:
     - uses: actions/setup-python@v5
@@ -134,6 +132,8 @@ jobs:
         # due to puppeteer installation issues etc. (locally, if it is not
         # installed then lit just reports "unsupported")
         BINARYEN_REQUIRE_PUPPETEER: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+        # Likewise, require v8 where the d8 lit tests run (they require linux).
+        BINARYEN_REQUIRE_V8: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
       run: python check.py --binaryen-bin=out/bin
 
   build-clang:
@@ -163,6 +163,9 @@ jobs:
     - name: test binaryen-lit
       run: python out/bin/binaryen-lit -vv test/lit/parse-error.wast
     - name: test
+      env:
+        # Require v8 so that the d8 lit tests cannot silently be skipped.
+        BINARYEN_REQUIRE_V8: 1
       run: python check.py --binaryen-bin=out/bin
 
   # Copied and modified from build-clang
@@ -191,6 +194,9 @@ jobs:
     - name: build
       run: cmake --build out -v
     - name: test
+      env:
+        # Require v8 so that the d8 lit tests cannot silently be skipped.
+        BINARYEN_REQUIRE_V8: 1
       run: python check.py --binaryen-bin=out/bin
 
   # TODO(sbc): Find a way to reduce the duplicate between these sanitizer jobs
@@ -224,6 +230,9 @@ jobs:
     - name: build
       run: cmake --build out
     - name: test
+      env:
+        # Require v8 so that the d8 lit tests cannot silently be skipped.
+        BINARYEN_REQUIRE_V8: 1
       run: python check.py --binaryen-bin=out/bin
 
   # Run tests on Alpine Linux, which we use to make our release builds.
@@ -309,6 +318,9 @@ jobs:
     - name: build
       run: cmake --build out
     - name: test
+      env:
+        # Require v8 so that the d8 lit tests cannot silently be skipped.
+        BINARYEN_REQUIRE_V8: 1
       run: python check.py --binaryen-bin=out/bin
 
   # Duplicates build-asan.  Please keep in sync
@@ -342,6 +354,9 @@ jobs:
     - name: build
       run: cmake --build out
     - name: test
+      env:
+        # Require v8 so that the d8 lit tests cannot silently be skipped.
+        BINARYEN_REQUIRE_V8: 1
       run: python check.py --binaryen-bin=out/bin
 
   # Duplicates build-asan.  Please keep in sync
@@ -481,11 +496,10 @@ jobs:
     - name: build
       run: cmake --build out -v
 
-  # Ensures compatibility with Clang 15 and libc++ 15 (matching Xcode 15.4 in
-  # emsdk CI, which uses Apple Clang 15).
-  build-clang-15:
-    name: clang-15 (libc++)
-    runs-on: ubuntu-22.04
+  # Ensures compatibility with Clang 17 and libc++ 17.
+  build-clang-17:
+    name: clang-17 (libc++)
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/setup-python@v5
       with:
@@ -496,11 +510,11 @@ jobs:
     - name: install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y ninja-build clang-15 lld libc++-15-dev libc++abi-15-dev
+        sudo apt-get install -y ninja-build clang-17 lld libc++-17-dev libc++abi-17-dev
     - name: cmake
       run: |
         mkdir -p out
-        cmake -S . -B out -G Ninja -DCMAKE_INSTALL_PREFIX=out/install -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 -DCMAKE_CXX_FLAGS="-stdlib=libc++"
+        cmake -S . -B out -G Ninja -DCMAKE_INSTALL_PREFIX=out/install -DCMAKE_C_COMPILER=clang-17 -DCMAKE_CXX_COMPILER=clang++-17 -DCMAKE_CXX_FLAGS="-stdlib=libc++"
     - name: build
       run: cmake --build out -v
     - name: unittest

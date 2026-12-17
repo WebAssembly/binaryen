@@ -54,8 +54,8 @@ namespace {
 // anyway ignored by GlobalTypeRewriter. The following and their supertypes are
 // not relaxable:
 // * Tag types, since it would require rewriting catch blocks
-// * Types of functions that may be the target of @binaryen.js.called
-//   * TODO: we may be able to relax these when --traps-never-happen
+// * Types of functions that may be the target of @binaryen.js.called (unless
+// --traps-never-happen)
 // * Signatures for continuation types, since this would also require
 //   rewriting blocks and accounting for constraints from cont.bind.
 std::unordered_set<HeapType>
@@ -90,10 +90,11 @@ getUnrelaxableTypes(Module& wasm,
 bool isSignatureRewritable(Function* func,
                            const std::unordered_set<Function*>& referencedFuncs,
                            const std::unordered_set<Function*>& jsCalledFuncs) {
-  // The signatures of imported, exported, and JS-called functions aren't
-  // changed to preserve the API boundary. Exported functions are implicitly
-  // 'referenced' (i.e. they may be the target of a call_ref even if they never
-  // appear in a ref.func), so no need to check that a second time.
+  // The signatures of imported, exported, and (unless --traps-never-happen)
+  // JS-called functions aren't changed to preserve the API boundary. Exported
+  // functions are implicitly 'referenced' (i.e. they may be the target of a
+  // call_ref even if they never appear in a ref.func), so no need to check that
+  // a second time.
   //
   // Checking jsCalledFuncs here is usually redundant, since the annotation is
   // only meaningful if a reference to the function can escape somehow which is
@@ -326,11 +327,11 @@ struct InsertRefAsNonNull
     }
 
     void visitCall(Call* curr) {
-      // call.without.effects imports are treated as having a private type,
-      // so its params were relaxed regardless of what the underlying function
-      // being called demands. We don't need to note anything for the call to
-      // call.without.effects but we do need to note the demanded type for the
-      // underlying function's params separately. Do that here.
+      // Super::visitCall notes any constraints for the call to
+      // call.without.effects (which will often be relaxed with no
+      // ref.as_non_null needed, unless its signature is public or otherwise
+      // unrelaxable, e.g. shared with a tag). We also need to note constraints
+      // from the underlying call target as if it were a call_ref.
       if (Intrinsics(wasm).isCallWithoutEffects(curr)) {
         if (curr->operands.back()->type.isSignature()) {
           const auto& params =
@@ -340,8 +341,6 @@ struct InsertRefAsNonNull
             note(&curr->operands[i], params[i]);
           }
         }
-
-        return;
       }
 
       Super::visitCall(curr);
@@ -460,8 +459,10 @@ struct RelaxNullability : Pass {
     }
 
     std::unordered_set<Function*> jsCalledFuncs;
-    for (Name name : Intrinsics(*module).getJSCalledFunctions()) {
-      jsCalledFuncs.insert(module->getFunction(name));
+    if (!getPassOptions().trapsNeverHappen) {
+      for (Name name : Intrinsics(*module).getJSCalledFunctions()) {
+        jsCalledFuncs.insert(module->getFunction(name));
+      }
     }
 
     auto unrelaxableTypes = getUnrelaxableTypes(*module, jsCalledFuncs);

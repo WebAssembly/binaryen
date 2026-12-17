@@ -28,7 +28,9 @@
 #ifndef wasm_wasm_interpreter_h
 #define wasm_wasm_interpreter_h
 
+#include <bit>
 #include <cmath>
+#include <compare>
 #include <iomanip>
 #include <limits.h>
 #include <sstream>
@@ -161,8 +163,11 @@ struct FuncData {
   bool operator==(const FuncData& other) const {
     return name == other.name && self == other.self;
   }
-  bool operator<(const FuncData& other) const {
-    return std::tie(name, self) < std::tie(other.name, other.self);
+  std::strong_ordering operator<=>(const FuncData& other) const {
+    if (auto cmp = name <=> other.name; cmp != 0) {
+      return cmp;
+    }
+    return std::compare_three_way{}(self, other.self);
   }
 
   Flow doCall(const Literals& arguments) {
@@ -2543,7 +2548,7 @@ public:
       case Type::f32: {
         switch (curr->bytes) {
           case 2:
-            return Literal(bit_cast<int32_t>(fp16_ieee_to_fp32_value(
+            return Literal(std::bit_cast<int32_t>(fp16_ieee_to_fp32_value(
                              Bits::readLE<uint16_t>(p))))
               .castToF32();
           case 4:
@@ -2578,7 +2583,7 @@ public:
     uint8_t* p = &refVal.getRawBytes()[addr];
     auto val = value.getSingleValue();
     if (curr->value->type == Type::f32 && curr->bytes == 2) {
-      float f32 = bit_cast<float>(val.reinterpreti32());
+      float f32 = std::bit_cast<float>(val.reinterpreti32());
       Bits::writeLE<uint16_t>(fp16_ieee_from_fp32_value(f32), p);
     } else {
       uint8_t buf[16];
@@ -2750,6 +2755,14 @@ public:
         }
         std::stringstream wtf16;
         String::writeWTF16CodePoint(wtf16, codePoint);
+        return Literal(wtf16.view());
+      }
+      case StringNewFromCharCode: {
+        // Only output the last 16 bits, and unlike StringNewFromCodePoint, do
+        // not trap on invalid code points.
+        uint32_t charCode = ptr.getSingleValue().getUnsigned() & 0xFFFF;
+        std::stringstream wtf16;
+        String::writeWTF16CodePoint(wtf16, charCode);
         std::string str = wtf16.str();
         return Literal(str);
       }
@@ -3251,7 +3264,7 @@ public:
             case 2: {
               // Convert the float16 to float32 and store the binary
               // representation.
-              return Literal(bit_cast<int32_t>(
+              return Literal(std::bit_cast<int32_t>(
                                fp16_ieee_to_fp32_value(load16u(addr, memory))))
                 .castToF32();
             }
@@ -3313,7 +3326,7 @@ public:
         case Type::f32: {
           switch (store->bytes) {
             case 2: {
-              float f32 = bit_cast<float>(value.reinterpreti32());
+              float f32 = std::bit_cast<float>(value.reinterpreti32());
               // Convert the float32 to float16 and store the binary
               // representation.
               store16(addr, fp16_ieee_from_fp32_value(f32), memory);

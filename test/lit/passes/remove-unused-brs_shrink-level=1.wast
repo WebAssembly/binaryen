@@ -124,7 +124,7 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:   (nop)
-  ;; CHECK-NEXT:   (br_if $out
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -166,7 +166,7 @@
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:    (nop)
-  ;; CHECK-NEXT:    (br_if $out7
+  ;; CHECK-NEXT:    (drop
   ;; CHECK-NEXT:     (local.get $x)
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -190,7 +190,7 @@
   ;; CHECK-NEXT:   (br_if $out80
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (br_if $out80
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (call $b14)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
@@ -273,7 +273,7 @@
   ;; CHECK-NEXT:   (br_if $label$14
   ;; CHECK-NEXT:    (unreachable)
   ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (br_if $label$14
+  ;; CHECK-NEXT:   (drop
   ;; CHECK-NEXT:    (local.get $x)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )

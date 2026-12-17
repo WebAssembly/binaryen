@@ -73,9 +73,7 @@ struct ValType {
   }
 };
 
-#if defined(__cpp_lib_concepts)
 static_assert(FullLattice<ValType>);
-#endif
 
 } // namespace wasm::analysis
 

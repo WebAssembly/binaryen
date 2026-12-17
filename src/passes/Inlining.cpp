@@ -341,10 +341,9 @@ struct Planner : public WalkerPass<TryDepthWalker<Planner>> {
     bool isUnreachable;
     if (curr->isReturn) {
       // Tail calls are only actually unreachable if an argument is
-      isUnreachable = std::any_of(
-        curr->operands.begin(), curr->operands.end(), [](Expression* op) {
-          return op->type == Type::unreachable;
-        });
+      isUnreachable = std::ranges::any_of(curr->operands, [](Expression* op) {
+        return op->type == Type::unreachable;
+      });
     } else {
       isUnreachable = curr->type == Type::unreachable;
     }

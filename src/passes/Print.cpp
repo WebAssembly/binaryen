@@ -2601,6 +2601,9 @@ struct PrintExpressionContents
       case StringNewFromCodePoint:
         printMedium(o, "string.from_code_point");
         break;
+      case StringNewFromCharCode:
+        printMedium(o, "string.from_char_code");
+        break;
       default:
         WASM_UNREACHABLE("invalid string.new*");
     }
@@ -2612,8 +2615,7 @@ struct PrintExpressionContents
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, curr->string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    String::printEscaped(o, wtf8.str());
+    String::printEscaped(o, wtf8.view());
   }
   void visitStringMeasure(StringMeasure* curr) {
     switch (curr->op) {
@@ -2679,8 +2681,8 @@ struct PrintExpressionContents
   }
   template<typename ResumeType>
   static void handleResumeTable(std::ostream& o, ResumeType* curr) {
-    static_assert(std::is_base_of<ResumeType, Resume>::value ||
-                  std::is_base_of<ResumeType, ResumeThrow>::value);
+    static_assert(std::is_base_of_v<ResumeType, Resume> ||
+                  std::is_base_of_v<ResumeType, ResumeThrow>);
     for (Index i = 0; i < curr->handlerTags.size(); i++) {
       o << " (";
       printMedium(o, "on ");
@@ -3258,7 +3260,7 @@ void PrintSExpression::visitExport(Export* curr) {
   printMedium(o, "export ");
   std::stringstream escaped;
   String::printEscaped(escaped, curr->name.view());
-  printText(o, escaped.str(), false) << " (";
+  printText(o, escaped.view(), false) << " (";
   switch (curr->kind) {
     case ExternalKind::Function:
       o << "func";
@@ -3288,8 +3290,8 @@ void PrintSExpression::emitImportHeader(Importable* curr) {
   std::stringstream escapedModule, escapedBase;
   String::printEscaped(escapedModule, curr->module.view());
   String::printEscaped(escapedBase, curr->base.view());
-  printText(o, escapedModule.str(), false) << ' ';
-  printText(o, escapedBase.str(), false) << ' ';
+  printText(o, escapedModule.view(), false) << ' ';
+  printText(o, escapedBase.view(), false) << ' ';
 }
 
 void PrintSExpression::visitGlobal(Global* curr) {
@@ -3365,7 +3367,14 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
   printCodeAnnotations(curr->funcAnnotations);
   handleSignature(curr, true);
   incIndent();
+  StackIR* stackIR = nullptr;
+  if (moduleStackIR) {
+    stackIR = moduleStackIR->getStackIROrNull(curr);
+  }
   for (size_t i = curr->getVarIndexBase(); i < curr->getNumLocals(); i++) {
+    if (stackIR && !moduleStackIR->isLocalUsed(curr, i)) {
+      continue;
+    }
     doIndent(o, indent);
     o << '(';
     printMinor(o, "local ");
@@ -3374,10 +3383,6 @@ void PrintSExpression::visitDefinedFunction(Function* curr) {
     o << maybeNewLine;
   }
   // Print the body.
-  StackIR* stackIR = nullptr;
-  if (moduleStackIR) {
-    stackIR = moduleStackIR->getStackIROrNull(curr);
-  }
   if (stackIR) {
     printStackIR(stackIR, *this);
   } else {

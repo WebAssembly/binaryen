@@ -20,6 +20,7 @@
 #ifndef wasm_support_istring_h
 #define wasm_support_istring_h
 
+#include <compare>
 #include <set>
 #include <string_view>
 #include <unordered_set>
@@ -69,13 +70,7 @@ public:
 
   std::string_view view() const { return str.view(); }
 
-  // Use an explicit constructor instead of `= default` because some older
-  // compilers (e.g. Apple Clang in older Xcode versions) delete the default
-  // constructor if there is a const member without an in-class initializer,
-  // even if that member's type has a default constructor.
-  // FIXME: Use `= default` once we bump the min clang/Xcode version that
-  // we support.
-  IString() : str({nullptr}) {}
+  IString() = default;
 
   IString(View v) : str(v) {}
 
@@ -93,18 +88,12 @@ public:
     // Fast! No need to compare contents due to interning
     return str.internal == other.str.internal;
   }
-  bool operator!=(const IString& other) const { return !(*this == other); }
-  bool operator<(const IString& other) const {
+  std::strong_ordering operator<=>(const IString& other) const {
     if (str.internal == other.str.internal) {
-      return false;
+      return std::strong_ordering::equal;
     }
-    return view() < other.view();
+    return view() <=> other.view();
   }
-  bool operator<=(const IString& other) const {
-    return *this == other || *this < other;
-  }
-  bool operator>(const IString& other) const { return !(*this <= other); }
-  bool operator>=(const IString& other) const { return !(*this < other); }
 
   char operator[](int x) const { return str[x]; }
 
