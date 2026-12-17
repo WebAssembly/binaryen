@@ -51,6 +51,8 @@
 #include "ir/type-updating.h"
 #include "ir/utils.h"
 #include "pass.h"
+#include "passes/opt-utils.h"
+#include "passes/pass-utils.h"
 #include "support/hash.h"
 #include "support/index.h"
 #include "support/mixed_arena.h"
@@ -214,6 +216,10 @@ struct FunctionInfo {
   // Whether this function can never return normally (e.g. always traps/throws
   // or loops, is marked @binaryen.noreturn, or has an uninhabitable result).
   bool neverReturns = false;
+
+  // Whether this function was modified during optimization and may need
+  // post-pass function optimization.
+  bool modified = false;
 };
 
 // Analysis results and call graph information for a tree of related function
@@ -254,6 +260,10 @@ struct RootFuncTypeInfo {
 };
 
 struct DAE2 : public Pass {
+  bool optimizeFuncs = false;
+
+  DAE2(bool optimizeFuncs = false) : optimizeFuncs(optimizeFuncs) {}
+
   // This pass changes locals and parameters.
   bool invalidatesDWARF() override { return true; }
 
@@ -427,9 +437,8 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
   }
 
   static bool hasUnreachableOperand(const ExpressionList& operands) {
-    return std::any_of(operands.begin(), operands.end(), [](Expression* op) {
-      return op->type == Type::unreachable;
-    });
+    return std::ranges::any_of(
+      operands, [](Expression* op) { return op->type == Type::unreachable; });
   }
 
   void runOnFunction(Module* wasm, Function* func) override {
@@ -667,8 +676,8 @@ struct GraphBuilder : public WalkerPass<ExpressionStackWalker<GraphBuilder>> {
     // A use of a parameter local does not necessarily imply the use of the
     // parameter value. Check where the parameter value may be used.
     const auto& sets = localGraph->getSets(curr);
-    bool usesParam = std::any_of(
-      sets.begin(), sets.end(), [](LocalSet* set) { return set == nullptr; });
+    bool usesParam =
+      std::ranges::any_of(sets, [](LocalSet* set) { return set == nullptr; });
 
     if (!usesParam) {
       // The original parameter value does not reach here.
@@ -1046,8 +1055,8 @@ struct DAETypeUpdater : GlobalTypeRewriter {
     // type in the tree.
     auto& info = parent.getTypeTreeInfo(getRootType(oldType));
     auto& usages = info.paramUsages;
-    bool hasRemoved = std::any_of(
-      usages.begin(), usages.end(), [&](auto& use) { return !use; });
+    bool hasRemoved =
+      std::ranges::any_of(usages, [&](auto& use) { return !use; });
     if (hasRemoved) {
       std::vector<Type> keptParams;
       keptParams.reserve(usages.size());
@@ -1118,6 +1127,7 @@ struct Optimizer
         getCurrent()->type != Type::unreachable) {
       funcInfo->refinalize = true;
     }
+    funcInfo->modified = true;
     Super::replaceCurrent(rep);
   }
 
@@ -1146,13 +1156,14 @@ struct Optimizer
 
     auto& paramUsages = funcInfo->paramUsages;
     assert(paramUsages.size() == numParams);
-    bool hasRemovedParam = std::any_of(
-      paramUsages.begin(), paramUsages.end(), [&](auto& use) { return !use; });
+    bool hasRemovedParam =
+      std::ranges::any_of(paramUsages, [&](auto& use) { return !use; });
     bool hasRemovedResult =
       !funcInfo->resultUsage && func->getResults().isConcrete();
 
     bool hasNewNonNullableLocal = false;
     if (hasRemovedParam || hasRemovedResult) {
+      funcInfo->modified = true;
       // Remove the parameters and replace them with scratch locals. Map the
       // indices of removed params to their types and names so we can create
       // properly typed and named scratch locals later.
@@ -1305,10 +1316,9 @@ struct Optimizer
       return;
     }
     assert(usages.empty() || usages.size() == operands.size());
-    bool hasRemoved = usages.empty() ||
-                      std::any_of(usages.begin(), usages.end(), [](auto& elem) {
-                        return !elem;
-                      });
+    bool hasRemoved =
+      usages.empty() ||
+      std::ranges::any_of(usages, [](auto& elem) { return !elem; });
     if (!hasRemoved) {
       return;
     }
@@ -1745,6 +1755,18 @@ void DAE2::optimize() {
   Refinalizer(*this).run(getPassRunner(), wasm);
 
   TIME(std::cerr << "  refinalize: " << timer.lastElapsed() << "\n");
+
+  if (optimizeFuncs) {
+    PassUtils::FuncSet worthOptimizing;
+    for (Index i = 0; i < wasm->functions.size(); ++i) {
+      if (funcInfos[i].modified) {
+        worthOptimizing.insert(wasm->functions[i].get());
+      }
+    }
+    if (!worthOptimizing.empty()) {
+      OptUtils::optimizeAfterInlining(worthOptimizing, wasm, getPassRunner());
+    }
+  }
 }
 
 // Generate new (possibly optimized) types for each unreferenced function so
@@ -2025,6 +2047,7 @@ void DAE2::collectStats() {
 
 } // anonymous namespace
 
-Pass* createDAE2Pass() { return new DAE2(); }
+Pass* createDAE2Pass() { return new DAE2(false); }
+Pass* createDAE2OptimizingPass() { return new DAE2(true); }
 
 } // namespace wasm

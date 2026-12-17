@@ -7,11 +7,20 @@
  (type $func (func))
  ;; CHECK:      (type $cont (cont $func))
  (type $cont (cont $func))
+ ;; CHECK:      (type $func-switch (func (param (ref $cont))))
+
+ ;; CHECK:      (type $func-i32 (func (param i32)))
+ (type $func-i32 (func (param i32)))
+ ;; CHECK:      (type $cont-i32 (cont $func-i32))
+ (type $cont-i32 (cont $func-i32))
+ (type $func-switch (func (param (ref $cont))))
+ ;; CHECK:      (type $cont-switch (cont $func-switch))
+ (type $cont-switch (cont $func-switch))
 
  ;; CHECK:      (tag $tag (type $func))
  (tag $tag (type $func))
 
- ;; CHECK:      (func $func (type $2) (param $cont (ref $cont))
+ ;; CHECK:      (func $func (type $func-switch) (param $cont (ref $cont))
  ;; CHECK-NEXT:  (local $x i32)
  ;; CHECK-NEXT:  (block $out
  ;; CHECK-NEXT:   (drop
@@ -70,6 +79,249 @@
     (local.get $x)
     (i32.const 1)
    )
+  )
+ )
+
+ ;; CHECK:      (func $resume-trap-on-null (type $2) (param $cont (ref null $cont)) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block $h (result (ref $cont))
+ ;; CHECK-NEXT:    (resume $cont (on $tag $h)
+ ;; CHECK-NEXT:     (local.get $cont)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (return
+ ;; CHECK-NEXT:     (i32.const 0)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $resume-trap-on-null (param $cont (ref null $cont)) (result i32)
+  ;; resume traps on a null continuation before resuming, so both the
+  ;; fallthrough and the suspend handler know $cont is not null.
+  (drop
+   (block $h (result (ref $cont))
+    (resume $cont (on $tag $h)
+     (local.get $cont)
+    )
+    (return
+     (ref.is_null
+      (local.get $cont)
+     )
+    )
+   )
+  )
+  (ref.is_null
+   (local.get $cont)
+  )
+ )
+
+ ;; CHECK:      (func $resume-trap-on-null-eh (type $2) (param $cont (ref null $cont)) (result i32)
+ ;; CHECK-NEXT:  (block $catch
+ ;; CHECK-NEXT:   (try_table (catch_all $catch)
+ ;; CHECK-NEXT:    (resume $cont
+ ;; CHECK-NEXT:     (local.get $cont)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (return
+ ;; CHECK-NEXT:     (i32.const 0)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $resume-trap-on-null-eh (param $cont (ref null $cont)) (result i32)
+  ;; Null continuation traps before resuming, so even a catch handler knows
+  ;; $cont is not null.
+  (block $catch
+   (try_table (catch_all $catch)
+    (resume $cont
+     (local.get $cont)
+    )
+    (return
+     (ref.is_null
+      (local.get $cont)
+     )
+    )
+   )
+  )
+  (ref.is_null
+   (local.get $cont)
+  )
+ )
+
+ ;; CHECK:      (func $resume-modify-in-operand (type $7) (param $cont (ref null $cont-i32)) (param $other (ref null $cont-i32)) (result i32)
+ ;; CHECK-NEXT:  (resume $cont-i32
+ ;; CHECK-NEXT:   (block (result i32)
+ ;; CHECK-NEXT:    (local.set $cont
+ ;; CHECK-NEXT:     (local.get $other)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (i32.const 1)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (local.get $cont)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $resume-modify-in-operand (param $cont (ref null $cont-i32)) (param $other (ref null $cont-i32)) (result i32)
+  ;; Operands execute before the continuation target, so modifying $cont in an
+  ;; operand does not prevent inferring $cont != null from the subsequent
+  ;; local.get $cont.
+  (resume $cont-i32
+   (block (result i32)
+    (local.set $cont
+     (local.get $other)
+    )
+    (i32.const 1)
+   )
+   (local.get $cont)
+  )
+  (ref.is_null
+   (local.get $cont)
+  )
+ )
+
+ ;; CHECK:      (func $resume-known-null (type $2) (param $cont (ref null $cont)) (result i32)
+ ;; CHECK-NEXT:  (local.set $cont
+ ;; CHECK-NEXT:   (ref.null nocont)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block $h (result (ref $cont))
+ ;; CHECK-NEXT:    (block ;; (replaces unreachable Resume we can't emit)
+ ;; CHECK-NEXT:     (drop
+ ;; CHECK-NEXT:      (ref.null nocont)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (unreachable)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (return
+ ;; CHECK-NEXT:     (block
+ ;; CHECK-NEXT:      (unreachable)
+ ;; CHECK-NEXT:      (unreachable)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (block
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $resume-known-null (param $cont (ref null $cont)) (result i32)
+  ;; Resuming a known-null continuation unconditionally traps, making both the
+  ;; fallthrough and the handler unreachable.
+  (local.set $cont
+   (ref.null $cont)
+  )
+  (drop
+   (block $h (result (ref $cont))
+    (resume $cont (on $tag $h)
+     (local.get $cont)
+    )
+    (return
+     (ref.is_null
+      (local.get $cont)
+     )
+    )
+   )
+  )
+  (ref.is_null
+   (local.get $cont)
+  )
+ )
+
+ ;; CHECK:      (func $cont-new-trap-on-null (type $8) (param $f (ref null $func)) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (cont.new $cont
+ ;; CHECK-NEXT:    (local.get $f)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $cont-new-trap-on-null (param $f (ref null $func)) (result i32)
+  (drop
+   (cont.new $cont
+    (local.get $f)
+   )
+  )
+  (ref.is_null
+   (local.get $f)
+  )
+ )
+
+ ;; CHECK:      (func $cont-bind-trap-on-null (type $9) (param $c (ref null $cont-i32)) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (cont.bind $cont-i32 $cont
+ ;; CHECK-NEXT:    (i32.const 1)
+ ;; CHECK-NEXT:    (local.get $c)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $cont-bind-trap-on-null (param $c (ref null $cont-i32)) (result i32)
+  (drop
+   (cont.bind $cont-i32 $cont
+    (i32.const 1)
+    (local.get $c)
+   )
+  )
+  (ref.is_null
+   (local.get $c)
+  )
+ )
+
+ ;; CHECK:      (func $resume-throw-trap-on-null (type $2) (param $c (ref null $cont)) (result i32)
+ ;; CHECK-NEXT:  (resume_throw $cont $tag
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $resume-throw-trap-on-null (param $c (ref null $cont)) (result i32)
+  (resume_throw $cont $tag
+   (local.get $c)
+  )
+  (ref.is_null
+   (local.get $c)
+  )
+ )
+
+ ;; CHECK:      (func $resume-throw-ref-trap-on-null (type $10) (param $c (ref null $cont)) (param $e exnref)
+ ;; CHECK-NEXT:  (resume_throw_ref $cont
+ ;; CHECK-NEXT:   (local.get $e)
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $resume-throw-ref-trap-on-null (param $c (ref null $cont)) (param $e exnref)
+  (resume_throw_ref $cont
+   (local.get $e)
+   (local.get $c)
+  )
+  (drop
+   (ref.is_null
+    (local.get $c)
+   )
+  )
+  (drop
+   (ref.is_null
+    (local.get $e)
+   )
+  )
+ )
+
+ ;; CHECK:      (func $stack-switch-trap-on-null (type $11) (param $c (ref null $cont-switch)) (result i32)
+ ;; CHECK-NEXT:  (switch $cont-switch $tag
+ ;; CHECK-NEXT:   (local.get $c)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 0)
+ ;; CHECK-NEXT: )
+ (func $stack-switch-trap-on-null (param $c (ref null $cont-switch)) (result i32)
+  (switch $cont-switch $tag
+   (local.get $c)
+  )
+  (ref.is_null
+   (local.get $c)
   )
  )
 )

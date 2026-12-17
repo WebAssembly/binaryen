@@ -186,7 +186,6 @@ public:
       bool operator==(const Iterator& other) const {
         return isEnd() == other.isEnd();
       }
-      bool operator!=(const Iterator& other) const { return !(*this == other); }
       T operator*() { return *val; }
       T* operator->() { return &*val; }
       void setVal() {
@@ -232,7 +231,6 @@ public:
     bool operator==(const Iterator& other) const {
       return isEnd() == other.isEnd();
     }
-    bool operator!=(const Iterator& other) const { return !(*this == other); }
     SCC operator*() { return scc; }
     SCC* operator->() { return &scc; }
     Iterator& operator++() {

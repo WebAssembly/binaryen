@@ -17,6 +17,7 @@
 #ifndef parser_lexer_h
 #define parser_lexer_h
 
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -29,7 +30,6 @@
 #include <variant>
 #include <vector>
 
-#include "support/bits.h"
 #include "support/name.h"
 #include "support/result.h"
 #include "support/string.h"
@@ -40,10 +40,7 @@ struct TextPos {
   size_t line;
   size_t col;
 
-  bool operator==(const TextPos& other) const {
-    return line == other.line && col == other.col;
-  }
-  bool operator!=(const TextPos& other) const { return !(*this == other); }
+  bool operator==(const TextPos&) const = default;
 };
 
 inline std::ostream& operator<<(std::ostream& os, const TextPos& pos) {
@@ -370,7 +367,7 @@ inline std::optional<uint32_t> Lexer::takeAlign() {
     }
     Lexer subLexer(result->substr(6));
     if (auto o = subLexer.takeU32()) {
-      if (Bits::popCount(*o) != 1) {
+      if (std::popcount(*o) != 1) {
         pos = startPos;
         return std::nullopt;
       }

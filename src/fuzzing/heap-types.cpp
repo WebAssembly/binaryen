@@ -1005,12 +1005,9 @@ void Inhabitator::markNullable(FieldPos field) {
         }
       }
       // Mark the field nullable in all subtypes. If the subtype field is
-      // already nullable, that's ok and this will have no effect. TODO: Remove
-      // this extra `index` variable once we have C++20. It's a workaround for
-      // lambdas being unable to capture structured bindings.
-      const size_t index = idx;
+      // already nullable, that's ok and this will have no effect.
       subtypes.iterSubTypes(curr, [&](HeapType type, Index) {
-        nullables.insert({type, index});
+        nullables.insert({type, idx});
         return true;
       });
       break;

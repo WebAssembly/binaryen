@@ -185,9 +185,7 @@ template<Lattice L> struct Stack {
 // Deduction guide.
 template<typename L> Stack(L&&) -> Stack<L>;
 
-#if defined(__cpp_lib_concepts)
 static_assert(Lattice<Stack<Bool>>);
-#endif
 
 } // namespace wasm::analysis
 

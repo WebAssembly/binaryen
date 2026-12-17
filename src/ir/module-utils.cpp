@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include <ranges>
+
 #include "module-utils.h"
 #include "ir/intrinsics.h"
 #include "ir/manipulation.h"
@@ -562,8 +564,11 @@ collectHeapTypeInfo(Module& wasm,
   ModuleUtils::ParallelFunctionAnalysis<TypeInfos, Immutable, InsertOrderedMap>
     analysis(wasm, [&](Function* func, TypeInfos& info) {
       info.note(func->type);
-      for (auto type : func->vars) {
-        info.note(type);
+      Index varBase = func->getVarIndexBase();
+      for (Index i = 0; i < func->vars.size(); ++i) {
+        if (!stackIR || stackIR->isLocalUsed(func, varBase + i)) {
+          info.note(func->vars[i]);
+        }
       }
       auto* funcStackIR = stackIR ? stackIR->getStackIROrNull(func) : nullptr;
       if (funcStackIR) {
@@ -1080,9 +1085,9 @@ IndexedHeapTypes getOptimizedIndexedHeapTypes(Module& wasm,
     weights[i] = double(groupCounts[i]) / groups[i].size();
   }
   auto sorted = TopologicalSort::sort(deps);
-  for (auto it = sorted.rbegin(); it != sorted.rend(); ++it) {
-    for (auto user : deps[*it]) {
-      weights[*it] += childFactor * weights[user];
+  for (auto idx : std::views::reverse(sorted)) {
+    for (auto user : deps[idx]) {
+      weights[idx] += childFactor * weights[user];
     }
   }
 

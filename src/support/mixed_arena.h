@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <cassert>
+#include <compare>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -113,9 +114,7 @@ struct MixedArena {
         // otherwise, the cmpxchg updated seen, and we continue to loop
         curr = seen;
       }
-      if (allocated) {
-        delete allocated;
-      }
+      delete allocated;
       return curr->allocSpace(size, align);
     }
     // First, move the current index in the last chunk to an aligned position.
@@ -157,9 +156,7 @@ struct MixedArena {
 
   ~MixedArena() {
     clear();
-    if (next.load()) {
-      delete next.load();
-    }
+    delete next.load();
   }
 };
 
@@ -284,22 +281,12 @@ public:
     Iterator(const SubType* parent, size_t index)
       : parent(parent), index(index) {}
 
-    bool operator==(const Iterator& other) const {
-      return index == other.index && parent == other.parent;
-    }
+    bool operator==(const Iterator&) const = default;
 
-    bool operator!=(const Iterator& other) const { return !(*this == other); }
-
-    bool operator<(const Iterator& other) const {
+    std::strong_ordering operator<=>(const Iterator& other) const {
       assert(parent == other.parent);
-      return index < other.index;
+      return index <=> other.index;
     }
-
-    bool operator>(const Iterator& other) const { return other < *this; }
-
-    bool operator<=(const Iterator& other) const { return !(other < *this); }
-
-    bool operator>=(const Iterator& other) const { return !(*this < other); }
 
     Iterator& operator++() {
       index++;

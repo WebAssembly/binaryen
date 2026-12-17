@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <concepts>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -40,10 +41,8 @@ namespace wasm {
 namespace {
 
 // Print anything that can be streamed to an ostream
-template<typename T,
-         typename std::enable_if<!std::is_base_of<
-           Expression,
-           typename std::remove_pointer<T>::type>::value>::type* = nullptr>
+template<typename T>
+  requires(!std::derived_from<std::remove_pointer_t<T>, Expression>)
 inline std::ostream&
 printModuleComponent(T curr, std::ostringstream& stream, Module& wasm) {
   stream << curr << std::endl;
@@ -738,9 +737,7 @@ void FunctionValidator::visitBlock(Block* curr) {
     breakTypes.erase(iter);
     // Check the tags of resume handlers that target this block as well.
     if (auto it = resumeInfos.find(curr->name); it != resumeInfos.end()) {
-      for (const auto& [resume, tag_, contResult] : it->second) {
-        // TODO: Captured structured references are a C++20 extension.
-        const auto& tag = tag_;
+      for (const auto& [resume, tag, contResult] : it->second) {
         // The tag's params must match the block results, except for the last
         // result, which must be a continuation type whose parameters match the
         // tag's results and whose results must be matched by the resumed
@@ -3151,8 +3148,18 @@ void FunctionValidator::visitRefTest(RefTest* curr) {
 }
 
 void FunctionValidator::visitRefCast(RefCast* curr) {
-  shouldBeTrue(
-    getModule()->features.hasGC(), curr, "ref.cast requires gc [--enable-gc]");
+  // Allow RefCast to string (and to noextern or unreachable, which casts to
+  // string can be refinalized to) when strings are enabled without GC, so
+  // lifted JS string casts validate without requiring GC. Otherwise, RefCast
+  // requires GC to be enabled.
+  bool isStringCast = curr->type.isString() ||
+                      curr->type == Type::unreachable ||
+                      (curr->type.isRef() &&
+                       curr->type.getHeapType().isMaybeShared(HeapType::noext));
+  shouldBeTrue(getModule()->features.hasGC() ||
+                 (isStringCast && getModule()->features.hasStrings()),
+               curr,
+               "ref.cast requires gc [--enable-gc]");
 
   // Require descriptors to be valid even if the ref is unreachable.
   if (curr->desc && curr->desc->type != Type::unreachable) {
@@ -4271,6 +4278,17 @@ void FunctionValidator::visitStringNew(StringNew* curr) {
         !curr->start, curr, "string.from_code_point should not have start");
       shouldBeTrue(
         !curr->end, curr, "string.from_code_point should not have end");
+      return;
+    case StringNewFromCharCode:
+      shouldBeEqualOrFirstIsUnreachable(
+        curr->ref->type,
+        Type(Type::i32),
+        curr,
+        "string.from_char_code char code must be i32");
+      shouldBeTrue(
+        !curr->start, curr, "string.from_char_code should not have start");
+      shouldBeTrue(
+        !curr->end, curr, "string.from_char_code should not have end");
       return;
   }
   WASM_UNREACHABLE("unexpected op");
@@ -5554,9 +5572,9 @@ bool WasmValidator::validate(Module& module, Flags flags) {
   // Print all the data.
   if (!info.valid.load() && !info.quiet) {
     for (auto& func : module.functions) {
-      std::cerr << info.getStream(func.get()).str();
+      std::cerr << info.getStream(func.get()).view();
     }
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }
@@ -5573,8 +5591,8 @@ bool WasmValidator::validate(Function* func, Module& module, Flags flags) {
   FunctionValidator(module, &info).validate(func);
   // print all the data
   if (!info.valid.load() && !info.quiet) {
-    std::cerr << info.getStream(func).str();
-    std::cerr << info.getStream(nullptr).str();
+    std::cerr << info.getStream(func).view();
+    std::cerr << info.getStream(nullptr).view();
   }
   return info.valid.load();
 }

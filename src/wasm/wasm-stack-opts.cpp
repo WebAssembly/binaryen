@@ -18,6 +18,9 @@
 // Operations on Stack IR.
 //
 
+#include <algorithm>
+#include <ranges>
+
 #include "ir/branch-utils.h"
 #include "ir/iteration.h"
 #include "ir/local-graph.h"
@@ -31,6 +34,33 @@
 #endif
 
 namespace wasm {
+
+struct StackIROptimizer::BlockScope {
+  // An outer LocalSet value threaded into this block as an input parameter.
+  struct ParamSet {
+    // Index into `insts` of the eliminated LocalSet, used to sort parameters
+    // into the order their values were pushed onto the stack.
+    Index setIndex;
+    // Value type of the parameter.
+    Type type;
+  };
+
+  // Index into `insts` of the control-flow begin instruction, used to test
+  // whether this scope was entered after a candidate LocalSet and to update
+  // `insts[beginInstIndex]->params` on exit.
+  Index beginInstIndex;
+  // Outer value stack saved on scope entry and restored on scope exit.
+  std::vector<Index> savedValues;
+  // Eliminated outer LocalSets threaded across this block boundary.
+  SmallVector<ParamSet, 2> paramSets;
+};
+
+struct StackIROptimizer::Local2StackState {
+  LazyLocalGraph localGraph;
+  std::vector<BlockScope> scopeStack;
+
+  explicit Local2StackState(Function* func) : localGraph(func) {}
+};
 
 StackIROptimizer::StackIROptimizer(Function* func,
                                    StackIR& insts,
@@ -164,43 +194,13 @@ void StackIROptimizer::local2Stack() {
   //
   // We use a lazy graph here as we only query in the rare case when we find a
   // set/get pair that looks optimizable.
-  LazyLocalGraph localGraph(func);
-  // The binary writing of StringWTF16Get and StringSliceWTF is optimized to use
-  // fewer scratch locals when their operands are already LocalGets. To avoid
-  // interfering with that optimization, we have to avoid removing such
-  // LocalGets.
-  auto deferredGets = findStringViewDeferredGets();
+  Local2StackState state(func);
 
   // We maintain a stack of relevant values. This contains:
   //  * a null for each actual value that the value stack would have
   //  * an index of each LocalSet that *could* be on the value
   //    stack at that location.
-  const Index null = -1;
   std::vector<Index> values;
-  // We also maintain a stack of active control-flow scopes, saving the outer
-  // value stack as we enter and restoring it when we exit, while recording any
-  // LocalSet values threaded across Block entry boundaries as block input
-  // parameters.
-  struct BlockScope {
-    // An outer LocalSet value threaded into this block as an input parameter.
-    struct ParamSet {
-      // Index into `insts` of the eliminated LocalSet, used to sort parameters
-      // into the order their values were pushed onto the stack.
-      Index setIndex;
-      // Value type of the parameter.
-      Type type;
-    };
-
-    // Index into `insts` of the control-flow begin instruction, used to test
-    // whether this scope was entered after a candidate LocalSet and to update
-    // `insts[beginInstIndex]->params` on exit.
-    Index beginInstIndex;
-    // Outer value stack saved on scope entry and restored on scope exit.
-    std::vector<Index> savedValues;
-    // Eliminated outer LocalSets threaded across this block boundary.
-    SmallVector<ParamSet, 2> paramSets;
-  };
-  std::vector<BlockScope> scopeStack;
 #if STACK_OPT_DEBUG
   std::cout << "func: " << func->name << '\n' << insts << '\n';
 #endif
@@ -252,21 +252,20 @@ void StackIROptimizer::local2Stack() {
         }
         innerValues.assign(values.begin() + start, values.end());
       }
-      scopeStack.push_back({instIndex, std::move(values), {}});
+      state.scopeStack.push_back({instIndex, std::move(values), {}});
       values = std::move(innerValues);
     } else if (inst->isControlFlowEnd()) {
-      assert(!scopeStack.empty());
-      auto scope = std::move(scopeStack.back());
-      scopeStack.pop_back();
+      assert(!state.scopeStack.empty());
+      auto scope = std::move(state.scopeStack.back());
+      state.scopeStack.pop_back();
       if (!scope.paramSets.empty()) {
         // Inner LocalGets can be optimized in reverse stack order when consumed
         // by a symmetric operation, so sort by `setIndex` to match the order
         // the parameter values were pushed before Block entry.
-        std::sort(scope.paramSets.begin(),
-                  scope.paramSets.end(),
-                  [](const auto& lhs, const auto& rhs) {
-                    return lhs.setIndex < rhs.setIndex;
-                  });
+        std::ranges::sort(scope.paramSets,
+                          [](const auto& lhs, const auto& rhs) {
+                            return lhs.setIndex < rhs.setIndex;
+                          });
         std::vector<Type> paramTypes;
         paramTypes.reserve(scope.paramSets.size());
         for (const auto& param : scope.paramSets) {
@@ -287,7 +286,7 @@ void StackIROptimizer::local2Stack() {
       // optimized when they are visited in the binary writer and this
       // optimization would interfere with that one.
       if (auto* get = inst->origin->dynCast<LocalGet>();
-          get && get->type.isSingle() && !deferredGets.contains(get)) {
+          get && get->type.isSingle()) {
         // Use another local to clarify what instIndex means in this scope.
         auto getIndex = instIndex;
 
@@ -318,7 +317,7 @@ void StackIROptimizer::local2Stack() {
             }
             auto* set = insts[setIndex]->origin->cast<LocalSet>();
             if (set->index == get->index &&
-                isSingleUseSetGetPair(setIndex, getIndex, localGraph)) {
+                isSingleUseSetGetPair(setIndex, getIndex, state)) {
               // Do it! The set and the get can go away, the proper
               // value is on the stack.
 #if STACK_OPT_DEBUG
@@ -332,31 +331,7 @@ void StackIROptimizer::local2Stack() {
               // be optimized later, as they would be pushed after
               // us, and used before us, so there is no conflict.
               values[j] = null;
-              // Record the new block parameter on each crossed block, scanning
-              // from innermost to outermost since `beginInstIndex` increases
-              // monotonically along `scopeStack`.
-              for (auto scopeIt = scopeStack.rbegin();
-                   scopeIt != scopeStack.rend() &&
-                   scopeIt->beginInstIndex > setIndex;
-                   ++scopeIt) {
-                assert(insts[scopeIt->beginInstIndex]->isControlFlowBegin() &&
-                       insts[scopeIt->beginInstIndex]->origin->is<Block>());
-                scopeIt->paramSets.push_back({setIndex, get->type});
-                auto savedIt = std::find(scopeIt->savedValues.begin(),
-                                         scopeIt->savedValues.end(),
-                                         setIndex);
-                if (savedIt != scopeIt->savedValues.end()) {
-                  // `setIndex` is not necessarily at the back of `savedValues`:
-                  // any candidate sets pushed after `setIndex` sit above this
-                  // value on the outer stack at `BlockBegin` and would be
-                  // consumed by the block if left on the stack, so erase
-                  // `setIndex` and everything above it. (`savedIt` may already
-                  // have been erased if an even deeper outer set was threaded
-                  // earlier in this block.)
-                  scopeIt->savedValues.erase(savedIt,
-                                             scopeIt->savedValues.end());
-                }
-              }
+              threadSetAcrossBlocks(setIndex, get->type, state);
               optimized = true;
               break;
             }
@@ -379,7 +354,35 @@ void StackIROptimizer::local2Stack() {
     }
   }
 
-  optimizeTupleTees(localGraph);
+  assert(state.scopeStack.empty());
+  optimizeTupleTees(state.localGraph);
+}
+
+void StackIROptimizer::threadSetAcrossBlocks(Index setIndex,
+                                             Type type,
+                                             Local2StackState& state) {
+  // Record the new block parameter on each crossed block, scanning from
+  // innermost to outermost since `beginInstIndex` increases monotonically along
+  // `state.scopeStack`.
+  auto crossedScopes = state.scopeStack | std::views::reverse |
+                       std::views::take_while([&](const auto& scope) {
+                         return scope.beginInstIndex > setIndex;
+                       });
+  for (auto& scope : crossedScopes) {
+    assert(insts[scope.beginInstIndex]->isControlFlowBegin() &&
+           insts[scope.beginInstIndex]->origin->is<Block>());
+    scope.paramSets.push_back({setIndex, type});
+    auto savedIt = std::ranges::find(scope.savedValues, setIndex);
+    if (savedIt != scope.savedValues.end()) {
+      // `setIndex` is not necessarily at the back of `savedValues`: any
+      // candidate sets pushed after `setIndex` sit above this value on the
+      // outer stack at `BlockBegin` and would be consumed by the block if left
+      // on the stack, so erase `setIndex` and everything above it. (`savedIt`
+      // may already have been erased if an even deeper outer set was threaded
+      // earlier in this block.)
+      scope.savedValues.erase(savedIt, scope.savedValues.end());
+    }
+  }
 }
 
 void StackIROptimizer::optimizeTupleTees(LazyLocalGraph& localGraph) {
@@ -523,14 +526,14 @@ Index StackIROptimizer::getNumConsumedValues(StackInst* inst) {
 // def-use pair whose removal preserves non-nullable local validation.
 bool StackIROptimizer::isSingleUseSetGetPair(Index setIndex,
                                              Index getIndex,
-                                             LazyLocalGraph& localGraph) {
+                                             Local2StackState& state) {
   auto* set = insts[setIndex]->origin->cast<LocalSet>();
   auto* get = insts[getIndex]->origin->cast<LocalGet>();
-  auto& sets = localGraph.getSets(get);
+  auto& sets = state.localGraph.getSets(get);
   if (sets.size() != 1 || *sets.begin() != set) {
     return false;
   }
-  auto& setInfluences = localGraph.getSetInfluences(set);
+  auto& setInfluences = state.localGraph.getSetInfluences(set);
   if (setInfluences.size() != 1) {
     return false;
   }
@@ -663,25 +666,40 @@ bool StackIROptimizer::canRemoveSet(Index setIndex,
   return true;
 }
 
-std::unordered_set<LocalGet*> StackIROptimizer::findStringViewDeferredGets() {
-  std::unordered_set<LocalGet*> deferred;
-  auto note = [&](Expression* e) {
-    if (auto* get = e->dynCast<LocalGet>()) {
-      deferred.insert(get);
-    }
-  };
+// Identify which locals still have surviving LocalGet or LocalSet uses in
+// StackIR. Returns an empty vector when local pruning is disabled or when all
+// non-parameter locals remain used.
+std::vector<bool> StackIROptimizer::getUsedLocals() {
+  if ((passOptions.optimizeLevel < 3 && passOptions.shrinkLevel < 1) ||
+      func->vars.empty()) {
+    return {};
+  }
+
+  Index numParams = func->getVarIndexBase();
+  Index numLocals = func->getNumLocals();
+  std::vector<bool> used(numLocals, false);
+  for (Index i = 0; i < numParams; ++i) {
+    used[i] = true;
+  }
   for (auto* inst : insts) {
     if (!inst) {
       continue;
     }
-    if (auto* curr = inst->origin->dynCast<StringWTF16Get>()) {
-      note(curr->pos);
-    } else if (auto* curr = inst->origin->dynCast<StringSliceWTF>()) {
-      note(curr->start);
-      note(curr->end);
+    assert(inst->origin);
+    if (auto* get = inst->origin->dynCast<LocalGet>()) {
+      assert(get->index < numLocals);
+      used[get->index] = true;
+    } else if (auto* set = inst->origin->dynCast<LocalSet>()) {
+      assert(set->index < numLocals);
+      used[set->index] = true;
     }
   }
-  return deferred;
+  for (Index i = numParams; i < numLocals; ++i) {
+    if (!used[i]) {
+      return used;
+    }
+  }
+  return {};
 }
 
 } // namespace wasm

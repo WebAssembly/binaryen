@@ -89,15 +89,14 @@ struct ReorderFunctions : public Pass {
     }
     // TODO: count the declaration section as well, which adds another mention
     // sort
-    std::sort(module->functions.begin(),
-              module->functions.end(),
-              [&counts](const std::unique_ptr<Function>& a,
-                        const std::unique_ptr<Function>& b) -> bool {
-                if (counts[a->name] == counts[b->name]) {
-                  return a->name > b->name;
-                }
-                return counts[a->name] > counts[b->name];
-              });
+    std::ranges::sort(module->functions,
+                      [&counts](const std::unique_ptr<Function>& a,
+                                const std::unique_ptr<Function>& b) -> bool {
+                        if (counts[a->name] == counts[b->name]) {
+                          return a->name > b->name;
+                        }
+                        return counts[a->name] > counts[b->name];
+                      });
   }
 };
 
@@ -108,12 +107,11 @@ struct ReorderFunctionsByName : public Pass {
   bool requiresNonNullableLocalFixups() override { return false; }
 
   void run(Module* module) override {
-    std::sort(module->functions.begin(),
-              module->functions.end(),
-              [](const std::unique_ptr<Function>& a,
-                 const std::unique_ptr<Function>& b) -> bool {
-                return a->name < b->name;
-              });
+    std::ranges::sort(module->functions,
+                      [](const std::unique_ptr<Function>& a,
+                         const std::unique_ptr<Function>& b) -> bool {
+                        return a->name < b->name;
+                      });
   }
 };
 

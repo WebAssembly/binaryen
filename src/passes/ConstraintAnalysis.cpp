@@ -67,13 +67,16 @@
 //
 
 #include <algorithm>
+#include <variant>
 
 #include "cfg/cfg-traversal.h"
 #include "cfg/wto.h"
 #include "ir/constraint.h"
 #include "ir/drop.h"
+#include "ir/find_all.h"
 #include "ir/literal-utils.h"
 #include "ir/local-graph.h"
+#include "ir/local-utils.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
 #include "pass.h"
@@ -94,14 +97,19 @@ using namespace wasm::constraint;
 
 namespace {
 
+// An action is either a general expression, or an index of a local we know is
+// non-null at this point (e.g. after an instruction that traps on null).
+using NonNullLocalIndex = Index;
+using Action = std::variant<Expression**, NonNullLocalIndex>;
+
 // Information in a basic block.
 struct Info {
   // For WTOWorklist
   bool inQueue;
   Index index;
 
-  // All relevant operations: local gets and sets and uses of them.
-  std::vector<Expression**> actions;
+  // All relevant operations that we optimize with.
+  std::vector<Action> actions;
 
   // The branching instruction at the end of the block (or nullptr if there is
   // something like a return or an unreachable, which are terminators that don't
@@ -198,10 +206,169 @@ struct ConstraintAnalysis
   void visitBinary(Binary* curr) { addAction(); }
   void visitRefEq(RefEq* curr) { addAction(); }
   void visitRefIsNull(RefIsNull* curr) { addAction(); }
+  void visitRefTest(RefTest* curr) { addAction(); }
   // TODO: Visit RefAs (RefAsNonNull) to remove redundant ref.as_non_null when
   // constraints prove the value is non-null (e.g. inside the else arm of
   // `if (ref.is_null $x)`), when the parent accepts a nullable type (such as
   // `ref.test`), or turn it into unreachable when known null.
+
+  // Various instructions trap on a null input, and therefore prove that the
+  // input is not null after them. Record the local's index as a
+  // NonNullLocalIndex action when valid.
+  void trapOnNull(Expression* curr, Expression* ref) {
+    if (!ref) {
+      // No value (e.g. StructNew's desc when it doesn't have one).
+      return;
+    }
+
+    if (!currBasicBlock) {
+      // Nowhere to store anything.
+      return;
+    }
+
+    // The ref must be a local, so we know what is constrained. We can look
+    // through a fallthrough to find that local.get/local.tee.
+    auto* fallthrough = getFallthroughStoppingAtTee(ref);
+    auto maybeIndex = LocalUtils::getLocal(fallthrough);
+    if (!maybeIndex) {
+      return;
+    }
+    auto index = *maybeIndex;
+    if (!relevantLocals[index]) {
+      return;
+    }
+
+    // We only optimize a nullable ref here - non-refs are irrelevant, and
+    // non-nullable refs proves non-nullability anyhow.
+    if (!getFunction()->getLocalType(index).isNullableRef()) {
+      return;
+    }
+
+    // Check for changes in later children that alter the local:
+    //
+    //   (struct.set
+    //     (local.get $x)
+    //     (local.tee $x ..)
+    //   )
+    //
+    // In this example, at the time that the struct.set executes, $x has been
+    // set to a different value, so we cannot infer anything. Any set of the
+    // local that is read in `ref` is dangerous, if it appears after `ref`.
+    auto seenRef = false;
+    for (auto* child : ChildIterator(curr)) {
+      if (child == ref) {
+        seenRef = true;
+      } else if (seenRef) {
+        for (auto* set : FindAll<LocalSet>(child).list) {
+          if (set->index == index) {
+            return;
+          }
+        }
+      }
+    }
+    assert(seenRef);
+
+    // Valid to optimize.
+    currBasicBlock->contents.actions.push_back(NonNullLocalIndex(index));
+  }
+
+  void visitRefAs(RefAs* curr) {
+    if (curr->op == RefAsNonNull) {
+      trapOnNull(curr, curr->value);
+    }
+  }
+  // TODO: This list overlaps with OptimizeInstructions trapOnNull logic, and
+  //       can maybe be deduplicated?
+  void visitStructNew(StructNew* curr) { trapOnNull(curr, curr->desc); }
+  void visitStructGet(StructGet* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructSet(StructSet* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructRMW(StructRMW* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructCmpxchg(StructCmpxchg* curr) { trapOnNull(curr, curr->ref); }
+  void visitStructWait(StructWait* curr) {
+    trapOnNull(curr, curr->ref);
+    trapOnNull(curr, curr->waitqueue);
+  }
+  void visitWaitqueueNotify(WaitqueueNotify* curr) {
+    trapOnNull(curr, curr->waitqueue);
+  }
+  void visitArrayGet(ArrayGet* curr) { trapOnNull(curr, curr->ref); }
+  void visitArraySet(ArraySet* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayLoad(ArrayLoad* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayStore(ArrayStore* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayLen(ArrayLen* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayCopy(ArrayCopy* curr) {
+    trapOnNull(curr, curr->destRef);
+    trapOnNull(curr, curr->srcRef);
+  }
+  void visitArrayFill(ArrayFill* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitData(ArrayInitData* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayInitElem(ArrayInitElem* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayRMW(ArrayRMW* curr) { trapOnNull(curr, curr->ref); }
+  void visitArrayCmpxchg(ArrayCmpxchg* curr) { trapOnNull(curr, curr->ref); }
+  void visitRefCast(RefCast* curr) {
+    // Add an action, as casts in a basic block can prove a local has a
+    // particular type.
+    addAction();
+
+    // Casts to non-null, trap on null.
+    if (curr->type.isNonNullableRef()) {
+      trapOnNull(curr, curr->ref);
+    }
+    trapOnNull(curr, curr->desc);
+  }
+  void visitBrOn(BrOn* curr) { trapOnNull(curr, curr->desc); }
+  void visitRefGetDesc(RefGetDesc* curr) { trapOnNull(curr, curr->ref); }
+  void visitI31Get(I31Get* curr) { trapOnNull(curr, curr->i31); }
+  void visitCallRef(CallRef* curr) { trapOnNull(curr, curr->target); }
+  void visitThrowRef(ThrowRef* curr) { trapOnNull(curr, curr->exnref); }
+  void visitStringNew(StringNew* curr) {
+    switch (curr->op) {
+      case StringNewLossyUTF8Array:
+      case StringNewWTF16Array:
+        trapOnNull(curr, curr->ref);
+        break;
+      case StringNewFromCodePoint:
+      case StringNewFromCharCode:
+        break;
+    }
+  }
+  void visitStringMeasure(StringMeasure* curr) { trapOnNull(curr, curr->ref); }
+  void visitStringEncode(StringEncode* curr) {
+    trapOnNull(curr, curr->str);
+    trapOnNull(curr, curr->array);
+  }
+  void visitStringConcat(StringConcat* curr) {
+    trapOnNull(curr, curr->left);
+    trapOnNull(curr, curr->right);
+  }
+  void visitStringEq(StringEq* curr) {
+    switch (curr->op) {
+      case StringEqEqual:
+        // Nulls are allowed.
+        break;
+      case StringEqCompare:
+        trapOnNull(curr, curr->left);
+        trapOnNull(curr, curr->right);
+        break;
+    }
+  }
+  void visitStringWTF16Get(StringWTF16Get* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitStringSliceWTF(StringSliceWTF* curr) {
+    trapOnNull(curr, curr->ref);
+  }
+  void visitContNew(ContNew* curr) { trapOnNull(curr, curr->func); }
+  void visitContBind(ContBind* curr) { trapOnNull(curr, curr->cont); }
+  void visitResume(Resume* curr) { trapOnNull(curr, curr->cont); }
+  void visitResumeThrow(ResumeThrow* curr) {
+    trapOnNull(curr, curr->cont);
+    if (!curr->tag && !curr->operands.empty()) {
+      // resume_throw_ref traps on a null exnref operand too.
+      trapOnNull(curr, curr->operands[0]);
+    }
+  }
+  void visitStackSwitch(StackSwitch* curr) { trapOnNull(curr, curr->cont); }
 
   static void doStartIfTrue(ConstraintAnalysis* self, Expression** currp) {
     // We are right after the condition, so we are in the block before the If's
@@ -272,11 +439,11 @@ struct ConstraintAnalysis
       std::cout << block << " start constraints: " << constraints << '\n';
 #endif
 
-      for (auto** currp : block->contents.actions) {
+      for (auto& action : block->contents.actions) {
         if (constraints.unreachable) {
           break;
         }
-        applyToConstraints(*currp, constraints);
+        applyToConstraints(action, constraints);
       }
 
       if (constraints.unreachable) {
@@ -332,7 +499,6 @@ struct ConstraintAnalysis
 
   // After inferring all we can, apply it to optimize the code.
   void optimize() {
-
     // If we find local.gets that we can optimize, we queue those changes here.
     // This order is useful for the following reason:
     //
@@ -363,19 +529,23 @@ struct ConstraintAnalysis
       // at each intermediate point inside the block. (Flowing between blocks is
       // of course not needed at this stage.)
       auto& constraints = block->contents.startConstraints;
-      for (auto** currp : block->contents.actions) {
-#if CONSTRAINT_DEBUG
-        std::cout << block << " trying to optimize " << **currp << '\n';
-#endif
+      for (auto& action : block->contents.actions) {
         if (!constraints.unreachable) {
-          applyToConstraints(*currp, constraints);
-          if (auto* rep = optimizeLocalGet(currp, constraints)) {
-            getOptimizations.emplace_back(currp, rep);
-          } else {
-            optimizeConstraint(currp, constraints);
+          applyToConstraints(action, constraints);
+          if (auto* currpp = std::get_if<Expression**>(&action)) {
+            auto** currp = *currpp;
+#if CONSTRAINT_DEBUG
+            std::cout << block << " trying to optimize " << **currp << '\n';
+#endif
+            if (auto* rep = optimizeLocalGet(currp, constraints)) {
+              getOptimizations.emplace_back(currp, rep);
+            } else {
+              optimizeConstraint(currp, constraints);
+            }
           }
-        } else {
+        } else if (auto* currpp = std::get_if<Expression**>(&action)) {
           // This is unreachable code: just mark it so.
+          auto** currp = *currpp;
           *currp = getDroppedChildrenAndAppend(
             *currp,
             *getModule(),
@@ -441,6 +611,10 @@ struct ConstraintAnalysis
     // Note that we don't need to try to parse a series of constraints with
     // ParsedAndedConstraints: if there is a tree of ANDed things, we will
     // simply optimize it as we walk it, each time handling one.
+    // TODO: We could still use ParsedAndedConstraints because it can represent
+    //       proven constraints, not just exact ones (when it sets hasUnknown,
+    //       we know it is inexact, but can still prove some things). However,
+    //       testing doesn't show a worthwhile benefit atm.
     auto parsed = LocalConstraint::parse(curr);
     if (!parsed) {
       return;
@@ -521,21 +695,29 @@ struct ConstraintAnalysis
 
   ParsedAndedConstraints getConstraintsFromBrOn(BrOn* brOn,
                                                 bool physicalSuccessor) {
-    // The constraint on that local depends on the op.
-    // TODO: Handle BrOnCast* etc using subtyping operations.
-    if (brOn->op != BrOnNull && brOn->op != BrOnNonNull) {
+    auto local = LocalUtils::getLocal(brOn->ref);
+    if (!local) {
       return {};
     }
 
-    // parseCondition can parse more things than a local.get, which is all we
-    // handle here, but there is no other valid IR that can appear there, so we
-    // can reuse it.
-    auto parsed = ParsedAndedConstraints::parseCondition(brOn->ref);
-    // Negate depending on the op and (similar to Break) the successor.
-    if ((brOn->op == BrOnNull) ^ physicalSuccessor) {
-      parsed.negate();
+    // The constraint on that local depends on the op and (similar to Break) the
+    // successor.
+    if (brOn->op == BrOnNull || brOn->op == BrOnNonNull) {
+      auto op = (brOn->op == BrOnNull) ^ physicalSuccessor ? Abstract::Eq
+                                                           : Abstract::Ne;
+      auto value = Literal::makeZero(brOn->ref->type);
+      return {LocalConstraint{*local, Constraint{op, {value}}}};
     }
-    return parsed;
+
+    if (brOn->op == BrOnCast || brOn->op == BrOnCastFail) {
+      auto op = (brOn->op == BrOnCastFail) ^ physicalSuccessor
+                  ? Abstract::NotTypeTest
+                  : Abstract::TypeTest;
+      return {LocalConstraint{*local, Constraint{op, {brOn->castType}}}};
+    }
+
+    // TODO: Handle BrOnCastDescEq*.
+    return {};
   }
 
   // When applying constraints for a binary operation like x = y + 1, we may
@@ -551,10 +733,22 @@ struct ConstraintAnalysis
   // How many times we processed each Binary action.
   std::unordered_map<Binary*, Index> binaryActionCounts;
 
-  // Given an expression, apply it to the constraints. For example, a local.set
-  // sets the value for that local.
-  void applyToConstraints(Expression* curr,
+  // Given an action, apply it to the constraints. For example, a local.set sets
+  // the value for that local, and a NonNullLocalIndex proves that local is
+  // non-null.
+  void applyToConstraints(const Action& action,
                           BasicBlockConstraintMap& constraints) {
+    if (auto* index = std::get_if<NonNullLocalIndex>(&action)) {
+      assert(relevantLocals[*index]);
+      auto localType = getFunction()->getLocalType(*index);
+      assert(localType.isNullableRef());
+      auto zero = Literal::makeZero(localType);
+      auto constraint = Constraint{Abstract::Ne, {zero}};
+      constraints.approximateAnd(*index, constraint);
+      return;
+    }
+
+    auto* curr = *std::get<Expression**>(action);
     if (auto* set = curr->dynCast<LocalSet>()) {
       if (!relevantLocals[set->index]) {
         // No point to apply a constraint to an irrelevant local.
@@ -585,22 +779,7 @@ struct ConstraintAnalysis
       // opportunity to write any other value while falling through. (And, any
       // local.tee appearing here would have been reached earlier in the
       // traversal, and handled.)
-      auto* value = set->value;
-      while (1) {
-        if (value->is<LocalSet>()) {
-          // We stop at the first tee: we don't need to look any further, and
-          // will just apply that local's values to ourselves, saving repeated
-          // work.
-          break;
-        }
-        auto* next = Properties::getImmediateFallthrough(
-          value, getPassOptions(), *getModule());
-        if (value == next) {
-          break;
-        } else {
-          value = next;
-        }
-      }
+      auto* value = getFallthroughStoppingAtTee(set->value);
 
       // Now that we know the value, check binary action counting limits (see
       // above).
@@ -635,12 +814,33 @@ struct ConstraintAnalysis
       //
       //  (local.set $x (ref.as_non_null (..)))
       //
-      // TODO: infer non-nullability from e.g. the ref of a struct.get
       auto localType = getFunction()->getLocalType(set->index);
       if (localType.isNullableRef() && set->value->type.isNonNullableRef()) {
         auto zero = Literal::makeZero(localType);
         auto c = Constraint{Abstract::Ne, {zero}};
         constraints.approximateAnd(set->index, c);
+      }
+      // TODO: Handle RefCast with a descriptor.
+      auto isCastValue =
+        (set->value->is<RefCast>() && !set->value->cast<RefCast>()->desc) ||
+        (set->value->is<BrOn>() &&
+         set->value->cast<BrOn>()->op == BrOnCastFail);
+      if (isCastValue && set->value->type.isRef() &&
+          set->value->type != localType) {
+        constraints.approximateAnd(
+          set->index, Constraint{Abstract::TypeTest, {set->value->type}});
+      }
+      return;
+    }
+
+    if (auto* cast = curr->dynCast<RefCast>()) {
+      // TODO: Handle RefCast with a descriptor.
+      if (cast->type.isRef() && !cast->desc) {
+        if (auto local = LocalUtils::getLocal(cast->ref);
+            local && relevantLocals[*local]) {
+          constraints.approximateAnd(
+            *local, Constraint{Abstract::TypeTest, {cast->type}});
+        }
       }
     }
   }
@@ -726,6 +926,25 @@ struct ConstraintAnalysis
     }
 
     return false;
+  }
+
+  // Look through fallthrough values, but stop at the first tee. This is
+  // helpful in this pass as we can just use that local (apply its constraints,
+  // or constrain it) - we don't care about what is written to that local (which
+  // would be handled earlier, if possible).
+  Expression* getFallthroughStoppingAtTee(Expression* value) {
+    while (1) {
+      if (value->is<LocalSet>()) {
+        return value;
+      }
+      auto* next = Properties::getImmediateFallthrough(
+        value, getPassOptions(), *getModule());
+      if (value == next) {
+        return value;
+      } else {
+        value = next;
+      }
+    }
   }
 };
 
