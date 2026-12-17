@@ -955,8 +955,12 @@ void ModuleSplitter::computeUsedItems() {
   ModuleUtils::iterActiveDataSegments(primary, [&](DataSegment* segment) {
     Module* owner = tracker.getOwner<Memory>(segment->memory);
     // Trapping segments should be kept in the primary module because they are
-    // evaluated at the instantiation time.
-    if (mayTrap(segment)) {
+    // evaluated at the instantiation time. Segments that are already used by
+    // the primary module (e.g. dropped there) must stay in the primary module
+    // as well, so their memories must stay there too, even if a memory is
+    // otherwise unused or only used by a secondary module.
+    if (mayTrap(segment) ||
+        tracker.isUsedByPrimary<DataSegment>(segment->name)) {
       owner = &primary;
     }
     if (!owner) {
@@ -1011,7 +1015,12 @@ void ModuleSplitter::computeUsedItems() {
       }
     }
 
-    if (mayTrap(segment)) {
+    // Trapping segments are kept in the primary module (see mayTrap above),
+    // and so are segments that are already used by the primary module (e.g.
+    // dropped there): their tables must stay in the primary module too, even
+    // if a table is otherwise unused or only used by a secondary module.
+    if (mayTrap(segment) ||
+        tracker.isUsedByPrimary<ElementSegment>(segment->name)) {
       owner = &primary;
     }
     if (!owner) {
