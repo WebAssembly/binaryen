@@ -198,7 +198,8 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* c = binary->right->dynCast<Const>()) {
           int32_t maxBitsLeft = getMaxBits(binary->left);
           // If either side might be negative, then the result will be
-          // negative
+          // negative. Note that we check >= 32 here because getMaxBits can
+          // return an over-estimate.
           if (maxBitsLeft >= 32 || c->value.geti32() < 0) {
             return 32;
           }
