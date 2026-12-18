@@ -67,7 +67,11 @@
 
   ;; These functions test if an `if` with subtyped arms is correctly folded
   ;; 1. if its `ifTrue` and `ifFalse` arms are identical (can fold)
+<<<<<<< Updated upstream
   ;; CHECK:      (func $if-arms-subtype-fold (type $30) (result anyref)
+=======
+  ;; CHECK:      (func $if-arms-subtype-fold (type $34) (result anyref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (ref.null none)
   ;; CHECK-NEXT: )
   (func $if-arms-subtype-fold (result anyref)
@@ -82,7 +86,11 @@
     )
   )
   ;; 2. if its `ifTrue` and `ifFalse` arms are not identical (cannot fold)
+<<<<<<< Updated upstream
   ;; CHECK:      (func $if-arms-subtype-nofold (type $31) (param $i31ref i31ref) (result anyref)
+=======
+  ;; CHECK:      (func $if-arms-subtype-nofold (type $35) (param $i31ref i31ref) (result anyref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (if (result anyref)
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:   (then
@@ -325,7 +333,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $redundant-non-null-casts (type $32) (param $x (ref null $struct)) (param $y (ref null $array)) (param $f (ref null $void))
+=======
+  ;; CHECK:      (func $redundant-non-null-casts (type $36) (param $x (ref null $struct)) (param $y (ref null $array)) (param $f (ref null $void))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (local.get $x)
@@ -412,7 +424,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $get-eqref (type $33) (result eqref)
+=======
+  ;; CHECK:      (func $get-eqref (type $37) (result eqref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $get-eqref (result eqref)
@@ -737,7 +753,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $flip-tee-of-as-non-null-non-nullable (type $34) (param $x (ref any)) (param $y anyref)
+=======
+  ;; CHECK:      (func $flip-tee-of-as-non-null-non-nullable (type $38) (param $x (ref any)) (param $y anyref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $x
   ;; CHECK-NEXT:    (ref.as_non_null
@@ -758,7 +778,11 @@
       )
     )
   )
+<<<<<<< Updated upstream
   ;; CHECK:      (func $ternary-identical-arms (type $35) (param $x i32) (param $y (ref null $struct)) (param $z (ref null $struct))
+=======
+  ;; CHECK:      (func $ternary-identical-arms (type $39) (param $x i32) (param $y (ref null $struct)) (param $z (ref null $struct))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.is_null
   ;; CHECK-NEXT:    (if (result (ref null $struct))
@@ -813,7 +837,11 @@
       )
     )
   )
+<<<<<<< Updated upstream
   ;; CHECK:      (func $ternary-identical-arms-no-side-effect (type $36) (param $x (ref $struct)) (param $y (ref $struct)) (param $z i32)
+=======
+  ;; CHECK:      (func $ternary-identical-arms-no-side-effect (type $40) (param $x (ref $struct)) (param $y (ref $struct)) (param $z i32)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (struct.get_u $struct $i8
   ;; CHECK-NEXT:    (select (result (ref $struct))
@@ -1203,7 +1231,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-LUB-danger (type $37) (param $x i32) (param $b (ref $B)) (param $c (ref $C)) (result i32)
+=======
+  ;; CHECK:      (func $hoist-LUB-danger (type $41) (param $x i32) (param $b (ref $B)) (param $c (ref $C)) (result i32)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (if (result i32)
   ;; CHECK-NEXT:   (local.get $x)
   ;; CHECK-NEXT:   (then
@@ -1237,7 +1269,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-subtype-refinalize (type $38) (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
+=======
+  ;; CHECK:      (func $hoist-subtype-refinalize (type $42) (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (block $l (result (ref $B))
   ;; CHECK-NEXT:   (block (result (ref $B))
   ;; CHECK-NEXT:    (nop)
@@ -1279,7 +1315,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-unreachable-child (type $39) (param $x i32) (result i32)
+=======
+  ;; CHECK:      (func $hoist-unreachable-child (type $43) (param $x i32) (result i32)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (local $null nullref)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $x)
@@ -1329,7 +1369,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $incompatible-cast-of-non-null (type $40) (param $struct (ref $struct))
+=======
+  ;; CHECK:      (func $incompatible-cast-of-non-null (type $44) (param $struct (ref $struct))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -2380,7 +2424,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $ref-test-static-impossible (type $41) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
+=======
+  ;; CHECK:      (func $ref-test-static-impossible (type $45) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
   ;; CHECK-NEXT:    (drop
@@ -2460,14 +2508,22 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $impossible (type $42) (result (ref none))
+=======
+  ;; CHECK:      (func $impossible (type $46) (result (ref none))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $impossible (result (ref none))
     (unreachable)
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $bottom-type-accessors (type $43) (param $bot (ref none)) (param $null nullref)
+=======
+  ;; CHECK:      (func $bottom-type-accessors (type $47) (param $bot (ref none)) (param $null nullref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -2785,7 +2841,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $44) (param $eqref eqref) (result structref)
+=======
+  ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $48) (param $eqref eqref) (result structref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $eqref
   ;; CHECK-NEXT:    (block (result (ref i31))
@@ -2922,7 +2982,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $as_of_unreachable (type $45) (result (ref $A))
+=======
+  ;; CHECK:      (func $as_of_unreachable (type $49) (result (ref $A))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $as_of_unreachable (result (ref $A))
@@ -2936,7 +3000,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $cast-internalized-extern (type $46) (param $externref externref)
+=======
+  ;; CHECK:      (func $cast-internalized-extern (type $50) (param $externref externref)
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.cast (ref $A)
   ;; CHECK-NEXT:    (any.convert_extern
@@ -3103,7 +3171,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $non-null-bottom-ref (type $47) (result (ref func))
+=======
+  ;; CHECK:      (func $non-null-bottom-ref (type $51) (result (ref func))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (local $0 funcref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.set $0
@@ -3131,7 +3203,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $non-null-bottom-cast (type $48) (result (ref nofunc))
+=======
+  ;; CHECK:      (func $non-null-bottom-cast (type $52) (result (ref nofunc))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $non-null-bottom-cast (result (ref nofunc))
@@ -4047,7 +4123,11 @@
     )
   )
 
+<<<<<<< Updated upstream
   ;; CHECK:      (func $if-is-null-ref-test-no-opt (type $51) (param $x (ref null $A)) (param $y (ref null $A))
+=======
+  ;; CHECK:      (func $if-is-null-ref-test-no-opt (type $55) (param $x (ref null $A)) (param $y (ref null $A))
+>>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (if (result i32)
   ;; CHECK-NEXT:    (ref.is_null
@@ -4448,5 +4528,437 @@
       )
     )
   )
+<<<<<<< Updated upstream
+=======
+
+  ;; CHECK:      (func $get-max-bits-packed-struct-unsigned (type $8) (param $s (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_u $struct $i8
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (struct.get_u $struct $i8
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 127)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_u $struct $i16
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (struct.get_u $struct $i16
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-struct-unsigned (param $s (ref null $struct))
+    ;; struct.get_u of i8 has max 8 bits: & 255 is redundant, & 127 is not.
+    (drop
+      (i32.and
+        (struct.get_u $struct $i8 (local.get $s))
+        (i32.const 255)
+      )
+    )
+    (drop
+      (i32.and
+        (struct.get_u $struct $i8 (local.get $s))
+        (i32.const 127)
+      )
+    )
+    ;; struct.get_u of i16 has max 16 bits: & 65535 is redundant, & 255 is not.
+    (drop
+      (i32.and
+        (struct.get_u $struct $i16 (local.get $s))
+        (i32.const 65535)
+      )
+    )
+    (drop
+      (i32.and
+        (struct.get_u $struct $i16 (local.get $s))
+        (i32.const 255)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-packed-struct-other (type $8) (param $s (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (struct.get_s $struct $i8
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (struct.get_s $struct $i16
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (struct.get $struct $i32
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-struct-other (param $s (ref null $struct))
+    ;; struct.get_s may sign-extend into upper bits: & 255 and & 65535 stay.
+    (drop
+      (i32.and
+        (struct.get_s $struct $i8 (local.get $s))
+        (i32.const 255)
+      )
+    )
+    (drop
+      (i32.and
+        (struct.get_s $struct $i16 (local.get $s))
+        (i32.const 65535)
+      )
+    )
+    ;; Unpacked i32 field has full 32 bits: & 65535 stays.
+    (drop
+      (i32.and
+        (struct.get $struct $i32 (local.get $s))
+        (i32.const 65535)
+      )
+    )
+    ;; Null ref is handled safely (traps to unreachable).
+    (drop
+      (i32.and
+        (struct.get_u $struct $i8 (ref.null none))
+        (i32.const 255)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-packed-struct-comparisons (type $8) (param $s (ref null $struct))
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.lt_u
+  ;; CHECK-NEXT:    (struct.get_u $struct $i8
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block (result i32)
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (struct.get_u $struct $i8
+  ;; CHECK-NEXT:      (local.get $s)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (struct.get_s $struct $i8
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-struct-comparisons (param $s (ref null $struct))
+    ;; struct.get_u is non-negative, so lt_s 0 becomes lt_u 0 and < 256 folds to 1;
+    ;; struct.get_s stays lt_s.
+    (drop
+      (i32.lt_s
+        (struct.get_u $struct $i8 (local.get $s))
+        (i32.const 0)
+      )
+    )
+    (drop
+      (i32.lt_u
+        (struct.get_u $struct $i8 (local.get $s))
+        (i32.const 256)
+      )
+    )
+    (drop
+      (i32.lt_s
+        (struct.get_s $struct $i8 (local.get $s))
+        (i32.const 0)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-packed-array-unsigned (type $18) (param $a8 (ref null $array)) (param $a16 (ref null $array16)) (param $a32 (ref null $array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_u $array
+  ;; CHECK-NEXT:    (local.get $a8)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (array.get_u $array
+  ;; CHECK-NEXT:     (local.get $a8)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 127)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_u $array16
+  ;; CHECK-NEXT:    (local.get $a16)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (array.get_u $array16
+  ;; CHECK-NEXT:     (local.get $a16)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-array-unsigned
+    (param $a8 (ref null $array))
+    (param $a16 (ref null $array16))
+    (param $a32 (ref null $array32))
+    (param $i i32)
+    ;; array.get_u of i8 has max 8 bits: & 255 is redundant, & 127 is not.
+    (drop
+      (i32.and
+        (array.get_u $array (local.get $a8) (local.get $i))
+        (i32.const 255)
+      )
+    )
+    (drop
+      (i32.and
+        (array.get_u $array (local.get $a8) (local.get $i))
+        (i32.const 127)
+      )
+    )
+    ;; array.get_u of i16 has max 16 bits: & 65535 is redundant, & 255 is not.
+    (drop
+      (i32.and
+        (array.get_u $array16 (local.get $a16) (local.get $i))
+        (i32.const 65535)
+      )
+    )
+    (drop
+      (i32.and
+        (array.get_u $array16 (local.get $a16) (local.get $i))
+        (i32.const 255)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-packed-array-other (type $18) (param $a8 (ref null $array)) (param $a16 (ref null $array16)) (param $a32 (ref null $array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (array.get_s $array
+  ;; CHECK-NEXT:     (local.get $a8)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (array.get_s $array16
+  ;; CHECK-NEXT:     (local.get $a16)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (array.get $array32
+  ;; CHECK-NEXT:     (local.get $a32)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-array-other
+    (param $a8 (ref null $array))
+    (param $a16 (ref null $array16))
+    (param $a32 (ref null $array32))
+    (param $i i32)
+    ;; array.get_s may sign-extend into upper bits: masks stay.
+    (drop
+      (i32.and
+        (array.get_s $array (local.get $a8) (local.get $i))
+        (i32.const 255)
+      )
+    )
+    (drop
+      (i32.and
+        (array.get_s $array16 (local.get $a16) (local.get $i))
+        (i32.const 65535)
+      )
+    )
+    ;; Unpacked i32 array has full 32 bits: & 65535 stays.
+    (drop
+      (i32.and
+        (array.get $array32 (local.get $a32) (local.get $i))
+        (i32.const 65535)
+      )
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-packed-array-select-and-null (type $18) (param $a8 (ref null $array)) (param $a16 (ref null $array16)) (param $a32 (ref null $array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (array.get_u $array
+  ;; CHECK-NEXT:     (local.get $a8)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 42)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-packed-array-select-and-null
+    (param $a8 (ref null $array))
+    (param $a16 (ref null $array16))
+    (param $a32 (ref null $array32))
+    (param $i i32)
+    ;; Combining packed get_u with select: both arms fit in 8 bits -> & 255 removed.
+    (drop
+      (i32.and
+        (select
+          (array.get_u $array (local.get $a8) (local.get $i))
+          (i32.const 42)
+          (local.get $i)
+        )
+        (i32.const 255)
+      )
+    )
+    ;; Null ref is handled safely (traps to unreachable).
+    (drop
+      (i32.and
+        (array.get_u $array (ref.null none) (local.get $i))
+        (i32.const 255)
+      )
+    )
+  )
+
+  ;; Before refinalization, ref.test of a non-null bottom ref is replaced by an
+  ;; unnamed (block (result i32) (drop ...) (unreachable)), for which getMaxBits
+  ;; returns 128 (> 32). An i32 `if` with that arm and a live arm then has
+  ;; maxBits 128, so callers must use >= 32 (not == 32).
+
+  ;; CHECK:      (func $get-max-bits-unreachable-if-can-overflow (type $33) (param $c i32) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.lt_u
+  ;; CHECK-NEXT:   (i32.add
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 10)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-unreachable-if-can-overflow
+    (param $c i32) (param $x i32) (result i32)
+    ;; Must not fold (if + 1) <_u 10 into if <_u 9 (which overflows for $x = -1)
+    ;; when canOverflow sees maxBits > 32.
+    (i32.lt_u
+      (i32.add
+        (if (result i32)
+          (local.get $c)
+          (then
+            (ref.test (ref none)
+              (ref.as_non_null
+                (ref.null none)
+              )
+            )
+          )
+          (else
+            (local.get $x)
+          )
+        )
+        (i32.const 1)
+      )
+      (i32.const 10)
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-unreachable-if-rem-s (type $33) (param $c i32) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.and
+  ;; CHECK-NEXT:   (i32.rem_s
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 4)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 3)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-unreachable-if-rem-s
+    (param $c i32) (param $x i32) (result i32)
+    ;; Must not drop (& 3) on (if %_s 4) (wrong for negative $x like -5) when
+    ;; RemSInt32 sees maxBits > 32.
+    (i32.and
+      (i32.rem_s
+        (if (result i32)
+          (local.get $c)
+          (then
+            (ref.test (ref none)
+              (ref.as_non_null
+                (ref.null none)
+              )
+            )
+          )
+          (else
+            (local.get $x)
+          )
+        )
+        (i32.const 4)
+      )
+      (i32.const 3)
+    )
+  )
+>>>>>>> Stashed changes
 )
 

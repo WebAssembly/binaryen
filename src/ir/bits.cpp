@@ -199,7 +199,7 @@ Index Provider::getMaxBits(Expression* curr) const {
           int32_t maxBitsLeft = getMaxBits(binary->left);
           // If either side might be negative, then the result will be
           // negative
-          if (maxBitsLeft == 32 || c->value.geti32() < 0) {
+          if (maxBitsLeft >= 32 || c->value.geti32() < 0) {
             return 32;
           }
           int32_t bitsRight = getMaxBits(c);
@@ -223,7 +223,7 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
           // if left may be negative, the result may be negative
-          if (maxBitsLeft == 32) {
+          if (maxBitsLeft >= 32) {
             return 32;
           }
           int32_t rhs = c->value.geti32();
@@ -270,7 +270,7 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* shift = binary->right->dynCast<Const>()) {
           auto maxBits = getMaxBits(binary->left);
           // if left may be negative, the result may be negative
-          if (maxBits == 32) {
+          if (maxBits >= 32) {
             return 32;
           }
           auto shifts =
@@ -298,7 +298,7 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* c = binary->right->dynCast<Const>()) {
           int32_t maxBitsLeft = getMaxBits(binary->left);
           // if left or right const value is negative
-          if (maxBitsLeft == 64 || c->value.geti64() < 0) {
+          if (maxBitsLeft >= 64 || c->value.geti64() < 0) {
             return 64;
           }
           int32_t bitsRight = getMaxBits(c);
@@ -322,7 +322,7 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* c = binary->right->dynCast<Const>()) {
           auto maxBitsLeft = getMaxBits(binary->left);
           // if left may be negative, the result may be negative
-          if (maxBitsLeft == 64) {
+          if (maxBitsLeft >= 64) {
             return 64;
           }
           int64_t rhs = c->value.geti64();
@@ -369,7 +369,7 @@ Index Provider::getMaxBits(Expression* curr) const {
         if (auto* shift = binary->right->dynCast<Const>()) {
           auto maxBits = getMaxBits(binary->left);
           // if left may be negative, the result may be negative
-          if (maxBits == 64) {
+          if (maxBits >= 64) {
             return 64;
           }
           auto shifts =
@@ -484,7 +484,10 @@ Index Provider::getMaxBits(Expression* curr) const {
     case Type::i64:
       return 64;
     case Type::unreachable:
-      return 64; // not interesting, but don't crash
+      // We could infer the type using ChildTyper perhaps, but just return the
+      // maximum possible over all wasm types; how we optimize unreachable code
+      // is not important.
+      return 128;
     default:
       WASM_UNREACHABLE("invalid type");
   }

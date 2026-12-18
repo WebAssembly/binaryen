@@ -170,8 +170,9 @@ public:
     : localInfoProvider(localInfoProvider ? *localInfoProvider
                                           : dummyLocalInfoProvider) {}
 
-  // Returns the maximum amount of bits used in an integer expression
-  // not extremely precise (doesn't look into add operands, etc.)
+  // Returns the maximum amount of bits used in an integer expression. This is
+  // not extremely precise (doesn't look into add operands, etc.), and may
+  // return an over-estimate.
   Index getMaxBits(Expression* curr) const;
 
   // As getMaxBits, but returns the minimum amount of bits.
