@@ -240,17 +240,18 @@ public:
     using pointer = const value_type*;
     using reference = const value_type&;
 
-    const Parent* parent;
+    const Parent* parent = nullptr;
 
     using Iterator = IteratorBase<Parent, FlexibleIterator>;
 
     // Whether we are using fixed storage in the parent. When doing so we have
     // the index in fixedIndex. Otherwise, we are using flexible storage, and we
     // will use flexibleIterator.
-    bool usingFixed;
-    size_t fixedIndex;
+    bool usingFixed = true;
+    size_t fixedIndex = 0;
     FlexibleIterator flexibleIterator;
 
+    IteratorBase() = default;
     IteratorBase(const Parent* parent)
       : parent(parent), usingFixed(parent->usingFixed()) {}
 
@@ -295,6 +296,12 @@ public:
         flexibleIterator++;
       }
       return *this;
+    }
+
+    Iterator operator++(int) {
+      auto ret = *this;
+      ++(*this);
+      return ret;
     }
 
     const value_type& operator*() const {

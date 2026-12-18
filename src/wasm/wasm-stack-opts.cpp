@@ -262,11 +262,10 @@ void StackIROptimizer::local2Stack() {
         // Inner LocalGets can be optimized in reverse stack order when consumed
         // by a symmetric operation, so sort by `setIndex` to match the order
         // the parameter values were pushed before Block entry.
-        std::sort(scope.paramSets.begin(),
-                  scope.paramSets.end(),
-                  [](const auto& lhs, const auto& rhs) {
-                    return lhs.setIndex < rhs.setIndex;
-                  });
+        std::ranges::sort(scope.paramSets,
+                          [](const auto& lhs, const auto& rhs) {
+                            return lhs.setIndex < rhs.setIndex;
+                          });
         std::vector<Type> paramTypes;
         paramTypes.reserve(scope.paramSets.size());
         for (const auto& param : scope.paramSets) {

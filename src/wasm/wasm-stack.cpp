@@ -37,7 +37,7 @@ void BinaryInstWriter::emitResultType(Type type) {
 void BinaryInstWriter::noteScopeStart(Name name) {
   auto index = nextLabelIndex++;
   if (name && func && parent.getDebugInfo() &&
-      func->explicitLabelNames.count(name)) {
+      func->explicitLabelNames.contains(name)) {
     labelNames.push_back({index, name});
   }
 }

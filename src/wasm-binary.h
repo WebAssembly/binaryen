@@ -24,6 +24,7 @@
 #include <cassert>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <type_traits>
 
 #include "ir/import-utils.h"
@@ -55,10 +56,10 @@ template<typename T, typename MiniT> struct LEB {
   bool hasMore(T temp, MiniT byte) {
     // for signed, we must ensure the last bit has the right sign, as it will
     // zero extend
-    return std::is_signed<T>::value
-             ? (temp != 0 && temp != T(-1)) || (value >= 0 && (byte & 64)) ||
-                 (value < 0 && !(byte & 64))
-             : (temp != 0);
+    return std::is_signed_v<T> ? (temp != 0 && temp != T(-1)) ||
+                                   (value >= 0 && (byte & 64)) ||
+                                   (value < 0 && !(byte & 64))
+                               : (temp != 0);
   }
 
   void write(std::vector<uint8_t>* out) {
@@ -1494,8 +1495,8 @@ public:
 
   // helpers
   void writeInlineString(std::string_view name);
-  void writeInlineBuffer(const char* data, size_t size);
-  void writeData(const char* data, size_t size);
+  void writeInlineBuffer(std::span<const char> data);
+  void writeData(std::span<const char> data);
 
   struct Buffer {
     const char* data;
