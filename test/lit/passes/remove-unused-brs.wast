@@ -970,4 +970,30 @@
       (br $label)
     )
   )
+
+  ;; CHECK:      (func $br_if-with-value-to-own-end (type $0) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (local $1 i32)
+  ;; CHECK-NEXT:  (block $exit (result i32)
+  ;; CHECK-NEXT:   (local.set $1
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (local.tee $x
+  ;; CHECK-NEXT:     (i32.eqz
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.get $1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $br_if-with-value-to-own-end (param $x i32) (result i32)
+    ;; The condition overwrites $x, but the br_if produces its original value.
+    (block $exit (result i32)
+      (br_if $exit
+        (local.get $x)
+        (local.tee $x (i32.eqz (local.get $x)))
+      )
+    )
+  )
 )
