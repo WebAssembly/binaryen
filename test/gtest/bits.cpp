@@ -595,8 +595,6 @@ TEST(BitsTest, GetMaxBitsUnary) {
   c0.value = Literal(int64_t(-1LL));
   EXPECT_EQ(getMaxBits(&u), 64u);
 }
-<<<<<<< Updated upstream
-=======
 
 TEST(BitsTest, Select) {
   Const cond, t, f;
@@ -946,4 +944,4 @@ TEST(BitsTest, GetMaxBitsUnreachableAndOverestimate) {
     EXPECT_EQ(provider.getMaxBits(&b), 64u);
   }
 }
->>>>>>> Stashed changes
+

@@ -67,11 +67,8 @@
 
   ;; These functions test if an `if` with subtyped arms is correctly folded
   ;; 1. if its `ifTrue` and `ifFalse` arms are identical (can fold)
-<<<<<<< Updated upstream
   ;; CHECK:      (func $if-arms-subtype-fold (type $30) (result anyref)
-=======
   ;; CHECK:      (func $if-arms-subtype-fold (type $34) (result anyref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (ref.null none)
   ;; CHECK-NEXT: )
   (func $if-arms-subtype-fold (result anyref)
@@ -86,11 +83,8 @@
     )
   )
   ;; 2. if its `ifTrue` and `ifFalse` arms are not identical (cannot fold)
-<<<<<<< Updated upstream
   ;; CHECK:      (func $if-arms-subtype-nofold (type $31) (param $i31ref i31ref) (result anyref)
-=======
   ;; CHECK:      (func $if-arms-subtype-nofold (type $35) (param $i31ref i31ref) (result anyref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (if (result anyref)
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:   (then
@@ -333,11 +327,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $redundant-non-null-casts (type $32) (param $x (ref null $struct)) (param $y (ref null $array)) (param $f (ref null $void))
-=======
   ;; CHECK:      (func $redundant-non-null-casts (type $36) (param $x (ref null $struct)) (param $y (ref null $array)) (param $f (ref null $void))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.as_non_null
   ;; CHECK-NEXT:    (local.get $x)
@@ -424,11 +415,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $get-eqref (type $33) (result eqref)
-=======
   ;; CHECK:      (func $get-eqref (type $37) (result eqref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $get-eqref (result eqref)
@@ -753,11 +741,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $flip-tee-of-as-non-null-non-nullable (type $34) (param $x (ref any)) (param $y anyref)
-=======
   ;; CHECK:      (func $flip-tee-of-as-non-null-non-nullable (type $38) (param $x (ref any)) (param $y anyref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $x
   ;; CHECK-NEXT:    (ref.as_non_null
@@ -778,11 +763,8 @@
       )
     )
   )
-<<<<<<< Updated upstream
   ;; CHECK:      (func $ternary-identical-arms (type $35) (param $x i32) (param $y (ref null $struct)) (param $z (ref null $struct))
-=======
   ;; CHECK:      (func $ternary-identical-arms (type $39) (param $x i32) (param $y (ref null $struct)) (param $z (ref null $struct))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.is_null
   ;; CHECK-NEXT:    (if (result (ref null $struct))
@@ -837,11 +819,8 @@
       )
     )
   )
-<<<<<<< Updated upstream
   ;; CHECK:      (func $ternary-identical-arms-no-side-effect (type $36) (param $x (ref $struct)) (param $y (ref $struct)) (param $z i32)
-=======
   ;; CHECK:      (func $ternary-identical-arms-no-side-effect (type $40) (param $x (ref $struct)) (param $y (ref $struct)) (param $z i32)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (struct.get_u $struct $i8
   ;; CHECK-NEXT:    (select (result (ref $struct))
@@ -1231,11 +1210,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-LUB-danger (type $37) (param $x i32) (param $b (ref $B)) (param $c (ref $C)) (result i32)
-=======
   ;; CHECK:      (func $hoist-LUB-danger (type $41) (param $x i32) (param $b (ref $B)) (param $c (ref $C)) (result i32)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (if (result i32)
   ;; CHECK-NEXT:   (local.get $x)
   ;; CHECK-NEXT:   (then
@@ -1269,11 +1245,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-subtype-refinalize (type $38) (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
-=======
   ;; CHECK:      (func $hoist-subtype-refinalize (type $42) (param $x i32) (param $b1 (ref $B)) (param $b2 (ref $B)) (result (ref $A))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (block $l (result (ref $B))
   ;; CHECK-NEXT:   (block (result (ref $B))
   ;; CHECK-NEXT:    (nop)
@@ -1315,11 +1288,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $hoist-unreachable-child (type $39) (param $x i32) (result i32)
-=======
   ;; CHECK:      (func $hoist-unreachable-child (type $43) (param $x i32) (result i32)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (local $null nullref)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (local.get $x)
@@ -1369,11 +1339,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $incompatible-cast-of-non-null (type $40) (param $struct (ref $struct))
-=======
   ;; CHECK:      (func $incompatible-cast-of-non-null (type $44) (param $struct (ref $struct))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -2424,11 +2391,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $ref-test-static-impossible (type $41) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
-=======
   ;; CHECK:      (func $ref-test-static-impossible (type $45) (param $nullable (ref null $array)) (param $non-nullable (ref $array))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block (result i32)
   ;; CHECK-NEXT:    (drop
@@ -2508,22 +2472,16 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $impossible (type $42) (result (ref none))
-=======
   ;; CHECK:      (func $impossible (type $46) (result (ref none))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $impossible (result (ref none))
     (unreachable)
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $bottom-type-accessors (type $43) (param $bot (ref none)) (param $null nullref)
-=======
   ;; CHECK:      (func $bottom-type-accessors (type $47) (param $bot (ref none)) (param $null nullref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (unreachable)
   ;; CHECK-NEXT:  )
@@ -2841,11 +2799,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $44) (param $eqref eqref) (result structref)
-=======
   ;; CHECK:      (func $incompatible-cast-separate-fallthrough (type $48) (param $eqref eqref) (result structref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.tee $eqref
   ;; CHECK-NEXT:    (block (result (ref i31))
@@ -2982,11 +2937,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $as_of_unreachable (type $45) (result (ref $A))
-=======
   ;; CHECK:      (func $as_of_unreachable (type $49) (result (ref $A))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $as_of_unreachable (result (ref $A))
@@ -3000,11 +2952,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $cast-internalized-extern (type $46) (param $externref externref)
-=======
   ;; CHECK:      (func $cast-internalized-extern (type $50) (param $externref externref)
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (ref.cast (ref $A)
   ;; CHECK-NEXT:    (any.convert_extern
@@ -3171,11 +3120,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $non-null-bottom-ref (type $47) (result (ref func))
-=======
   ;; CHECK:      (func $non-null-bottom-ref (type $51) (result (ref func))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (local $0 funcref)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (local.set $0
@@ -3203,11 +3149,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $non-null-bottom-cast (type $48) (result (ref nofunc))
-=======
   ;; CHECK:      (func $non-null-bottom-cast (type $52) (result (ref nofunc))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $non-null-bottom-cast (result (ref nofunc))
@@ -4123,11 +4066,8 @@
     )
   )
 
-<<<<<<< Updated upstream
   ;; CHECK:      (func $if-is-null-ref-test-no-opt (type $51) (param $x (ref null $A)) (param $y (ref null $A))
-=======
   ;; CHECK:      (func $if-is-null-ref-test-no-opt (type $55) (param $x (ref null $A)) (param $y (ref null $A))
->>>>>>> Stashed changes
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (if (result i32)
   ;; CHECK-NEXT:    (ref.is_null
@@ -4528,8 +4468,6 @@
       )
     )
   )
-<<<<<<< Updated upstream
-=======
 
   ;; CHECK:      (func $get-max-bits-packed-struct-unsigned (type $8) (param $s (ref null $struct))
   ;; CHECK-NEXT:  (drop
@@ -4959,6 +4897,5 @@
       (i32.const 3)
     )
   )
->>>>>>> Stashed changes
 )
 
