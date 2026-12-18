@@ -173,7 +173,7 @@ public:
   // Returns the maximum amount of bits used in an integer expression. This is
   // not extremely precise (doesn't look into add operands, etc.), and may
   // return an over-estimate. In unreachable code, the over-estimate may be
-  // larger than the type implies by an instruction (e.g. i32.eqz of an
+  // larger than the type implied by an instruction (e.g. i32.eqz of an
   // unreachable can return more than 32 bits; optimizing unreachable code is
   // not important, and this is faster).
   Index getMaxBits(Expression* curr) const;
