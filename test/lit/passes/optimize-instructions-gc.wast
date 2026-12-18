@@ -3881,8 +3881,8 @@
   ;; CHECK-NEXT:  (i32.const 0)
   ;; CHECK-NEXT: )
   (func $unreachable-bits (result i32)
-    ;; When this is optimized, the unreachable left hand side is arbitrarily
-    ;; considered to have 64 bits. This should not lead to UB.
+    ;; When this is optimized, the unreachable left hand side's bits are
+    ;; over-estimated. This should not lead to UB.
     (i32.and
       ;; This will be optimized to an unreachable block.
       (ref.test (ref none)
