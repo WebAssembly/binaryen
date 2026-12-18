@@ -738,4 +738,3 @@ TEST(BitsTest, GetMaxBitsUnreachableAndOverestimate) {
     EXPECT_EQ(provider.getMaxBits(&b), 64u);
   }
 }
-
