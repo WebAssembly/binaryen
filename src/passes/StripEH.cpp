@@ -16,9 +16,16 @@
 
 //
 // Removes all EH instructions and tags. Removes catch blocks and converts
-// 'throw's into 'unreachable's. Any exception thrown will crash the program as
-// they are now traps.
+// 'throw's and 'throw_ref's into 'unreachable's. Any exception thrown will
+// crash the program as they are now traps.
 //
+// Only removes unused 'exnref' locals and dead catch handlers left behind by
+// 'try_table' and 'throw_ref' (as emitted by LLVM and translate-to-exnref).
+// Other 'exnref' uses (function signatures, globals, tables, or standalone
+// 'ref.null noexn') are not stripped.
+//
+
+#include <algorithm>
 
 #include <ir/drop.h>
 #include <ir/utils.h>
@@ -27,16 +34,22 @@ namespace wasm {
 
 namespace {
 
+bool hasExnVar(Function* func) {
+  return std::ranges::any_of(
+    func->vars, [](Type t) { return t.getFeatures().hasExceptionHandling(); });
+}
+
 struct StripEHImpl : public WalkerPass<PostWalker<StripEHImpl>> {
   bool isFunctionParallel() override { return true; }
 
   bool refinalize = false;
+  bool hasTryTable = false;
 
   std::unique_ptr<Pass> create() override {
     return std::make_unique<StripEHImpl>();
   }
 
-  void visitThrow(Throw* curr) {
+  void replaceWithUnreachable(Expression* curr) {
     auto& wasm = *getModule();
     Builder builder(wasm);
     replaceCurrent(getDroppedChildrenAndAppend(curr,
@@ -46,6 +59,10 @@ struct StripEHImpl : public WalkerPass<PostWalker<StripEHImpl>> {
                                                DropMode::IgnoreParentEffects));
   }
 
+  void visitThrow(Throw* curr) { replaceWithUnreachable(curr); }
+
+  void visitThrowRef(ThrowRef* curr) { replaceWithUnreachable(curr); }
+
   void visitTry(Try* curr) {
     replaceCurrent(curr->body);
     refinalize = true;
@@ -54,22 +71,40 @@ struct StripEHImpl : public WalkerPass<PostWalker<StripEHImpl>> {
   void visitTryTable(TryTable* curr) {
     replaceCurrent(curr->body);
     refinalize = true;
+    hasTryTable = true;
   }
 
   void visitFunction(Function* curr) {
     if (refinalize) {
       ReFinalize().walkFunctionInModule(curr, getModule());
     }
+    bool exnVar = hasExnVar(curr);
+    if (hasTryTable || exnVar) {
+      // Unlike legacy 'try', 'try_table' leaves its catch handlers (and any
+      // 'exnref' uses in them) outside the 'try_table'. Run DCE so now-dead
+      // handlers are removed, and drop unused 'exnref' locals so disabling EH
+      // still validates.
+      PassRunner runner(getPassRunner());
+      if (hasTryTable) {
+        runner.add("dce");
+      }
+      if (exnVar) {
+        runner.add("reorder-locals");
+      }
+      runner.runOnFunction(curr);
+    }
   }
 };
 
 struct StripEH : public Pass {
   void run(Module* wasm) override {
-    PassRunner runner(wasm);
+    if (!wasm->features.hasExceptionHandling()) {
+      return;
+    }
+    PassRunner runner(getPassRunner());
     // We run this as an inner pass to make it parallel. This StripEH pass
     // itself cannot be parallel because we need to disable the EH feature.
     runner.add(std::make_unique<StripEHImpl>());
-    runner.setIsNested(true);
     runner.run();
     wasm->removeTags([](Tag*) { return true; });
     wasm->features.disable(FeatureSet::ExceptionHandling);
