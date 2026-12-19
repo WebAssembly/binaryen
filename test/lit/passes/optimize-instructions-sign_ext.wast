@@ -2,10 +2,22 @@
 ;; RUN: wasm-opt %s -all --optimize-instructions -S -o - | filecheck %s
 
 (module
+  ;; CHECK:      (type $packed-struct (struct (field $i8 (mut i8)) (field $i16 (mut i16)) (field $i32 (mut i32))))
+
+  ;; CHECK:      (type $packed-array8 (array (mut i8)))
+
+  ;; CHECK:      (type $packed-array16 (array (mut i16)))
+
+  ;; CHECK:      (type $unpacked-array32 (array (mut i32)))
+
   ;; CHECK:      (memory $0 16 17)
   (memory $0 16 17)
+  (type $packed-struct (struct (field $i8 (mut i8)) (field $i16 (mut i16)) (field $i32 (mut i32))))
+  (type $packed-array8 (array (mut i8)))
+  (type $packed-array16 (array (mut i16)))
+  (type $unpacked-array32 (array (mut i32)))
 
-  ;; CHECK:      (func $i32-direct (type $1) (param $x i32)
+  ;; CHECK:      (func $i32-direct (type $7) (param $x i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.extend8_s
   ;; CHECK-NEXT:    (local.get $x)
@@ -365,7 +377,7 @@
     )
   )
 
-  ;; CHECK:      (func $redundant-unary-sign-ext-max-bits (type $2) (param $x32 i32) (param $x64 i64) (param $addr i32)
+  ;; CHECK:      (func $redundant-unary-sign-ext-max-bits (type $8) (param $x32 i32) (param $x64 i64) (param $addr i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.and
   ;; CHECK-NEXT:    (local.get $x32)
@@ -407,7 +419,7 @@
     (drop (i32.extend8_s (i32.and (local.get $x32) (i32.const 0xff))))
   )
 
-  ;; CHECK:      (func $redundant-unary-sign-ext-already-signed (type $4) (param $x32 i32) (param $addr i32)
+  ;; CHECK:      (func $redundant-unary-sign-ext-already-signed (type $10) (param $x32 i32) (param $addr i32)
   ;; CHECK-NEXT:  (local $t64 i64)
   ;; CHECK-NEXT:  (local $t64_8 i64)
   ;; CHECK-NEXT:  (drop
@@ -483,7 +495,7 @@
     (drop (i32.extend8_s (i32.load (local.get $addr))))
   )
 
-  ;; CHECK:      (func $nested-unary-sign-ext (type $3) (param $x32 i32) (param $x64 i64)
+  ;; CHECK:      (func $nested-unary-sign-ext (type $9) (param $x32 i32) (param $x64 i64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.extend8_s
   ;; CHECK-NEXT:    (local.get $x32)
@@ -534,7 +546,7 @@
     (drop (i32.shr_s (i32.shl (i32.extend8_s (local.get $x32)) (i32.const 16)) (i32.const 8)))
   )
 
-  ;; CHECK:      (func $unary-sign-ext-loads (type $1) (param $addr i32)
+  ;; CHECK:      (func $unary-sign-ext-loads (type $7) (param $addr i32)
   ;; CHECK-NEXT:  (local $t32 i32)
   ;; CHECK-NEXT:  (local $t64 i64)
   ;; CHECK-NEXT:  (drop
@@ -658,7 +670,7 @@
     (drop (i64.extend16_s (i64.load32_u (local.get $addr))))
   )
 
-  ;; CHECK:      (func $unary-sign-ext-eq-const (type $3) (param $x32 i32) (param $x64 i64)
+  ;; CHECK:      (func $unary-sign-ext-eq-const (type $9) (param $x32 i32) (param $x64 i64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eq
   ;; CHECK-NEXT:    (i32.and
@@ -732,7 +744,7 @@
     (drop (i64.ne (i64.extend32_s (local.get $x64)) (i64.const 0x80000000)))
   )
 
-  ;; CHECK:      (func $unary-sign-ext-eq-both (type $5) (param $x32 i32) (param $y32 i32) (param $x64 i64) (param $y64 i64)
+  ;; CHECK:      (func $unary-sign-ext-eq-both (type $11) (param $x32 i32) (param $y32 i32) (param $x64 i64) (param $y64 i64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eq
   ;; CHECK-NEXT:    (i32.and
@@ -788,7 +800,7 @@
     (drop (i64.eq (i64.extend8_s (local.get $x64)) (i64.extend16_s (local.get $y64))))
   )
 
-  ;; CHECK:      (func $unary-sign-ext-eq-load (type $2) (param $x32 i32) (param $x64 i64) (param $addr i32)
+  ;; CHECK:      (func $unary-sign-ext-eq-load (type $8) (param $x32 i32) (param $x64 i64) (param $addr i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eq
   ;; CHECK-NEXT:    (i32.load16_u
@@ -830,7 +842,7 @@
     (drop (i64.ne (i64.load8_s (local.get $addr)) (i64.extend8_s (local.get $x64))))
   )
 
-  ;; CHECK:      (func $unary-sign-ext-newly-unreachable (type $6) (result i32)
+  ;; CHECK:      (func $unary-sign-ext-newly-unreachable (type $12) (result i32)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i64.extend32_s
   ;; CHECK-NEXT:    (i64.extend_i32_s
@@ -861,6 +873,380 @@
       (i32.extend8_s
         (array.len
           (ref.null array)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $packed-struct-get-sign-ext-signed (type $5) (param $s (ref null $packed-struct)) (param $a8 (ref null $packed-array8)) (param $a16 (ref null $packed-array16)) (param $a32 (ref null $unpacked-array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_s $packed-struct $i8
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_s $packed-struct $i8
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_s $packed-struct $i16
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend8_s
+  ;; CHECK-NEXT:    (struct.get_s $packed-struct $i16
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $packed-struct-get-sign-ext-signed
+    (param $s (ref null $packed-struct))
+    (param $a8 (ref null $packed-array8))
+    (param $a16 (ref null $packed-array16))
+    (param $a32 (ref null $unpacked-array32))
+    (param $i i32)
+    ;; Redundant sign-extensions on packed signed struct gets are removed.
+    (drop (i32.extend8_s (struct.get_s $packed-struct $i8 (local.get $s))))
+    (drop (i32.extend16_s (struct.get_s $packed-struct $i8 (local.get $s))))
+    (drop (i32.extend16_s (struct.get_s $packed-struct $i16 (local.get $s))))
+    ;; Narrower extend on wider packed signed struct get must stay.
+    (drop (i32.extend8_s (struct.get_s $packed-struct $i16 (local.get $s))))
+  )
+
+  ;; CHECK:      (func $packed-array-get-sign-ext-signed (type $5) (param $s (ref null $packed-struct)) (param $a8 (ref null $packed-array8)) (param $a16 (ref null $packed-array16)) (param $a32 (ref null $unpacked-array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_s $packed-array8
+  ;; CHECK-NEXT:    (local.get $a8)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_s $packed-array8
+  ;; CHECK-NEXT:    (local.get $a8)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_s $packed-array16
+  ;; CHECK-NEXT:    (local.get $a16)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend8_s
+  ;; CHECK-NEXT:    (array.get_s $packed-array16
+  ;; CHECK-NEXT:     (local.get $a16)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $packed-array-get-sign-ext-signed
+    (param $s (ref null $packed-struct))
+    (param $a8 (ref null $packed-array8))
+    (param $a16 (ref null $packed-array16))
+    (param $a32 (ref null $unpacked-array32))
+    (param $i i32)
+    ;; Redundant sign-extensions on packed signed array gets are removed.
+    (drop (i32.extend8_s (array.get_s $packed-array8 (local.get $a8) (local.get $i))))
+    (drop (i32.extend16_s (array.get_s $packed-array8 (local.get $a8) (local.get $i))))
+    (drop (i32.extend16_s (array.get_s $packed-array16 (local.get $a16) (local.get $i))))
+    ;; Narrower extend on wider packed signed array get must stay.
+    (drop (i32.extend8_s (array.get_s $packed-array16 (local.get $a16) (local.get $i))))
+  )
+
+  ;; CHECK:      (func $packed-get-sign-ext-unsigned (type $5) (param $s (ref null $packed-struct)) (param $a8 (ref null $packed-array8)) (param $a16 (ref null $packed-array16)) (param $a32 (ref null $unpacked-array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend8_s
+  ;; CHECK-NEXT:    (struct.get_u $packed-struct $i8
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (struct.get_u $packed-struct $i8
+  ;; CHECK-NEXT:    (local.get $s)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend8_s
+  ;; CHECK-NEXT:    (array.get_u $packed-array8
+  ;; CHECK-NEXT:     (local.get $a8)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (array.get_u $packed-array8
+  ;; CHECK-NEXT:    (local.get $a8)
+  ;; CHECK-NEXT:    (local.get $i)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $packed-get-sign-ext-unsigned
+    (param $s (ref null $packed-struct))
+    (param $a8 (ref null $packed-array8))
+    (param $a16 (ref null $packed-array16))
+    (param $a32 (ref null $unpacked-array32))
+    (param $i i32)
+    ;; Unsigned packed get: extend8_s on i8 stays (sign bit may be set),
+    ;; but extend16_s on i8 is removed because maxBits(8) < 16.
+    (drop (i32.extend8_s (struct.get_u $packed-struct $i8 (local.get $s))))
+    (drop (i32.extend16_s (struct.get_u $packed-struct $i8 (local.get $s))))
+    (drop (i32.extend8_s (array.get_u $packed-array8 (local.get $a8) (local.get $i))))
+    (drop (i32.extend16_s (array.get_u $packed-array8 (local.get $a8) (local.get $i))))
+  )
+
+  ;; CHECK:      (func $packed-get-sign-ext-unpacked (type $5) (param $s (ref null $packed-struct)) (param $a8 (ref null $packed-array8)) (param $a16 (ref null $packed-array16)) (param $a32 (ref null $unpacked-array32)) (param $i i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (struct.get $packed-struct $i32
+  ;; CHECK-NEXT:     (local.get $s)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (array.get $unpacked-array32
+  ;; CHECK-NEXT:     (local.get $a32)
+  ;; CHECK-NEXT:     (local.get $i)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $packed-get-sign-ext-unpacked
+    (param $s (ref null $packed-struct))
+    (param $a8 (ref null $packed-array8))
+    (param $a16 (ref null $packed-array16))
+    (param $a32 (ref null $unpacked-array32))
+    (param $i i32)
+    ;; Unpacked i32 get: extend stays.
+    (drop (i32.extend16_s (struct.get $packed-struct $i32 (local.get $s))))
+    (drop (i32.extend16_s (array.get $unpacked-array32 (local.get $a32) (local.get $i))))
+  )
+
+  ;; CHECK:      (func $select-sign-ext (type $6) (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.load8_s
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (select
+  ;; CHECK-NEXT:    (i32.extend8_s
+  ;; CHECK-NEXT:     (local.get $a)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.load8_s
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (i32.extend16_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (select
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.get $b)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $select-sign-ext (param $a i32) (param $b i32) (param $c i32)
+    ;; Select with matching sign-extend widths (distinct ops so they don't hoist):
+    ;; outer extend of >= width is redundant.
+    (drop
+      (i32.extend8_s
+        (select
+          (i32.extend8_s (local.get $a))
+          (i32.load8_s (local.get $b))
+          (local.get $c)
+        )
+      )
+    )
+    (drop
+      (i32.extend16_s
+        (select
+          (i32.extend8_s (local.get $a))
+          (i32.load8_s (local.get $b))
+          (local.get $c)
+        )
+      )
+    )
+    ;; Mismatched sign-extend widths on select: we could optimize this case, but
+    ;; do not yet (as the select is not a pure sign-extend) TODO
+    (drop
+      (i32.extend16_s
+        (select
+          (i32.extend8_s (local.get $a))
+          (i32.extend16_s (local.get $b))
+          (local.get $c)
+        )
+      )
+    )
+    ;; One arm not sign-extended: outer extend must stay.
+    (drop
+      (i32.extend16_s
+        (select
+          (i32.extend8_s (local.get $a))
+          (local.get $b)
+          (local.get $c)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $if-sign-ext (type $6) (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.load8_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.load8_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (i32.extend8_s
+  ;; CHECK-NEXT:       (local.get $a)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (i32.extend16_s
+  ;; CHECK-NEXT:       (local.get $b)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $if-sign-ext (param $a i32) (param $b i32) (param $c i32)
+    ;; If with matching sign-extend widths (distinct ops so they don't hoist):
+    ;; outer extend of >= width is redundant.
+    (drop
+      (i32.extend8_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (i32.load8_s (local.get $b)))
+        )
+      )
+    )
+    (drop
+      (i32.extend16_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (i32.load8_s (local.get $b)))
+        )
+      )
+    )
+    ;; Mismatched sign-extend widths on if: see TODO above
+    (drop
+      (i32.extend16_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (i32.extend16_s (local.get $b)))
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $if-sign-ext-unreachable (type $6) (param $a i32) (param $b i32) (param $c i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $a)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (local.get $c)
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.extend8_s
+  ;; CHECK-NEXT:      (local.get $b)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $if-sign-ext-unreachable (param $a i32) (param $b i32) (param $c i32)
+    ;; If with one unreachable arm: use the concrete arm's kept bits.
+    (drop
+      (i32.extend8_s
+        (if (result i32)
+          (local.get $c)
+          (then (i32.extend8_s (local.get $a)))
+          (else (unreachable))
+        )
+      )
+    )
+    (drop
+      (i32.extend8_s
+        (if (result i32)
+          (local.get $c)
+          (then (unreachable))
+          (else (i32.extend8_s (local.get $b)))
         )
       )
     )

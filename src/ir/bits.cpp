@@ -474,6 +474,43 @@ Index Provider::getMaxBits(Expression* curr) const {
     if (!block->name.is() && !block->list.empty() && block->type.isConcrete()) {
       return getMaxBits(block->list.back());
     }
+  } else if (auto* iff = curr->dynCast<If>()) {
+    if (iff->type.isInteger() && iff->ifFalse) {
+      if (iff->ifTrue->type == iff->type && iff->ifFalse->type == iff->type) {
+        return std::max(getMaxBits(iff->ifTrue), getMaxBits(iff->ifFalse));
+      }
+      if (iff->ifTrue->type == iff->type &&
+          iff->ifFalse->type == Type::unreachable) {
+        return getMaxBits(iff->ifTrue);
+      }
+      if (iff->ifFalse->type == iff->type &&
+          iff->ifTrue->type == Type::unreachable) {
+        return getMaxBits(iff->ifFalse);
+      }
+    }
+  } else if (auto* select = curr->dynCast<Select>()) {
+    // Check the select arm's types conservatively, like in
+    // `getSignExtValue`, as we may be called by code that has not yet
+    // refinalized.
+    if (select->type.isInteger() && select->ifTrue->type == select->type &&
+        select->ifFalse->type == select->type) {
+      return std::max(getMaxBits(select->ifTrue), getMaxBits(select->ifFalse));
+    }
+  } else if (auto* get = curr->dynCast<StructGet>()) {
+    if (get->type.isInteger() && !get->signed_ && get->ref->type.isStruct()) {
+      const auto& field =
+        get->ref->type.getHeapType().getStruct().fields[get->index];
+      if (field.isPacked()) {
+        return 8 * field.getByteSize();
+      }
+    }
+  } else if (auto* get = curr->dynCast<ArrayGet>()) {
+    if (get->type.isInteger() && !get->signed_ && get->ref->type.isArray()) {
+      const auto& element = get->ref->type.getHeapType().getArray().element;
+      if (element.isPacked()) {
+        return 8 * element.getByteSize();
+      }
+    }
   } else if (curr->is<ArrayLen>() && curr->type == Type::i32) {
     // An array has at most MaxArrayLength elements.
     return std::bit_width(uint32_t(WebLimitations::MaxArrayLength));
@@ -527,8 +564,52 @@ Index Provider::getSignExtKeptBits(Expression* curr) const {
       return load->bytes * 8;
     }
   }
+  if (auto* iff = curr->dynCast<If>()) {
+    if (iff->ifFalse) {
+      if (iff->ifTrue->type == iff->type && iff->ifFalse->type == iff->type) {
+        auto trueBits = getSignExtKeptBits(iff->ifTrue);
+        auto falseBits = getSignExtKeptBits(iff->ifFalse);
+        if (trueBits > 0 && trueBits == falseBits) {
+          return trueBits;
+        }
+      } else if (iff->ifTrue->type == iff->type &&
+                 iff->ifFalse->type == Type::unreachable) {
+        return getSignExtKeptBits(iff->ifTrue);
+      } else if (iff->ifFalse->type == iff->type &&
+                 iff->ifTrue->type == Type::unreachable) {
+        return getSignExtKeptBits(iff->ifFalse);
+      }
+    }
+  }
+  if (auto* select = curr->dynCast<Select>()) {
+    if (select->ifTrue->type == select->type &&
+        select->ifFalse->type == select->type) {
+      auto trueBits = getSignExtKeptBits(select->ifTrue);
+      auto falseBits = getSignExtKeptBits(select->ifFalse);
+      if (trueBits > 0 && trueBits == falseBits) {
+        return trueBits;
+      }
+    }
+  }
   if (auto* get = curr->dynCast<LocalGet>()) {
     return localInfoProvider.getSignExtKeptBitsForLocal(get);
+  }
+  if (auto* get = curr->dynCast<StructGet>()) {
+    if (get->signed_ && get->ref->type.isStruct()) {
+      const auto& field =
+        get->ref->type.getHeapType().getStruct().fields[get->index];
+      if (field.isPacked()) {
+        return field.getByteSize() * 8;
+      }
+    }
+  }
+  if (auto* get = curr->dynCast<ArrayGet>()) {
+    if (get->signed_ && get->ref->type.isArray()) {
+      const auto& element = get->ref->type.getHeapType().getArray().element;
+      if (element.isPacked()) {
+        return element.getByteSize() * 8;
+      }
+    }
   }
   return 0;
 }
