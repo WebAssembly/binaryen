@@ -61,6 +61,7 @@ CMakeUserPresets.json
 .emsdk_version
 
 # files related to clangd cache
+.clangd
 .cache/*
 
 .venv/
