@@ -2044,3 +2044,60 @@
     (call $other)
   )
 )
+
+;; A redundant return_call to a "once" function.
+(module
+  ;; CHECK:      (type $0 (func))
+
+  ;; CHECK:      (import "env" "import" (func $import (type $0)))
+  (import "env" "import" (func $import))
+
+  ;; CHECK:      (global $once (mut i32) (i32.const 0))
+  (global $once (mut i32) (i32.const 0))
+
+  ;; CHECK:      (func $once (type $0)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (global.get $once)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (return)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (global.set $once
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $import)
+  ;; CHECK-NEXT: )
+  (func $once
+    (if
+      (global.get $once)
+      (then
+        (return)
+      )
+    )
+    (global.set $once (i32.const 1))
+    (call $import)
+  )
+
+  ;; CHECK:      (func $caller (type $0)
+  ;; CHECK-NEXT:  (call $once)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (return)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (call $import)
+  ;; CHECK-NEXT: )
+  (func $caller
+    (call $once)
+    (if
+      (i32.const 1)
+      (then
+        ;; This call can be removed, but it still returns from the caller, so
+        ;; it must become a return rather than a nop.
+        (return_call $once)
+      )
+    )
+    (call $import)
+  )
+)
