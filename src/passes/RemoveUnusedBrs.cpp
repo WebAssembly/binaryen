@@ -26,6 +26,7 @@
 #include "ir/gc-type-utils.h"
 #include "ir/literal-utils.h"
 #include "ir/localize.h"
+#include "ir/ordering.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
 #include "parsing.h"
@@ -1479,14 +1480,15 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
               br->name == curr->name) {
             Builder builder(*getModule());
             BranchHints::clear(br, getFunction());
-            auto* drop = builder.makeDrop(br->condition);
             if (auto* value = br->value) {
-              auto temp = builder.addVar(getFunction(), value->type);
-              list.back() = builder.makeLocalSet(temp, value);
-              list.push_back(drop);
-              list.push_back(builder.makeLocalGet(temp, value->type));
+              list.back() =
+                getResultOfFirst(value,
+                                 br->condition,
+                                 getFunction(),
+                                 getModule(),
+                                 passOptions);
             } else {
-              list.back() = drop;
+              list.back() = builder.makeDrop(br->condition);
             }
           }
         }
