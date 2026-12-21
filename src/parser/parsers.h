@@ -2083,12 +2083,12 @@ Result<> makeSIMDLoadStoreLane(Ctx& ctx,
                                const std::vector<Annotation>& annotations,
                                SIMDLoadStoreLaneOp op,
                                int bytes) {
-  auto reset = ctx.in.getPos();
+  auto initialLexer = ctx.in;
 
   auto retry = [&]() -> Result<> {
     // We failed to parse. Maybe the lane index was accidentally parsed as the
     // optional memory index. Try again without parsing a memory index.
-    WithPosition with(ctx, reset);
+    ctx.in = initialLexer;
     auto arg = memarg(ctx, bytes);
     CHECK_ERR(arg);
     auto lane = ctx.in.takeU8();
