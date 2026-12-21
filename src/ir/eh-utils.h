@@ -17,6 +17,8 @@
 #ifndef wasm_ir_eh_h
 #define wasm_ir_eh_h
 
+#include <unordered_set>
+
 #include "support/small_vector.h"
 #include "wasm.h"
 
@@ -65,6 +67,14 @@ Pop* findPop(Expression* expr);
 // might therefore have any number of pops. This function is primarily useful in
 // the validator - normally you should call findPop(), above.
 SmallVector<Pop*, 1> findPops(Expression* expr);
+
+// Returns true if the given heap type is `exn`/`noexn` or transitively
+// references them through child types. `seen` caches visited non-basic types.
+bool isExnHeapType(HeapType ht, std::unordered_set<HeapType>& seen);
+
+// Returns true if any component of `type` is a reference to an `exn`/`noexn`
+// heap type (directly or transitively).
+bool hasExnType(Type type, std::unordered_set<HeapType>& seen);
 
 } // namespace EHUtils
 

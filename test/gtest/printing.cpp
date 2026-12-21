@@ -52,15 +52,8 @@ TEST_F(PrintingTest, StackIRParams) {
         (local $x i32)
         (block $b (result i32)
           (loop $l
-            (try $t
-              (do
-                (try_table (catch_all $b)
-                  (br_if $l (local.get $p))
-                )
-              )
-              (catch_all
-                (nop)
-              )
+            (try_table (catch_all $b)
+              (br_if $l (local.get $p))
             )
           )
           (if (result i32)
@@ -114,13 +107,6 @@ TEST_F(PrintingTest, StackIRParams) {
         EXPECT_EQ(ss.str(), "loop $l (param i64)");
         break;
       }
-      case Expression::TryId: {
-        inst->params = Type::f32;
-        std::stringstream ss;
-        ss << *inst;
-        EXPECT_EQ(ss.str(), "try $t (param f32)");
-        break;
-      }
       case Expression::TryTableId: {
         inst->params = Type::i32;
         std::stringstream ss;
@@ -148,8 +134,50 @@ TEST_F(PrintingTest, StackIRParams) {
   EXPECT_TRUE(indexedTypes.indices.contains(Signature(structRef, Type::i32)));
   EXPECT_TRUE(indexedTypes.indices.contains(structType));
   EXPECT_TRUE(indexedTypes.indices.contains(Signature(Type::i64, Type::none)));
-  EXPECT_TRUE(indexedTypes.indices.contains(Signature(Type::f32, Type::none)));
   EXPECT_TRUE(indexedTypes.indices.contains(Signature(Type::i32, Type::none)));
   EXPECT_TRUE(indexedTypes.indices.contains(
     Signature(Type({Type::i32, Type::f64}), Type::i32)));
+}
+
+TEST_F(PrintingTest, StackIRParamsLegacyEH) {
+  auto moduleText = R"wasm(
+    (module
+      (func $f
+        (try $t
+          (do
+            (nop)
+          )
+          (catch_all
+            (nop)
+          )
+        )
+      )
+    )
+  )wasm";
+
+  Module wasm;
+  wasm.features = FeatureSet::All;
+  parseWast(wasm, moduleText);
+
+  PassOptions options;
+  ModuleStackIR moduleStackIR(wasm, options);
+  auto* func = wasm.getFunction("f");
+  auto* stackIR = moduleStackIR.getStackIROrNull(func);
+  ASSERT_NE(stackIR, nullptr);
+
+  for (auto* inst : *stackIR) {
+    if (!inst || !inst->isControlFlowBegin()) {
+      continue;
+    }
+    if (inst->origin->_id == Expression::TryId) {
+      inst->params = Type::f32;
+      std::stringstream ss;
+      ss << *inst;
+      EXPECT_EQ(ss.str(), "try $t (param f32)");
+    }
+  }
+
+  auto indexedTypes =
+    ModuleUtils::getOptimizedIndexedHeapTypes(wasm, &moduleStackIR);
+  EXPECT_TRUE(indexedTypes.indices.contains(Signature(Type::f32, Type::none)));
 }

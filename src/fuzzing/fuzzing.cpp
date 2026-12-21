@@ -413,6 +413,71 @@ void TranslateToFuzzReader::pickPasses(OptimizationOptions& options) {
 }
 
 void TranslateToFuzzReader::build() {
+  if (wasm.features.hasExceptionHandling()) {
+    bool hasLegacyEH = false;
+    bool hasStandardEHOrWide = false;
+    std::unordered_set<HeapType> seen;
+    for (auto& [ht, _] : wasm.typeIndices) {
+      if (EHUtils::isExnHeapType(ht, seen)) {
+        hasStandardEHOrWide = true;
+        break;
+      }
+    }
+    struct InitialScanner : public PostWalker<InitialScanner> {
+      bool& hasLegacyEH;
+      bool& hasStandardEHOrWide;
+      std::unordered_set<HeapType>& seen;
+      InitialScanner(bool& hasLegacyEH,
+                     bool& hasStandardEHOrWide,
+                     std::unordered_set<HeapType>& seen)
+        : hasLegacyEH(hasLegacyEH), hasStandardEHOrWide(hasStandardEHOrWide),
+          seen(seen) {}
+      void checkType(Type t) {
+        if (!hasStandardEHOrWide && EHUtils::hasExnType(t, seen)) {
+          hasStandardEHOrWide = true;
+        }
+      }
+      void visitTry(Try* curr) {
+        hasLegacyEH = true;
+        checkType(curr->type);
+      }
+      void visitRethrow(Rethrow*) { hasLegacyEH = true; }
+      void visitTryTable(TryTable* curr) {
+        hasStandardEHOrWide = true;
+        checkType(curr->type);
+      }
+      void visitThrowRef(ThrowRef*) { hasStandardEHOrWide = true; }
+      void visitWideIntAddSub(WideIntAddSub*) { hasStandardEHOrWide = true; }
+      void visitWideIntMul(WideIntMul*) { hasStandardEHOrWide = true; }
+      void visitRefTest(RefTest* curr) {
+        checkType(curr->castType);
+        checkType(curr->type);
+      }
+      void visitExpression(Expression* curr) { checkType(curr->type); }
+      void visitFunction(Function* curr) {
+        checkType(curr->getParams());
+        checkType(curr->getResults());
+        for (auto var : curr->vars) {
+          checkType(var);
+        }
+      }
+      void visitGlobal(Global* curr) { checkType(curr->type); }
+      void visitTable(Table* curr) { checkType(curr->type); }
+      void visitElementSegment(ElementSegment* curr) { checkType(curr->type); }
+      void visitTag(Tag* curr) {
+        checkType(curr->params());
+        checkType(curr->results());
+      }
+    };
+    InitialScanner(hasLegacyEH, hasStandardEHOrWide, seen).walkModule(&wasm);
+    if (hasLegacyEH) {
+      useLegacyEH = true;
+    } else if (hasStandardEHOrWide) {
+      useLegacyEH = false;
+    } else {
+      useLegacyEH = oneIn(2);
+    }
+  }
   if (fuzzParams.HANG_LIMIT > 0) {
     prepareHangLimitSupport();
   }
@@ -563,8 +628,12 @@ void TranslateToFuzzReader::setupHeapTypes() {
 
   // For GC, also generate random types.
   if (wasm.features.hasGC()) {
+    auto typeFeatures = wasm.features;
+    if (useLegacyEH) {
+      typeFeatures.disable(FeatureSet::ExceptionHandling);
+    }
     auto generator = HeapTypeGenerator::create(
-      random, wasm.features, upTo(fuzzParams.MAX_NEW_GC_TYPES));
+      random, typeFeatures, upTo(fuzzParams.MAX_NEW_GC_TYPES));
     auto result = generator.builder.build();
     if (auto* err = result.getError()) {
       Fatal() << "Failed to build heap types: " << err->reason << " at index "
@@ -712,8 +781,8 @@ void TranslateToFuzzReader::setupTables() {
     wasm.addElementSegment(std::move(segment));
   }
 
-  // When EH is enabled, set up an exnref table.
-  if (wasm.features.hasExceptionHandling()) {
+  // When standard EH is enabled, set up an exnref table.
+  if (wasm.features.hasExceptionHandling() && !useLegacyEH) {
     Type exnref = Type(HeapType::exn, Nullable);
     auto iter = std::ranges::find_if(
       wasm.tables, [&](auto& table) { return table->type == exnref; });
@@ -2898,8 +2967,8 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
            WeightedOption{&Self::makeBreak, Important},
            &Self::makeCall,
            &Self::makeCallIndirect)
-      .add(FeatureSet::ExceptionHandling, &Self::makeTry)
-      .add(FeatureSet::ExceptionHandling, &Self::makeTryTable)
+      .add(FeatureSet::ExceptionHandling,
+           useLegacyEH ? &Self::makeTry : &Self::makeTryTable)
       .add(FeatureSet::ReferenceTypes | FeatureSet::GC, &Self::makeCallRef)
       .add(FeatureSet::ReferenceTypes | FeatureSet::GC,
            WeightedOption{&Self::makeBrOn, Important});
@@ -2951,13 +3020,13 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
                 &Self::makeStringMeasure,
                 &Self::makeStringGet);
   }
-  if (type == Type::i64) {
+  if (type == Type::i64 && !useLegacyEH) {
     options.add(FeatureSet::WideArithmetic | FeatureSet::Multivalue,
                 &Self::makeWideIntExtract);
   }
   if (type.isTuple()) {
     options.add(FeatureSet::Multivalue, &Self::makeTupleMake);
-    if (type == Types::getI64Pair()) {
+    if (type == Types::getI64Pair() && !useLegacyEH) {
       // It is relatively rare to generate an i64 pair, so make sure we take
       // advantage of the VeryImportant opportunity to emit a wide arithmetic
       // instruction.
@@ -2974,7 +3043,7 @@ Expression* TranslateToFuzzReader::_makeConcrete(Type type) {
         if (heapType == HeapType::func) {
           options.add(FeatureSet::ReferenceTypes, &Self::makeTableGet);
         }
-        if (heapType == HeapType::exn) {
+        if (heapType == HeapType::exn && !useLegacyEH) {
           options.add(FeatureSet::ExceptionHandling, &Self::makeTableGet);
         }
       }
@@ -3054,8 +3123,8 @@ Expression* TranslateToFuzzReader::_makenone() {
     .add(FeatureSet::SIMD, &Self::makeSIMD)
     .add(FeatureSet::Atomics, &Self::makeAtomic)
     .add(FeatureSet::ReferenceTypes, &Self::makeTableSet)
-    .add(FeatureSet::ExceptionHandling, &Self::makeTry)
-    .add(FeatureSet::ExceptionHandling, &Self::makeTryTable)
+    .add(FeatureSet::ExceptionHandling,
+         useLegacyEH ? &Self::makeTry : &Self::makeTryTable)
     .add(FeatureSet::ExceptionHandling, &Self::makeImportThrowing)
     .add(FeatureSet::ReferenceTypes | FeatureSet::GC, &Self::makeCallRef)
     .add(FeatureSet::ReferenceTypes | FeatureSet::GC, &Self::makeStructSet)
@@ -3091,8 +3160,11 @@ Expression* TranslateToFuzzReader::_makeunreachable() {
          &Self::makeCallIndirect,
          &Self::makeSwitch,
          &Self::makeReturn)
-    .add(FeatureSet::ExceptionHandling, &Self::makeThrow, &Self::makeThrowRef)
+    .add(FeatureSet::ExceptionHandling, &Self::makeThrow)
     .add(FeatureSet::ReferenceTypes | FeatureSet::GC, &Self::makeCallRef);
+  if (!useLegacyEH) {
+    options.add(FeatureSet::ExceptionHandling, &Self::makeThrowRef);
+  }
   return (this->*pick(options))(Type::unreachable);
 }
 
@@ -6730,9 +6802,6 @@ Type TranslateToFuzzReader::getSingleConcreteType() {
                 .add(FeatureSet::ReferenceTypes,
                      Type(HeapType::func, Nullable),
                      Type(HeapType::ext, Nullable))
-                .add(FeatureSet::ExceptionHandling,
-                     // Type(HeapType::exn, NonNullable),
-                     Type(HeapType::exn, Nullable))
                 .add(FeatureSet::ReferenceTypes | FeatureSet::GC,
                      // Type(HeapType::func, NonNullable),
                      // Type(HeapType::ext, NonNullable),
@@ -6825,7 +6894,7 @@ Type TranslateToFuzzReader::getMVPType() {
 
 Type TranslateToFuzzReader::getTupleType() {
   // Give a significant chance to an i64 pair, for wide arithmetic.
-  if (wasm.features.hasWideArithmetic() && oneIn(5)) {
+  if (wasm.features.hasWideArithmetic() && !useLegacyEH && oneIn(5)) {
     return Types::getI64Pair();
   }
 

@@ -54,22 +54,6 @@
 
   (func $uses.second (param $array (ref $array))
     ;; Tags.
-    (try
-      (do)
-      (catch $foo
-        (drop
-          (pop f32)
-        )
-      )
-    )
-    (try
-      (do)
-      (catch $other
-        (drop
-          (pop f64)
-        )
-      )
-    )
     (drop
       (block $catch (result f32)
         (try_table (catch $foo $catch)

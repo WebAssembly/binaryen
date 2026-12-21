@@ -1,0 +1,19 @@
+(module
+  (tag $foo (param f32))
+  (tag $other (param f64))
+
+  (func $uses.second (export "uses.second")
+    (try
+      (do)
+      (catch $foo
+        (drop (pop f32))
+      )
+    )
+    (try
+      (do)
+      (catch $other
+        (drop (pop f64))
+      )
+    )
+  )
+)

@@ -2984,15 +2984,13 @@
 (module
  ;; CHECK:      (type $0 (func (result eqref)))
 
- ;; CHECK:      (type $1 (func (result eqref exnref)))
+ ;; CHECK:      (type $1 (func (param eqref)))
 
- ;; CHECK:      (type $2 (func (param eqref)))
+ ;; CHECK:      (type $2 (func (param i31ref)))
 
- ;; CHECK:      (type $3 (func (param i31ref)))
-
- ;; CHECK:      (tag $tag-eq (type $2) (param eqref))
+ ;; CHECK:      (tag $tag-eq (type $1) (param eqref))
  (tag $tag-eq (param eqref))
- ;; CHECK:      (tag $tag-i31 (type $3) (param i31ref))
+ ;; CHECK:      (tag $tag-i31 (type $2) (param i31ref))
  (tag $tag-i31 (param i31ref))
 
  ;; CHECK:      (func $try (type $0) (result eqref)
@@ -3056,8 +3054,19 @@
    (delegate 0)
   )
  )
+)
 
- ;; CHECK:      (func $try_table (type $0) (result eqref)
+(module
+ ;; CHECK:      (type $0 (func (result eqref exnref)))
+
+ ;; CHECK:      (type $1 (func (param i31ref)))
+
+ ;; CHECK:      (type $2 (func (result eqref)))
+
+ ;; CHECK:      (tag $tag-i31 (type $1) (param i31ref))
+ (tag $tag-i31 (param i31ref))
+
+ ;; CHECK:      (func $try_table (type $2) (result eqref)
  ;; CHECK-NEXT:  (local $x eqref)
  ;; CHECK-NEXT:  (block $catch (result eqref)
  ;; CHECK-NEXT:   (try_table (result eqref) (catch $tag-i31 $catch)
@@ -3075,10 +3084,10 @@
   )
  )
 
- ;; CHECK:      (func $try_table-tuple (type $1) (result eqref exnref)
+ ;; CHECK:      (func $try_table-tuple (type $0) (result eqref exnref)
  ;; CHECK-NEXT:  (local $t (tuple eqref exnref))
- ;; CHECK-NEXT:  (block $catch (type $1) (result eqref exnref)
- ;; CHECK-NEXT:   (try_table (type $1) (result eqref exnref) (catch_ref $tag-i31 $catch)
+ ;; CHECK-NEXT:  (block $catch (type $0) (result eqref exnref)
+ ;; CHECK-NEXT:   (try_table (type $0) (result eqref exnref) (catch_ref $tag-i31 $catch)
  ;; CHECK-NEXT:    (local.get $t)
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )

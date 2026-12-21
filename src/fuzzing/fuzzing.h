@@ -173,6 +173,11 @@ private:
   // Whether to avoid emitting invoker functions.
   bool noInvokes = false;
 
+  // When exception handling is enabled, whether this module uses legacy EH
+  // (`try`/`rethrow`/`delegate`) instead of standard EH (`try_table`,
+  // `throw_ref`, `exnref`/`noexn`) and wide arithmetic.
+  bool useLegacyEH = false;
+
   // An optional module to import from.
   std::optional<Module> importedModule;
 

@@ -17,11 +17,11 @@
  (rec
   ;; CHECK:      (type $void (sub (func)))
 
-  ;; CHECK:      (type $5 (func (result i32 i64)))
-
   ;; CHECK:      (type $a2 (array (mut f32)))
 
-  ;; CHECK:      (type $7 (func (param i32 i64)))
+  ;; CHECK:      (type $6 (func (param i32 i64)))
+
+  ;; CHECK:      (type $7 (func (result i32 i64)))
 
   ;; CHECK:      (type $a1 (array i64))
 
@@ -298,9 +298,9 @@
 
  ;; CHECK:      (import "mod" "f5" (func $fimport$0 (type $0)))
 
- ;; CHECK:      (import "mod" "imported-f" (func $fimport$1 (type $5) (result i32 i64)))
+ ;; CHECK:      (import "mod" "imported-f" (func $fimport$1 (type $7) (result i32 i64)))
 
- ;; CHECK:      (import "mod" "t0" (tag $imported (type $7) (param i32 i64)))
+ ;; CHECK:      (import "mod" "t0" (tag $imported (type $6) (param i32 i64)))
 
  ;; CHECK:      (import "mod" "t1" (tag $eimport$0 (type $0)))
 
@@ -405,7 +405,7 @@
  ;; CHECK:      (elem $passive-2 anyref (item (struct.new_default $s0)) (item (struct.new_default $s0)))
  (elem $passive-2 anyref (item struct.new $s0) (struct.new $s0))
 
- ;; CHECK:      (elem declare func $ref-func $table-fill $table-grow $table-set)
+ ;; CHECK:      (elem declare func $ref-func $struct-set-named $table-fill $table-grow $table-set)
  (elem declare func 0 1 2 3)
 
  (elem $declare-2 declare funcref (item ref.func 0) (ref.func 1) (item (ref.func 2)))
@@ -421,7 +421,7 @@
  ;; CHECK:      (tag $tag-i32 (type $19) (param i32))
  (tag $tag-i32 (param $x i32))
 
- ;; CHECK:      (tag $tag-pair (type $7) (param i32 i64))
+ ;; CHECK:      (tag $tag-pair (type $6) (param i32 i64))
  (tag $tag-pair (param i32 i64))
 
  ;; CHECK:      (tag $tag-pair-to-pair (type $21) (param i32 i64) (result i32 i64))
@@ -1855,571 +1855,6 @@
   )
  )
 
- ;; CHECK:      (func $try (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try
-  try
-   nop
-  end
- )
-
- ;; CHECK:      (func $try-catch (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-catch
-  try
-  catch $empty
-  end
- )
-
- ;; CHECK:      (func $try-catch-params (type $5) (result i32 i64)
- ;; CHECK-NEXT:  (try (type $5) (result i32 i64)
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (tuple.make 2
- ;; CHECK-NEXT:     (i32.const 0)
- ;; CHECK-NEXT:     (i64.const 1)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $tag-pair
- ;; CHECK-NEXT:    (pop (tuple i32 i64))
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-catch-params (result i32 i64)
-  try (result i32 i64)
-   i32.const 0
-   i64.const 1
-  catch $tag-pair
-  end
- )
-
- ;; CHECK:      (func $try-catch-pop (type $5) (result i32 i64)
- ;; CHECK-NEXT:  (try (type $5) (result i32 i64)
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (tuple.make 2
- ;; CHECK-NEXT:     (i32.const 0)
- ;; CHECK-NEXT:     (i64.const 1)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $tag-pair
- ;; CHECK-NEXT:    (pop (tuple i32 i64))
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-catch-pop (result i32 i64)
-  try (result i32 i64)
-   i32.const 0
-   i64.const 1
-  catch $tag-pair
-   pop (tuple i32 i64)
-  end
- )
-
- ;; CHECK:      (func $try-catch_all (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch_all
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-catch_all
-  try
-  catch_all
-  end
- )
-
- ;; CHECK:      (func $try-catch-catch_all (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $eimport$0
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch_all
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-catch-catch_all
-  try
-  catch $empty
-  catch 1
-  catch_all
-  end
- )
-
- ;; CHECK:      (func $try-delegate (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (delegate 0)
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate
-  try
-  delegate 0
- )
-
- ;; CHECK:      (func $try-delegate-nested-func-direct (type $0)
- ;; CHECK-NEXT:  (block $l
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (delegate 1)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-func-direct
-  block $l
-   try
-   delegate 1
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-func-indirect-index (type $0)
- ;; CHECK-NEXT:  (block $l
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (delegate 1)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-func-indirect-index
-  block $l
-   try
-   delegate 0
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-func-indirect-name (type $0)
- ;; CHECK-NEXT:  (block $l
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (delegate 1)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-func-indirect-name
-  block $l
-   try
-   delegate $l
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-try-direct-index (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (delegate $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-try-direct-index
-  try
-   block
-    try
-    delegate 1
-   end
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-try-direct-name (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (delegate $l)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-try-direct-name
-  try $l
-   block
-    try
-    delegate $l
-   end
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-try-indirect-index (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (delegate $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-try-indirect-index
-  try
-   block
-    try
-    delegate 0
-   end
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-try-indirect-name (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (block $l
- ;; CHECK-NEXT:     (try
- ;; CHECK-NEXT:      (do
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (delegate $label)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-try-indirect-name
-  try
-   block $l
-    try
-    delegate $l
-   end
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-try-shadowing (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (block $l0
- ;; CHECK-NEXT:     (try $l1
- ;; CHECK-NEXT:      (do
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (delegate $l)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-try-shadowing
-  try $l
-   block $l
-    try $l
-    delegate $l
-   end
-  end $l
- )
-
- ;; CHECK:      (func $try-delegate-nested-catch-shadowing (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (try $l0
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (catch $empty
- ;; CHECK-NEXT:      (try $l1
- ;; CHECK-NEXT:       (do
- ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (delegate $l)
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-catch-shadowing
-  try $l
-   try $l
-   catch $empty
-    try $l
-    ;; goes to the outermost try, not the middle one
-    delegate $l
-   end
-  end
- )
-
- ;; CHECK:      (func $try-delegate-nested-catch_all-shadowing (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (try $l0
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (catch_all
- ;; CHECK-NEXT:      (try $l1
- ;; CHECK-NEXT:       (do
- ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (delegate $l)
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-nested-catch_all-shadowing
-  try $l
-   try $l
-   catch_all
-    try $l
-    ;; goes to the outermost try, not the middle one
-    delegate $l
-   end
-  end
- )
-
- ;; CHECK:      (func $try-br-index (type $0)
- ;; CHECK-NEXT:  (block $label
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch $empty
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch_all
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-br-index
-  try
-   br 0
-  catch $empty
-   br 0
-  catch_all
-   br 0
-  end
- )
-
- ;; CHECK:      (func $try-br-name (type $0)
- ;; CHECK-NEXT:  (block $label
- ;; CHECK-NEXT:   (try $l
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch $empty
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch_all
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-br-name
-  try $l
-   br $l
-  catch $l $empty
-   br $l
-  catch_all $l
-   br $l
-  end $l
- )
-
- ;; CHECK:      (func $try-folded (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $eimport$0
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch_all
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:    (nop)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-folded
-  (try
-   (do
-    nop
-    (nop)
-   )
-   (catch $empty
-    (nop)
-    nop
-   )
-   (catch 1
-    nop
-    (nop)
-   )
-   (catch_all
-    (nop)
-    nop
-   )
-  )
- )
-
- ;; CHECK:      (func $try-delegate-folded (type $0)
- ;; CHECK-NEXT:  (try
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (delegate 0)
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-delegate-folded
-  (try
-   (do)
-   (delegate 0)
-  )
- )
-
- ;; CHECK:      (func $rethrow (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (rethrow $label)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow
-  try
-  catch $empty
-   rethrow 0
-  end
- )
-
- ;; CHECK:      (func $rethrow-named (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (rethrow $l)
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow-named
-  try $l
-  catch $empty
-   rethrow $l
-  end
- )
-
- ;; CHECK:      (func $rethrow-nested (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (catch $empty
- ;; CHECK-NEXT:      (rethrow $label)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow-nested
-  try
-  catch $empty
-   block
-    try
-    catch $empty
-     rethrow 2
-    end
-   end
-  end
- )
-
- ;; CHECK:      (func $rethrow-nested-named (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:     (catch $empty
- ;; CHECK-NEXT:      (rethrow $l)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow-nested-named
-  try $l
-  catch $empty
-   block
-    try
-    catch $empty
-     rethrow $l
-    end
-   end
-  end
- )
-
- ;; CHECK:      (func $rethrow-try-nested (type $0)
- ;; CHECK-NEXT:  (try $label
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:      (rethrow $label)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow-try-nested
-  try
-  catch $empty
-   block
-    try
-     ;; Same as before, but now the rethrow is in the inner try instead of the
-     ;; inner catch.
-     rethrow 2
-    end
-   end
-  end
- )
-
- ;; CHECK:      (func $rethrow-try-nested-named (type $0)
- ;; CHECK-NEXT:  (try $l
- ;; CHECK-NEXT:   (do
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (catch $empty
- ;; CHECK-NEXT:    (try
- ;; CHECK-NEXT:     (do
- ;; CHECK-NEXT:      (rethrow $l)
- ;; CHECK-NEXT:     )
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $rethrow-try-nested-named
-  try $l
-  catch $empty
-   block
-    try
-     rethrow $l
-    end
-   end
-  end
- )
-
  ;; CHECK:      (func $try-table (type $0)
  ;; CHECK-NEXT:  (try_table
  ;; CHECK-NEXT:   (nop)
@@ -2694,8 +2129,8 @@
   br 0
  )
 
- ;; CHECK:      (func $br-multivalue (type $5) (result i32 i64)
- ;; CHECK-NEXT:  (block $label (type $5) (result i32 i64)
+ ;; CHECK:      (func $br-multivalue (type $7) (result i32 i64)
+ ;; CHECK-NEXT:  (block $label (type $7) (result i32 i64)
  ;; CHECK-NEXT:   (br $label
  ;; CHECK-NEXT:    (tuple.make 2
  ;; CHECK-NEXT:     (i32.const 0)
@@ -2710,8 +2145,8 @@
   br 0
  )
 
- ;; CHECK:      (func $br-multivalue-drop (type $5) (result i32 i64)
- ;; CHECK-NEXT:  (block $label (type $5) (result i32 i64)
+ ;; CHECK:      (func $br-multivalue-drop (type $7) (result i32 i64)
+ ;; CHECK-NEXT:  (block $label (type $7) (result i32 i64)
  ;; CHECK-NEXT:   (drop
  ;; CHECK-NEXT:    (f32.const 0)
  ;; CHECK-NEXT:   )
@@ -2946,9 +2381,9 @@
   end
  )
 
- ;; CHECK:      (func $br-table-multivalue (type $5) (result i32 i64)
- ;; CHECK-NEXT:  (block $a (type $5) (result i32 i64)
- ;; CHECK-NEXT:   (block $b (type $5) (result i32 i64)
+ ;; CHECK:      (func $br-table-multivalue (type $7) (result i32 i64)
+ ;; CHECK-NEXT:  (block $a (type $7) (result i32 i64)
+ ;; CHECK-NEXT:   (block $b (type $7) (result i32 i64)
  ;; CHECK-NEXT:    (br_table $a $b
  ;; CHECK-NEXT:     (tuple.make 2
  ;; CHECK-NEXT:      (i32.const 42)
@@ -3131,7 +2566,7 @@
   drop
  )
 
- ;; CHECK:      (func $memory-grow (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $memory-grow (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (memory.grow $mimport$0
  ;; CHECK-NEXT:    (local.get $0)
@@ -3189,7 +2624,7 @@
   global.set $pair
  )
 
- ;; CHECK:      (func $load (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $load (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (i32.load $mimport$0 offset=42
  ;; CHECK-NEXT:    (local.get $0)
@@ -3235,7 +2670,7 @@
   unreachable
  )
 
- ;; CHECK:      (func $store (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $store (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (i32.store $mimport$0 offset=42 align=1
  ;; CHECK-NEXT:   (local.get $0)
  ;; CHECK-NEXT:   (i32.const 0)
@@ -3261,7 +2696,7 @@
   f32.store $mem-i64
  )
 
- ;; CHECK:      (func $atomic-rmw (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $atomic-rmw (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (i32.atomic.rmw16.add_u $mimport$0
  ;; CHECK-NEXT:    (local.get $0)
@@ -3286,7 +2721,7 @@
   drop
  )
 
- ;; CHECK:      (func $atomic-cmpxchg (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $atomic-cmpxchg (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (i32.atomic.rmw8.cmpxchg_u $mem
  ;; CHECK-NEXT:    (local.get $0)
@@ -3315,7 +2750,7 @@
   drop
  )
 
- ;; CHECK:      (func $atomic-wait (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $atomic-wait (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (memory.atomic.wait32 $mimport$0
  ;; CHECK-NEXT:    (local.get $0)
@@ -3344,7 +2779,7 @@
   drop
  )
 
- ;; CHECK:      (func $atomic-notify (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $atomic-notify (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (memory.atomic.notify $mimport$0 offset=8
  ;; CHECK-NEXT:    (local.get $0)
@@ -3471,7 +2906,7 @@
   i8x16.shl
  )
 
- ;; CHECK:      (func $simd-load (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $simd-load (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (drop
  ;; CHECK-NEXT:   (v128.load8x8_s $mimport$0 offset=8
  ;; CHECK-NEXT:    (local.get $0)
@@ -3587,7 +3022,7 @@
   memory.copy $mem-i64 5
  )
 
- ;; CHECK:      (func $memory-fill (type $7) (param $0 i32) (param $1 i64)
+ ;; CHECK:      (func $memory-fill (type $6) (param $0 i32) (param $1 i64)
  ;; CHECK-NEXT:  (memory.fill $mimport$0
  ;; CHECK-NEXT:   (local.get $0)
  ;; CHECK-NEXT:   (i32.const 1)
@@ -3693,7 +3128,7 @@
   return
  )
 
- ;; CHECK:      (func $return-multivalue (type $5) (result i32 i64)
+ ;; CHECK:      (func $return-multivalue (type $7) (result i32 i64)
  ;; CHECK-NEXT:  (return
  ;; CHECK-NEXT:   (call $return-multivalue)
  ;; CHECK-NEXT:  )
@@ -3718,7 +3153,7 @@
  ;; CHECK-NEXT:   (ref.func $ref-func)
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT:  (drop
- ;; CHECK-NEXT:   (ref.func $ref-func)
+ ;; CHECK-NEXT:   (ref.func $struct-set-named)
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )
  (func $ref-func
@@ -4992,7 +4427,7 @@
    cont.bind $cont-bind-before $simple-cont
  )
 
- ;; CHECK:      (func $suspend (type $5) (result i32 i64)
+ ;; CHECK:      (func $suspend (type $7) (result i32 i64)
  ;; CHECK-NEXT:  (suspend $tag-pair-to-pair
  ;; CHECK-NEXT:   (i32.const 123)
  ;; CHECK-NEXT:   (i64.const 456)
@@ -5212,52 +4647,6 @@
   else $l
    i32.const 1337
   end $l
- )
-
- ;; CHECK:      (func $try-br-catch-all-return (type $0)
- ;; CHECK-NEXT:  (block $label
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch_all
- ;; CHECK-NEXT:     (return)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-br-catch-all-return
-  (try
-   (do
-    (br 0)
-   )
-   (catch_all
-     (return)
-   )
-  )
- )
-
- ;; CHECK:      (func $try-br-catch-return (type $0)
- ;; CHECK-NEXT:  (block $label
- ;; CHECK-NEXT:   (try
- ;; CHECK-NEXT:    (do
- ;; CHECK-NEXT:     (br $label)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:    (catch $empty
- ;; CHECK-NEXT:     (return)
- ;; CHECK-NEXT:    )
- ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:  )
- ;; CHECK-NEXT: )
- (func $try-br-catch-return
-  (try
-   (do
-    (br 0)
-   )
-   (catch $empty
-     (return)
-   )
-  )
  )
 
  ;; CHECK:      (func $stacky-unreachable-fallback (type $0)

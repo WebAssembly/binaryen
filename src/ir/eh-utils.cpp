@@ -210,6 +210,30 @@ SmallVector<Pop*, 1> findPops(Expression* expr) {
   return pops;
 };
 
+bool isExnHeapType(HeapType ht, std::unordered_set<HeapType>& seen) {
+  if (ht.isBasic()) {
+    return ht == HeapType::exn || ht == HeapType::noexn;
+  }
+  if (!seen.insert(ht).second) {
+    return false;
+  }
+  for (auto child : ht.getTypeChildren()) {
+    if (child.isRef() && isExnHeapType(child.getHeapType(), seen)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool hasExnType(Type type, std::unordered_set<HeapType>& seen) {
+  for (auto t : type) {
+    if (t.isRef() && isExnHeapType(t.getHeapType(), seen)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace EHUtils
 
 } // namespace wasm

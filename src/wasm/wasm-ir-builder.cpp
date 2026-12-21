@@ -874,29 +874,72 @@ Result<> IRBuilder::visitFunctionStart(Function* func) {
   return Ok{};
 }
 
+Result<> IRBuilder::checkEHCompatibility() {
+  if (hasLegacyEH && hasWideArithmetic) {
+    return Err{"cannot mix legacy exception handling with wide arithmetic"};
+  }
+  if (hasLegacyEH && hasStandardEH) {
+    return Err{
+      "cannot mix legacy exception handling with standard exception handling"};
+  }
+  return Ok{};
+}
+
+Result<> IRBuilder::recordLegacyEH() {
+  hasLegacyEH = true;
+  return checkEHCompatibility();
+}
+
+Result<> IRBuilder::recordStandardEH() {
+  hasStandardEH = true;
+  return checkEHCompatibility();
+}
+
+Result<> IRBuilder::recordWideArithmetic() {
+  hasWideArithmetic = true;
+  return checkEHCompatibility();
+}
+
+Result<> IRBuilder::checkStandardEHType(Type type) {
+  if (!hasStandardEH && EHUtils::hasExnType(type, seenExnHeapTypes)) {
+    return recordStandardEH();
+  }
+  return Ok{};
+}
+
 Result<> IRBuilder::visitBlockStart(Block* curr, Type inputType) {
+  CHECK_ERR(checkStandardEHType(curr->type));
+  CHECK_ERR(checkStandardEHType(inputType));
   applyDebugLoc(curr);
   return pushScope(ScopeCtx::makeBlock(curr, inputType));
 }
 
 Result<> IRBuilder::visitIfStart(If* iff, Name label, Type inputType) {
+  CHECK_ERR(checkStandardEHType(iff->type));
+  CHECK_ERR(checkStandardEHType(inputType));
   applyDebugLoc(iff);
   CHECK_ERR(visitIf(iff));
   return pushScope(ScopeCtx::makeIf(iff, label, inputType));
 }
 
 Result<> IRBuilder::visitLoopStart(Loop* loop, Type inputType) {
+  CHECK_ERR(checkStandardEHType(loop->type));
+  CHECK_ERR(checkStandardEHType(inputType));
   applyDebugLoc(loop);
   return pushScope(ScopeCtx::makeLoop(loop, inputType));
 }
 
 Result<> IRBuilder::visitTryStart(Try* tryy, Name label, Type inputType) {
+  CHECK_ERR(recordLegacyEH());
+  CHECK_ERR(checkStandardEHType(tryy->type));
+  CHECK_ERR(checkStandardEHType(inputType));
   applyDebugLoc(tryy);
   return pushScope(ScopeCtx::makeTry(tryy, label, inputType));
 }
 
 Result<>
 IRBuilder::visitTryTableStart(TryTable* trytable, Name label, Type inputType) {
+  CHECK_ERR(recordStandardEH());
   applyDebugLoc(trytable);
   return pushScope(ScopeCtx::makeTryTable(trytable, label, inputType));
 }
@@ -1326,7 +1369,7 @@ Result<> IRBuilder::visitEnd() {
     tryy->name = scope.label;
     tryy->finalize(tryy->type);
     push(maybeWrapForLabel(tryy));
-  } else if (Try * tryy;
+  } else if (Try* tryy;
              (tryy = scope.getCatch()) || (tryy = scope.getCatchAll())) {
     auto index = scope.getIndex();
     setCatchBody(tryy, *expr, index);
@@ -1987,6 +2030,7 @@ Result<> IRBuilder::makeBinary(BinaryOp op) {
 }
 
 Result<> IRBuilder::makeWideIntAddSub(WideIntAddSubOp op) {
+  CHECK_ERR(recordWideArithmetic());
   WideIntAddSub curr;
   curr.op = op;
   CHECK_ERR(visitWideIntAddSub(&curr));
@@ -1996,6 +2040,7 @@ Result<> IRBuilder::makeWideIntAddSub(WideIntAddSubOp op) {
 }
 
 Result<> IRBuilder::makeWideIntMul(WideIntMulOp op) {
+  CHECK_ERR(recordWideArithmetic());
   WideIntMul curr;
   curr.op = op;
   CHECK_ERR(visitWideIntMul(&curr));
@@ -2004,6 +2049,9 @@ Result<> IRBuilder::makeWideIntMul(WideIntMulOp op) {
 }
 
 Result<> IRBuilder::makeSelect(std::optional<Type> type) {
+  if (type) {
+    CHECK_ERR(checkStandardEHType(*type));
+  }
   Select curr;
   CHECK_ERR(visitSelect(&curr));
   auto* built = builder.makeSelect(curr.condition, curr.ifTrue, curr.ifFalse);
@@ -2088,6 +2136,7 @@ Result<> IRBuilder::makePop(Type type) {
 }
 
 Result<> IRBuilder::makeRefNull(HeapType type) {
+  CHECK_ERR(checkStandardEHType(Type(type, Nullable)));
   push(builder.makeRefNull(type));
   return Ok{};
 }
@@ -2207,6 +2256,7 @@ Result<> IRBuilder::makeThrow(Name tag) {
 }
 
 Result<> IRBuilder::makeRethrow(Index label) {
+  CHECK_ERR(recordLegacyEH());
   // Rethrow references `Try` labels directly, just like `delegate`.
   auto name = getDelegateLabelName(label);
   CHECK_ERR(name);
@@ -2215,6 +2265,7 @@ Result<> IRBuilder::makeRethrow(Index label) {
 }
 
 Result<> IRBuilder::makeThrowRef() {
+  CHECK_ERR(recordStandardEH());
   ThrowRef curr;
   CHECK_ERR(visitThrowRef(&curr));
   push(builder.makeThrowRef(curr.exnref));
@@ -2291,6 +2342,7 @@ Result<> IRBuilder::makeCallRef(HeapType type,
 }
 
 Result<> IRBuilder::makeRefTest(Type type) {
+  CHECK_ERR(checkStandardEHType(type));
   RefTest curr;
   curr.castType = type;
   CHECK_ERR(visitRefTest(&curr));
@@ -2302,6 +2354,7 @@ Result<> IRBuilder::makeRefCast(Type type, bool isDesc) {
   if (!type.isCastable()) {
     return Err{"ref.cast cannot cast to invalid type"};
   }
+  CHECK_ERR(checkStandardEHType(type));
   std::optional<HeapType> descriptor;
   if (isDesc) {
     assert(type.isRef());

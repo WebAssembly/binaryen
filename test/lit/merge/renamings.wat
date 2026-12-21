@@ -139,24 +139,6 @@
   )
 
   ;; CHECK:      (func $uses (type $3) (param $array (ref $array))
-  ;; CHECK-NEXT:  (try
-  ;; CHECK-NEXT:   (do
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (catch $foo
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (pop i32)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (try
-  ;; CHECK-NEXT:   (do
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (catch $bar
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (pop i64)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (block $catch (result i32)
   ;; CHECK-NEXT:    (try_table (catch $foo $catch)
@@ -218,22 +200,6 @@
   ;; CHECK-NEXT: )
   (func $uses (param $array (ref $array))
     ;; Tags.
-    (try
-      (do)
-      (catch $foo
-        (drop
-          (pop i32)
-        )
-      )
-    )
-    (try
-      (do)
-      (catch $bar
-        (drop
-          (pop i64)
-        )
-      )
-    )
     (drop
       (block $catch (result i32)
         (try_table (catch $foo $catch)
@@ -319,24 +285,6 @@
 ;; CHECK-NEXT: )
 
 ;; CHECK:      (func $uses.second (type $3) (param $array (ref $array))
-;; CHECK-NEXT:  (try
-;; CHECK-NEXT:   (do
-;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (catch $foo_2
-;; CHECK-NEXT:    (drop
-;; CHECK-NEXT:     (pop f32)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:   )
-;; CHECK-NEXT:  )
-;; CHECK-NEXT:  (try
-;; CHECK-NEXT:   (do
-;; CHECK-NEXT:   )
-;; CHECK-NEXT:   (catch $other
-;; CHECK-NEXT:    (drop
-;; CHECK-NEXT:     (pop f64)
-;; CHECK-NEXT:    )
-;; CHECK-NEXT:   )
-;; CHECK-NEXT:  )
 ;; CHECK-NEXT:  (drop
 ;; CHECK-NEXT:   (block $catch (result f32)
 ;; CHECK-NEXT:    (try_table (catch $foo_2 $catch)

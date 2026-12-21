@@ -17,6 +17,7 @@
 #ifndef wasm_wasm_ir_builder_h
 #define wasm_wasm_ir_builder_h
 
+#include <unordered_set>
 #include <vector>
 
 #include "ir/names.h"
@@ -790,6 +791,17 @@ private:
                         const std::vector<Index>& scratch);
 
   void applyAnnotations(Expression* expr, const CodeAnnotation& annotation);
+
+  bool hasLegacyEH = false;
+  bool hasStandardEH = false;
+  bool hasWideArithmetic = false;
+  std::unordered_set<HeapType> seenExnHeapTypes;
+
+  Result<> checkEHCompatibility();
+  Result<> recordLegacyEH();
+  Result<> recordStandardEH();
+  Result<> recordWideArithmetic();
+  Result<> checkStandardEHType(Type type);
 
   void dump();
 };

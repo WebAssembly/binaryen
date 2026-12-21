@@ -79,6 +79,9 @@ struct ValidationInfo {
   bool quiet;
 
   std::atomic<bool> valid;
+  std::atomic<bool> hasLegacyEH{false};
+  std::atomic<bool> hasStandardEH{false};
+  std::atomic<bool> hasWideArithmetic{false};
 
   // a stream of error test for each function. we print in the right order at
   // the end, for deterministic output
@@ -327,6 +330,14 @@ struct FunctionValidator : public WalkerPass<PostWalker<FunctionValidator>> {
   // Binaryen IR requires that label names must be unique - IR generators must
   // ensure that
   std::unordered_set<Name> labelNames;
+  std::unordered_set<HeapType> seenExnHeapTypes;
+
+  void checkStandardEHType(Type type) {
+    if (!info.hasStandardEH.load(std::memory_order_relaxed) &&
+        EHUtils::hasExnType(type, seenExnHeapTypes)) {
+      info.hasStandardEH.store(true, std::memory_order_relaxed);
+    }
+  }
 
   void noteLabelName(Name name);
 
@@ -383,6 +394,7 @@ public:
   // override scan to add a pre and a post check task to all nodes
   static void scan(FunctionValidator* self, Expression** currp) {
     auto* curr = *currp;
+    self->checkStandardEHType(curr->type);
     // Treat 'Try' specially because we need to run visitPreCatch between the
     // try body and catch bodies
     if (curr->is<Try>()) {
@@ -2412,6 +2424,7 @@ void FunctionValidator::visitSelect(Select* curr) {
 }
 
 void FunctionValidator::visitWideIntAddSub(WideIntAddSub* curr) {
+  info.hasWideArithmetic.store(true, std::memory_order_relaxed);
   shouldBeTrue(getModule()->features.hasWideArithmetic(),
                curr,
                "i64.add128 / i64.sub128 require wide arithmetic "
@@ -2427,6 +2440,7 @@ void FunctionValidator::visitWideIntAddSub(WideIntAddSub* curr) {
 }
 
 void FunctionValidator::visitWideIntMul(WideIntMul* curr) {
+  info.hasWideArithmetic.store(true, std::memory_order_relaxed);
   shouldBeTrue(getModule()->features.hasWideArithmetic(),
                curr,
                "i64.mul_wide_s / i64.mul_wide_u require wide arithmetic "
@@ -2781,6 +2795,7 @@ void FunctionValidator::noteRethrow(Name name, Expression* curr) {
 }
 
 void FunctionValidator::visitTry(Try* curr) {
+  info.hasLegacyEH.store(true, std::memory_order_relaxed);
   shouldBeTrue(getModule()->features.hasExceptionHandling(),
                curr,
                "try requires exception-handling [--enable-exception-handling]");
@@ -2872,6 +2887,7 @@ void FunctionValidator::visitTry(Try* curr) {
 }
 
 void FunctionValidator::visitTryTable(TryTable* curr) {
+  info.hasStandardEH.store(true, std::memory_order_relaxed);
   shouldBeTrue(
     getModule()->features.hasExceptionHandling(),
     curr,
@@ -2984,6 +3000,7 @@ void FunctionValidator::visitThrow(Throw* curr) {
 }
 
 void FunctionValidator::visitRethrow(Rethrow* curr) {
+  info.hasLegacyEH.store(true, std::memory_order_relaxed);
   shouldBeTrue(
     getModule()->features.hasExceptionHandling(),
     curr,
@@ -3019,6 +3036,7 @@ void FunctionValidator::visitTupleMake(TupleMake* curr) {
 }
 
 void FunctionValidator::visitThrowRef(ThrowRef* curr) {
+  info.hasStandardEH.store(true, std::memory_order_relaxed);
   Type exnref = Type(HeapType::exn, Nullable);
   shouldBeSubType(curr->exnref->type,
                   exnref,
@@ -3107,6 +3125,7 @@ void FunctionValidator::visitI31Get(I31Get* curr) {
 }
 
 void FunctionValidator::visitRefTest(RefTest* curr) {
+  checkStandardEHType(curr->castType);
   shouldBeTrue(
     getModule()->features.hasGC(), curr, "ref.test requires gc [--enable-gc]");
 
@@ -4866,14 +4885,17 @@ void FunctionValidator::visitFunction(Function* curr) {
   // the reference types feature here.
   features |= (curr->type.getFeatures() & ~FeatureSet::ReferenceTypes);
   for (const auto& param : curr->getParams()) {
+    checkStandardEHType(param);
     features |= param.getFeatures();
     shouldBeTrue(param.isConcrete(), curr, "params must be concretely typed");
   }
   for (const auto& result : curr->getResults()) {
+    checkStandardEHType(result);
     features |= result.getFeatures();
     shouldBeTrue(result.isConcrete(), curr, "results must be concretely typed");
   }
   for (const auto& var : curr->vars) {
+    checkStandardEHType(var);
     features |= var.getFeatures();
   }
   shouldBeTrue(features.isSubsetOf(getModule()->features),
@@ -5522,6 +5544,62 @@ void validateFeatures(Module& module, ValidationInfo& info) {
     info.shouldBeTrue(module.features.hasReferenceTypes(),
                       module.features,
                       "--enable-gc requires --enable-reference-types");
+  }
+  if (info.hasLegacyEH.load(std::memory_order_relaxed)) {
+    if (info.hasWideArithmetic.load(std::memory_order_relaxed)) {
+      info.fail("cannot mix legacy exception handling with wide arithmetic",
+                module.features,
+                nullptr);
+    }
+    bool hasStandardEH = info.hasStandardEH.load(std::memory_order_relaxed);
+    if (!hasStandardEH) {
+      std::unordered_set<HeapType> seen;
+      for (auto& [ht, _] : module.typeIndices) {
+        if (EHUtils::isExnHeapType(ht, seen)) {
+          hasStandardEH = true;
+          break;
+        }
+      }
+      if (!hasStandardEH) {
+        for (auto& global : module.globals) {
+          if (EHUtils::hasExnType(global->type, seen)) {
+            hasStandardEH = true;
+            break;
+          }
+        }
+      }
+      if (!hasStandardEH) {
+        for (auto& table : module.tables) {
+          if (EHUtils::hasExnType(table->type, seen)) {
+            hasStandardEH = true;
+            break;
+          }
+        }
+      }
+      if (!hasStandardEH) {
+        for (auto& segment : module.elementSegments) {
+          if (EHUtils::hasExnType(segment->type, seen)) {
+            hasStandardEH = true;
+            break;
+          }
+        }
+      }
+      if (!hasStandardEH) {
+        for (auto& tag : module.tags) {
+          if (EHUtils::hasExnType(tag->params(), seen) ||
+              EHUtils::hasExnType(tag->results(), seen)) {
+            hasStandardEH = true;
+            break;
+          }
+        }
+      }
+    }
+    if (hasStandardEH) {
+      info.fail("cannot mix legacy exception handling with standard exception "
+                "handling",
+                module.features,
+                nullptr);
+    }
   }
 }
 

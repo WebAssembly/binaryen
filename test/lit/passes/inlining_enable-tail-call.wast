@@ -1758,13 +1758,21 @@
    )
   )
  )
+)
+
+(module
+ (func $callee (param $x i32) (result i32)
+  (local.get $x)
+ )
+ ;; CHECK:      (type $0 (func (result i32)))
+
  ;; CHECK:      (func $caller-try-table (result i32)
  ;; CHECK-NEXT:  (local $0 i32)
  ;; CHECK-NEXT:  (local $1 i32)
  ;; CHECK-NEXT:  (block $__original_body
  ;; CHECK-NEXT:   (return
  ;; CHECK-NEXT:    (block (result i32)
- ;; CHECK-NEXT:     (block $__inlined_func$callee$8 (result i32)
+ ;; CHECK-NEXT:     (block $__inlined_func$callee$1 (result i32)
  ;; CHECK-NEXT:      (local.set $1
  ;; CHECK-NEXT:       (block $catch (result i32)
  ;; CHECK-NEXT:        (block $on_e
@@ -1783,7 +1791,7 @@
  ;; CHECK-NEXT:    )
  ;; CHECK-NEXT:   )
  ;; CHECK-NEXT:  )
- ;; CHECK-NEXT:  (block $__inlined_func$callee$7 (result i32)
+ ;; CHECK-NEXT:  (block $__inlined_func$callee (result i32)
  ;; CHECK-NEXT:   (local.get $0)
  ;; CHECK-NEXT:  )
  ;; CHECK-NEXT: )

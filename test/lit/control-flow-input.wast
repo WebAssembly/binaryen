@@ -1203,18 +1203,4 @@
     delegate 0
   )
 
-  ;; CHECK:      (func $try-table (type $1) (result i32)
-  ;; CHECK-NEXT:  (local $scratch i32)
-  ;; CHECK-NEXT:  (local.set $scratch
-  ;; CHECK-NEXT:   (i32.const 0)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (try_table (result i32)
-  ;; CHECK-NEXT:   (local.get $scratch)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $try-table (result i32)
-    i32.const 0
-    try_table (param i32) (result i32)
-    end
-  )
 )

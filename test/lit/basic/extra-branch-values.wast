@@ -390,7 +390,7 @@
     end
   )
 
-  ;; CHECK:      (func $br_on_cast-one (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $br_on_cast-one (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch anyref)
   ;; CHECK-NEXT:  (local $scratch_3 i32)
   ;; CHECK-NEXT:  (local $scratch_4 i32)
@@ -1059,7 +1059,7 @@
   ;; CHECK-NEXT:  (local $scratch_5 (ref eq))
   ;; CHECK-NEXT:  (local $scratch_6 i32)
   ;; CHECK-NEXT:  (local $scratch_7 anyref)
-  ;; CHECK-NEXT:  (block $block (type $2) (result i32 anyref)
+  ;; CHECK-NEXT:  (block $block (type $1) (result i32 anyref)
   ;; CHECK-NEXT:   (local.set $scratch_7
   ;; CHECK-NEXT:    (block $block0 (result anyref)
   ;; CHECK-NEXT:     (local.set $scratch_3
@@ -1942,7 +1942,7 @@
   ;; CHECK-NEXT:  (loop $label2
   ;; CHECK-NEXT:   (block $label3
   ;; CHECK-NEXT:    (local.set $scratch_9
-  ;; CHECK-NEXT:     (block $label (type $2) (result i32 anyref)
+  ;; CHECK-NEXT:     (block $label (type $1) (result i32 anyref)
   ;; CHECK-NEXT:      (block $label1
   ;; CHECK-NEXT:       (local.set $scratch_8
   ;; CHECK-NEXT:        (block $label0 (result anyref)
@@ -2039,12 +2039,12 @@
   ;; CHECK-NEXT:  (local.set $scratch_3
   ;; CHECK-NEXT:   (local.get $1)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (loop $label2 (type $2) (result i32 anyref)
-  ;; CHECK-NEXT:   (block $label3 (type $2) (result i32 anyref)
+  ;; CHECK-NEXT:  (loop $label2 (type $1) (result i32 anyref)
+  ;; CHECK-NEXT:   (block $label3 (type $1) (result i32 anyref)
   ;; CHECK-NEXT:    (local.set $scratch_8
-  ;; CHECK-NEXT:     (block $label (type $2) (result i32 anyref)
+  ;; CHECK-NEXT:     (block $label (type $1) (result i32 anyref)
   ;; CHECK-NEXT:      (br $label3
-  ;; CHECK-NEXT:       (block $label1 (type $2) (result i32 anyref)
+  ;; CHECK-NEXT:       (block $label1 (type $1) (result i32 anyref)
   ;; CHECK-NEXT:        (local.set $scratch_7
   ;; CHECK-NEXT:         (block $label0 (result anyref)
   ;; CHECK-NEXT:          (local.set $scratch_4
@@ -2485,7 +2485,7 @@
    end
  )
 
-  ;; CHECK:      (func $try-catch (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $try-catch (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch anyref)
   ;; CHECK-NEXT:  (local $scratch_3 i32)
   ;; CHECK-NEXT:  (local $scratch_4 i32)
@@ -2582,7 +2582,7 @@
     end
   )
 
-  ;; CHECK:      (func $try-catch_all (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $try-catch_all (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch anyref)
   ;; CHECK-NEXT:  (local $scratch_3 i32)
   ;; CHECK-NEXT:  (local $scratch_4 i32)
@@ -2680,7 +2680,7 @@
     end
   )
 
-  ;; CHECK:      (func $try-delegate (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $try-delegate (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch anyref)
   ;; CHECK-NEXT:  (local $scratch_3 i32)
   ;; CHECK-NEXT:  (local $scratch_4 i32)
@@ -2765,7 +2765,7 @@
     delegate 0
   )
 
-  ;; CHECK:      (func $try-everything-params (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $try-everything-params (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local $scratch_3 anyref)
   ;; CHECK-NEXT:  (local $scratch_4 i32)
@@ -2889,163 +2889,7 @@
     end
   )
 
-  ;; CHECK:      (func $try_table (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
-  ;; CHECK-NEXT:  (local $scratch anyref)
-  ;; CHECK-NEXT:  (local $scratch_3 i32)
-  ;; CHECK-NEXT:  (local $scratch_4 i32)
-  ;; CHECK-NEXT:  (local $scratch_5 (ref any))
-  ;; CHECK-NEXT:  (local $scratch_6 eqref)
-  ;; CHECK-NEXT:  (block $label (type $0) (result i32 eqref)
-  ;; CHECK-NEXT:   (local.set $scratch_6
-  ;; CHECK-NEXT:    (block $label0 (result eqref)
-  ;; CHECK-NEXT:     (br $label
-  ;; CHECK-NEXT:      (try_table (type $0) (result i32 eqref)
-  ;; CHECK-NEXT:       (local.set $scratch_3
-  ;; CHECK-NEXT:        (block (result i32)
-  ;; CHECK-NEXT:         (local.set $scratch_4
-  ;; CHECK-NEXT:          (local.get $0)
-  ;; CHECK-NEXT:         )
-  ;; CHECK-NEXT:         (local.set $scratch
-  ;; CHECK-NEXT:          (local.get $1)
-  ;; CHECK-NEXT:         )
-  ;; CHECK-NEXT:         (local.get $scratch_4)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (local.set $scratch_5
-  ;; CHECK-NEXT:        (br_on_cast $label0 anyref eqref
-  ;; CHECK-NEXT:         (local.get $scratch)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (call $use-i32-any
-  ;; CHECK-NEXT:        (local.get $scratch_3)
-  ;; CHECK-NEXT:        (local.get $scratch_5)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (tuple.make 2
-  ;; CHECK-NEXT:        (i32.const 0)
-  ;; CHECK-NEXT:        (global.get $eqref)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (tuple.make 2
-  ;; CHECK-NEXT:    (local.get $scratch_3)
-  ;; CHECK-NEXT:    (local.get $scratch_6)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  ;; OPT_O:      (func $try_table (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
-  ;; OPT_O-NEXT:  (block $label (type $0) (result i32 eqref)
-  ;; OPT_O-NEXT:   (tuple.make 2
-  ;; OPT_O-NEXT:    (local.get $0)
-  ;; OPT_O-NEXT:    (block $label0 (result eqref)
-  ;; OPT_O-NEXT:     (br $label
-  ;; OPT_O-NEXT:      (try_table (type $0) (result i32 eqref)
-  ;; OPT_O-NEXT:       (call $use-i32-any
-  ;; OPT_O-NEXT:        (local.get $0)
-  ;; OPT_O-NEXT:        (br_on_cast $label0 anyref eqref
-  ;; OPT_O-NEXT:         (local.get $1)
-  ;; OPT_O-NEXT:        )
-  ;; OPT_O-NEXT:       )
-  ;; OPT_O-NEXT:       (tuple.make 2
-  ;; OPT_O-NEXT:        (i32.const 0)
-  ;; OPT_O-NEXT:        (global.get $eqref)
-  ;; OPT_O-NEXT:       )
-  ;; OPT_O-NEXT:      )
-  ;; OPT_O-NEXT:     )
-  ;; OPT_O-NEXT:    )
-  ;; OPT_O-NEXT:   )
-  ;; OPT_O-NEXT:  )
-  ;; OPT_O-NEXT: )
-  (func $try_table (export "try_table") (param i32 anyref) (result i32 eqref)
-    try_table (result i32 eqref)
-      local.get 0
-      local.get 1
-      br_on_cast 0 anyref eqref
-      call $use-i32-any
-      i32.const 0
-      global.get $eqref
-    end
-  )
-
-  ;; CHECK:      (func $try_table-params (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
-  ;; CHECK-NEXT:  (local $scratch i32)
-  ;; CHECK-NEXT:  (local $scratch_3 anyref)
-  ;; CHECK-NEXT:  (local $scratch_4 i32)
-  ;; CHECK-NEXT:  (local $scratch_5 (ref any))
-  ;; CHECK-NEXT:  (local $scratch_6 eqref)
-  ;; CHECK-NEXT:  (local.set $scratch
-  ;; CHECK-NEXT:   (local.get $0)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (block $label (type $0) (result i32 eqref)
-  ;; CHECK-NEXT:   (local.set $scratch_6
-  ;; CHECK-NEXT:    (block $label0 (result eqref)
-  ;; CHECK-NEXT:     (br $label
-  ;; CHECK-NEXT:      (try_table (type $0) (result i32 eqref)
-  ;; CHECK-NEXT:       (local.set $scratch_3
-  ;; CHECK-NEXT:        (local.get $1)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (local.set $scratch_4
-  ;; CHECK-NEXT:        (local.get $scratch)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (local.set $scratch_5
-  ;; CHECK-NEXT:        (br_on_cast $label0 anyref eqref
-  ;; CHECK-NEXT:         (local.get $scratch_3)
-  ;; CHECK-NEXT:        )
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (call $use-i32-any
-  ;; CHECK-NEXT:        (local.get $scratch_4)
-  ;; CHECK-NEXT:        (local.get $scratch_5)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:       (tuple.make 2
-  ;; CHECK-NEXT:        (i32.const 0)
-  ;; CHECK-NEXT:        (global.get $eq)
-  ;; CHECK-NEXT:       )
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (tuple.make 2
-  ;; CHECK-NEXT:    (local.get $scratch_4)
-  ;; CHECK-NEXT:    (local.get $scratch_6)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  ;; OPT_O:      (func $try_table-params (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
-  ;; OPT_O-NEXT:  (block $label (type $0) (result i32 eqref)
-  ;; OPT_O-NEXT:   (tuple.make 2
-  ;; OPT_O-NEXT:    (local.get $0)
-  ;; OPT_O-NEXT:    (block $label0 (result eqref)
-  ;; OPT_O-NEXT:     (br $label
-  ;; OPT_O-NEXT:      (try_table (type $3) (result i32 (ref eq))
-  ;; OPT_O-NEXT:       (call $use-i32-any
-  ;; OPT_O-NEXT:        (local.get $0)
-  ;; OPT_O-NEXT:        (br_on_cast $label0 anyref eqref
-  ;; OPT_O-NEXT:         (local.get $1)
-  ;; OPT_O-NEXT:        )
-  ;; OPT_O-NEXT:       )
-  ;; OPT_O-NEXT:       (tuple.make 2
-  ;; OPT_O-NEXT:        (i32.const 0)
-  ;; OPT_O-NEXT:        (global.get $eq)
-  ;; OPT_O-NEXT:       )
-  ;; OPT_O-NEXT:      )
-  ;; OPT_O-NEXT:     )
-  ;; OPT_O-NEXT:    )
-  ;; OPT_O-NEXT:   )
-  ;; OPT_O-NEXT:  )
-  ;; OPT_O-NEXT: )
-  (func $try_table-params (export "try_table-params") (param i32 anyref) (result i32 eqref)
-    local.get 0
-    try_table (param i32) (result i32 eqref)
-      local.get 1
-      br_on_cast 0 anyref eqref
-      call $use-i32-any
-      i32.const 0
-      global.get $eq
-    end
-  )
-
-  ;; CHECK:      (func $branch-to-func (type $1) (param $0 i32) (param $1 anyref) (result i32 eqref)
+  ;; CHECK:      (func $branch-to-func (type $2) (param $0 i32) (param $1 anyref) (result i32 eqref)
   ;; CHECK-NEXT:  (local $scratch anyref)
   ;; CHECK-NEXT:  (local $scratch_3 i32)
   ;; CHECK-NEXT:  (local $scratch_4 i32)

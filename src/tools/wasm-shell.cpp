@@ -20,7 +20,6 @@
 // interpreter, like assert_* calls, so it can run the spec test suite.
 //
 #include <memory>
-#include <unordered_set>
 
 #include "execution-results.h"
 #include "ir/element-utils.h"
@@ -33,127 +32,11 @@
 #include "support/result.h"
 #include "wasm-binary.h"
 #include "wasm-interpreter.h"
-#include "wasm-traversal.h"
 #include "wasm-validator.h"
 
 using namespace wasm;
 
 using namespace wasm::WATParser;
-
-namespace {
-
-struct LegacyEHUsage {
-  bool hasLegacyEH = false;
-  bool hasStandardEH = false;
-  bool hasWideArithmetic = false;
-};
-
-bool isExnHeapType(HeapType ht, std::unordered_set<HeapType>& seen) {
-  if (ht.isBasic()) {
-    return ht == HeapType::exn || ht == HeapType::noexn;
-  }
-  if (!seen.insert(ht).second) {
-    return false;
-  }
-  for (auto child : ht.getTypeChildren()) {
-    if (child.isRef() && isExnHeapType(child.getHeapType(), seen)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool hasExnType(Type type, std::unordered_set<HeapType>& seen) {
-  for (auto t : type) {
-    if (t.isRef() && isExnHeapType(t.getHeapType(), seen)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-LegacyEHUsage scanLegacyEHUsage(Module& wasm) {
-  LegacyEHUsage usage;
-  std::unordered_set<HeapType> seen;
-  for (auto& [ht, _] : wasm.typeIndices) {
-    if (isExnHeapType(ht, seen)) {
-      usage.hasStandardEH = true;
-      break;
-    }
-  }
-  struct Scanner : public PostWalker<Scanner> {
-    LegacyEHUsage& usage;
-    std::unordered_set<HeapType>& seen;
-    Scanner(LegacyEHUsage& usage, std::unordered_set<HeapType>& seen)
-      : usage(usage), seen(seen) {}
-    void checkType(Type t) {
-      if (!usage.hasStandardEH && hasExnType(t, seen)) {
-        usage.hasStandardEH = true;
-      }
-    }
-    void visitTry(Try* curr) {
-      usage.hasLegacyEH = true;
-      checkType(curr->type);
-    }
-    void visitRethrow(Rethrow*) { usage.hasLegacyEH = true; }
-    void visitTryTable(TryTable* curr) {
-      usage.hasStandardEH = true;
-      checkType(curr->type);
-    }
-    void visitThrowRef(ThrowRef*) { usage.hasStandardEH = true; }
-    void visitWideIntAddSub(WideIntAddSub*) { usage.hasWideArithmetic = true; }
-    void visitWideIntMul(WideIntMul*) { usage.hasWideArithmetic = true; }
-    void visitRefTest(RefTest* curr) {
-      checkType(curr->castType);
-      checkType(curr->type);
-    }
-    void visitExpression(Expression* curr) { checkType(curr->type); }
-    void visitFunction(Function* curr) {
-      checkType(curr->getParams());
-      checkType(curr->getResults());
-      for (auto var : curr->vars) {
-        checkType(var);
-      }
-    }
-    void visitGlobal(Global* curr) { checkType(curr->type); }
-    void visitTable(Table* curr) { checkType(curr->type); }
-    void visitElementSegment(ElementSegment* curr) { checkType(curr->type); }
-    void visitTag(Tag* curr) {
-      checkType(curr->params());
-      checkType(curr->results());
-    }
-  };
-  Scanner(usage, seen).walkModule(&wasm);
-  return usage;
-}
-
-LegacyEHUsage scanLegacyEHUsage(std::string_view text) {
-  LegacyEHUsage usage;
-  Lexer lexer(text);
-  while (!lexer.empty()) {
-    if (lexer.takeLParen() || lexer.takeRParen() || lexer.takeString() ||
-        lexer.takeID()) {
-      continue;
-    }
-    if (auto kw = lexer.takeKeyword()) {
-      if (*kw == "try" || *kw == "rethrow" || *kw == "delegate") {
-        usage.hasLegacyEH = true;
-      } else if (*kw == "try_table" || *kw == "throw_ref" || *kw == "exnref" ||
-                 *kw == "nullexnref" || *kw == "exn" || *kw == "noexn") {
-        usage.hasStandardEH = true;
-      } else if (*kw == "i64.add128" || *kw == "i64.sub128" ||
-                 *kw == "i64.mul_wide_s" || *kw == "i64.mul_wide_u") {
-        usage.hasWideArithmetic = true;
-      }
-      continue;
-    }
-    lexer.take(1);
-    lexer.advance();
-  }
-  return usage;
-}
-
-} // namespace
 
 struct Shell {
   // Keyed by module name.
@@ -225,8 +108,7 @@ struct Shell {
 
   Result<> doWait(Wait& wait) { return Ok{}; }
 
-  Result<std::shared_ptr<Module>> makeModule(WASTModule& mod,
-                                             LegacyEHUsage* usage = nullptr) {
+  Result<std::shared_ptr<Module>> makeModule(WASTModule& mod) {
     std::shared_ptr<Module> wasm;
     if (auto* quoted = std::get_if<QuotedModule>(&mod.module)) {
       wasm = std::make_shared<Module>();
@@ -234,14 +116,6 @@ struct Shell {
       switch (quoted->type) {
         case QuotedModuleType::Text: {
           CHECK_ERR(parseModule(*wasm, quoted->module));
-          auto scanned = scanLegacyEHUsage(quoted->module);
-          if (scanned.hasLegacyEH && scanned.hasWideArithmetic) {
-            return Err{"cannot mix legacy exception handling with wide "
-                       "arithmetic"};
-          }
-          if (usage) {
-            *usage = scanned;
-          }
           break;
         }
         case QuotedModuleType::Binary: {
@@ -255,26 +129,11 @@ struct Shell {
             p.dump(ss);
             return Err{ss.str()};
           }
-          auto scanned = scanLegacyEHUsage(*wasm);
-          if (scanned.hasLegacyEH && scanned.hasWideArithmetic) {
-            return Err{"cannot mix legacy exception handling with wide "
-                       "arithmetic"};
-          }
-          if (usage) {
-            *usage = scanned;
-          }
           break;
         }
       }
     } else if (auto* ptr = std::get_if<std::shared_ptr<Module>>(&mod.module)) {
       wasm = *ptr;
-      auto scanned = scanLegacyEHUsage(*wasm);
-      if (scanned.hasLegacyEH && scanned.hasWideArithmetic) {
-        return Err{"cannot mix legacy exception handling with wide arithmetic"};
-      }
-      if (usage) {
-        *usage = scanned;
-      }
     } else {
       WASM_UNREACHABLE("unexpected module kind");
     }
@@ -282,11 +141,7 @@ struct Shell {
     return wasm;
   }
 
-  Result<> validateModule(Module& wasm, const LegacyEHUsage& usage = {}) {
-    if (usage.hasLegacyEH && usage.hasStandardEH) {
-      return Err{"cannot mix legacy exception handling with standard exception "
-                 "handling"};
-    }
+  Result<> validateModule(Module& wasm) {
     if (!WasmValidator().validate(wasm)) {
       return Err{"failed validation"};
     }
@@ -342,12 +197,11 @@ struct Shell {
   }
 
   Result<> addModule(WASTModule& mod) {
-    LegacyEHUsage usage;
-    auto module = makeModule(mod, &usage);
+    auto module = makeModule(mod);
     CHECK_ERR(module);
 
     auto wasm = *module;
-    CHECK_ERR(validateModule(*wasm, usage));
+    CHECK_ERR(validateModule(*wasm));
 
     modules[wasm->name] = wasm;
     if (!mod.isDefinition) {
@@ -687,8 +541,7 @@ struct Shell {
   }
 
   Result<> assertModule(AssertModule& assn) {
-    LegacyEHUsage usage;
-    auto wasm = makeModule(assn.wasm, &usage);
+    auto wasm = makeModule(assn.wasm);
     if (const auto* err = wasm.getErr()) {
       if (assn.type == ModuleAssertionType::Malformed ||
           assn.type == ModuleAssertionType::Invalid) {
@@ -701,7 +554,7 @@ struct Shell {
       return Err{"expected malformed module"};
     }
 
-    auto valid = validateModule(**wasm, usage);
+    auto valid = validateModule(**wasm);
     if (auto* err = valid.getErr()) {
       if (assn.type == ModuleAssertionType::Invalid) {
         return Ok{};
