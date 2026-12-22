@@ -3974,8 +3974,8 @@ Module['getElementSegmentInfo'] = function(segment) {
   const getLength = ElementSegment['getLength'];
   return {
     'name': ElementSegment['getName'](segment),
-    'table': UTF8ToString(Module['_BinaryenElementSegmentGetTable'](segment)),
-    'offset': Module['_BinaryenElementSegmentGetOffset'](segment),
+    'table': ElementSegment['getTable'](segment),
+    'offset': ElementSegment['getOffset'](segment),
     'type': ElementSegment['getType'](segment),
     'expressions': getAllNested(segment, getLength, ElementSegment['getExpressionAt']),
     'data': getAllNested(segment, getLength, ElementSegment['getData'])

@@ -1365,6 +1365,11 @@ function test_tables() {
   const init = m.ref.null(binaryen.HeapType.func);
   m.addTable("tab", 1, 1);
   m.addElementSegment(null, "seg", binaryen.Type.funcref, [init], null);
+  const global = m.global.get("g", binaryen.Type.externref);
+  const typed = m.addElementSegment(null, "typed", binaryen.Type.externref, [global], null);
+  const info = binaryen.getElementSegmentInfo(typed);
+  assert(info.type === binaryen.Type.externref && info.table === null && info.offset === null);
+  assert(info.expressions[0] === global && info.data[0] === "");
   assert(binaryen.TableFill.getValue(m.table.fill("tab", zero, init, zero)) === init);
   const copy = m.table.copy(zero, zero, zero, "dest", "source");
   assert(binaryen.TableCopy.getDestTable(copy) === "dest");

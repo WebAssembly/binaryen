@@ -4575,7 +4575,8 @@ BinaryenElementSegmentGetOffset(BinaryenElementSegmentRef elem);
 // Gets the length of items in the segment
 BINARYEN_API BinaryenIndex
 BinaryenElementSegmentGetLength(BinaryenElementSegmentRef elem);
-// Gets the item at the specified index
+// Gets the function name at the specified index, or NULL if the
+// initializer is not a ref.func.
 BINARYEN_API const char*
 BinaryenElementSegmentGetData(BinaryenElementSegmentRef elem,
                               BinaryenIndex dataId);

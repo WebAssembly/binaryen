@@ -7278,13 +7278,10 @@ const char* BinaryenElementSegmentGetData(BinaryenElementSegmentRef elem,
   if (data.size() <= dataId) {
     Fatal() << "invalid segment data id.";
   }
-  if (data[dataId]->is<RefNull>()) {
-    return NULL;
-  } else if (auto* get = data[dataId]->dynCast<RefFunc>()) {
-    return get->func.str.data();
-  } else {
-    Fatal() << "invalid expression in segment data.";
+  if (auto* ref = data[dataId]->dynCast<RefFunc>()) {
+    return ref->func.str.data();
   }
+  return NULL;
 }
 BinaryenType BinaryenElementSegmentGetType(BinaryenElementSegmentRef elem) {
   return elem->type.getID();
