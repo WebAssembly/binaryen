@@ -2079,14 +2079,17 @@ BinaryenExpressionRef BinaryenStringNew(BinaryenModuleRef module,
   return static_cast<Expression*>(builder.makeStringNew(
     StringNewOp(op), (Expression*)ptr, (Expression*)start, (Expression*)end));
 }
+static Name stringFromWTF8(const char* str) {
+  assert(str);
+  std::stringstream wtf16;
+  [[maybe_unused]] bool valid = String::convertWTF8ToWTF16(wtf16, str);
+  assert(valid);
+  return wtf16.view();
+}
+
 BinaryenExpressionRef BinaryenStringConst(BinaryenModuleRef module,
                                           const char* name) {
-  // Re-encode from WTF-8 to WTF-16.
-  std::stringstream wtf16;
-  [[maybe_unused]] bool valid = String::convertWTF8ToWTF16(wtf16, name);
-  assert(valid);
-  return static_cast<Expression*>(
-    Builder(*(Module*)module).makeStringConst(wtf16.view()));
+  return Builder(*module).makeStringConst(stringFromWTF8(name));
 }
 BinaryenExpressionRef BinaryenStringMeasure(BinaryenModuleRef module,
                                             BinaryenOp op,
@@ -5330,16 +5333,16 @@ void BinaryenStringNewSetEnd(BinaryenExpressionRef expr,
 }
 // StringConst
 const char* BinaryenStringConstGetString(BinaryenExpressionRef expr) {
-  auto* expression = (Expression*)expr;
-  assert(expression->is<StringConst>());
-  return static_cast<StringConst*>(expression)->string.str.data();
+  auto str = expr->cast<StringConst>()->string.view();
+  std::stringstream wtf8;
+  [[maybe_unused]] bool valid = String::convertWTF16ToWTF8(wtf8, str);
+  assert(valid);
+  // Intern the result so the pointer stays valid after the stream is gone.
+  return IString(wtf8.view()).str.data();
 }
 void BinaryenStringConstSetString(BinaryenExpressionRef expr,
                                   const char* stringStr) {
-  auto* expression = (Expression*)expr;
-  assert(expression->is<StringConst>());
-  assert(stringStr);
-  static_cast<StringConst*>(expression)->string = stringStr;
+  expr->cast<StringConst>()->string = stringFromWTF8(stringStr);
 }
 // StringMeasure
 BinaryenOp BinaryenStringMeasureGetOp(BinaryenExpressionRef expr) {

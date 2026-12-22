@@ -1192,6 +1192,7 @@ BinaryenArrayInitElem(BinaryenModuleRef module,
                       BinaryenExpressionRef index,
                       BinaryenExpressionRef offset,
                       BinaryenExpressionRef size);
+// Constructs a string constant from a null-terminated WTF-8 string.
 BINARYEN_API BinaryenExpressionRef BinaryenStringConst(BinaryenModuleRef module,
                                                        const char* name);
 BINARYEN_API BinaryenExpressionRef BinaryenStringMeasure(
@@ -2930,8 +2931,10 @@ BINARYEN_API void BinaryenStringNewSetEnd(BinaryenExpressionRef expr,
 
 // StringConst
 
+// Returns a borrowed, null-terminated WTF-8 string.
 BINARYEN_API const char*
 BinaryenStringConstGetString(BinaryenExpressionRef expr);
+// Sets the contents from a null-terminated WTF-8 string.
 BINARYEN_API void BinaryenStringConstSetString(BinaryenExpressionRef expr,
                                                const char* stringStr);
 

@@ -2346,6 +2346,21 @@ void test_callref_and_types() {
   BinaryenModuleDispose(module);
 }
 
+void test_strings() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenExpressionRef str = BinaryenStringConst(module, "");
+  assert(!strcmp(BinaryenStringConstGetString(str), ""));
+
+  // WTF-8 with U+1F30E and a lone high surrogate
+  const char* text = "hello \xf0\x9f\x8c\x8e\xed\xa0\x80";
+  BinaryenStringConstSetString(str, text);
+  const char* result = BinaryenStringConstGetString(str);
+  assert(!strcmp(result, text));
+  BinaryenExpressionRef other = BinaryenStringConst(module, text);
+  assert(!strcmp(BinaryenStringConstGetString(other), text));
+  BinaryenModuleDispose(module);
+}
+
 void test_acquire_release_atomics() {
   BinaryenModuleRef module = BinaryenModuleCreate();
   BinaryenModuleSetFeatures(module, BinaryenFeatureAll());
@@ -2557,6 +2572,7 @@ int main() {
   test_func_opt();
   test_typebuilder();
   test_callref_and_types();
+  test_strings();
   test_acquire_release_atomics();
   test_relaxed_atomics();
   test_wide_arithmetic();
