@@ -1273,6 +1273,9 @@ function test_acquire_release_atomics() {
   binaryen.Load.setMemoryOrder(load, binaryen.MemoryOrder.acqrel);
   console.log("Load memory order: " + binaryen.Load.getMemoryOrder(load));
 
+  var load16 = module.i32.atomic.load16_u(0, makeInt32(0), "0", binaryen.MemoryOrder.acqrel);
+  assert(binaryen.Load.getMemoryOrder(load16) === binaryen.MemoryOrder.acqrel);
+
   var store = module.i32.store(0, 0, makeInt32(0), makeInt32(1), "0");
   binaryen.Store.setMemoryOrder(store, binaryen.MemoryOrder.acqrel);
   console.log("Store memory order: " + binaryen.Store.getMemoryOrder(store));
