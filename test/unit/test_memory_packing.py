@@ -45,8 +45,8 @@ class MemoryPackingTest(utils.BinaryenTestCase):
     def test_init_trap_does_not_write(self):
         # A memory.init that traps must not write any byte, also after
         # MemoryPacking splits it around a run of zeros. The memory is one
-        # 64 KiB page and the copy is 11 bytes, so dest 65525 ends exactly
-        # at the end of memory and dest 65526 is one byte out of bounds and
+        # 64 KiB page and the copy is 101 bytes, so dest 65435 ends exactly
+        # at the end of memory and dest 65436 is one byte out of bounds and
         # traps. "copy" stores 42 at dest before the memory.init, and "peek"
         # reads that byte afterwards. Both address types, a constant and a
         # computed destination, and zeros at the start or at the end of the
@@ -54,11 +54,11 @@ class MemoryPackingTest(utils.BinaryenTestCase):
         for address_type in ['i32', 'i64']:
             for dynamic_dest in [False, True]:
                 for zero_first in [False, True]:
-                    for dest in [65525, 65526]:
+                    for dest in [65435, 65436]:
                         with self.subTest(address_type=address_type,
                                           dynamic_dest=dynamic_dest,
                                           zero_first=zero_first, dest=dest):
-                            zeros = '\\00' * 10
+                            zeros = '\\00' * 100
                             data = zeros + 'A' if zero_first else 'A' + zeros
                             ptr = ('(call $dest)' if dynamic_dest else
                                    f'({address_type}.const {dest})')
@@ -72,21 +72,24 @@ class MemoryPackingTest(utils.BinaryenTestCase):
                                 (i32.store8 ({address_type}.const {dest})
                                   (i32.const 42))
                                 (memory.init $d {ptr}
-                                  (i32.const 0) (i32.const 11)))
+                                  (i32.const 0) (i32.const 101)))
                               (func (export "peek") (result i32)
                                 (i32.load8_u ({address_type}.const {dest}))))
                             '''
                             p = shared.run_process(
                                 shared.WASM_OPT + ['-all', '--memory-packing',
-                                                   '--fuzz-exec', '-o', os.devnull],
+                                                   '--fuzz-exec', '-S', '-o', '-'],
                                 input=module, check=False, capture_output=True)
                             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                            # The zeros became a memory.fill, so the pass did
+                            # split the segment.
+                            self.assertIn('(memory.fill', p.stdout)
                             # At the trapping dest the byte must still be the 42
                             # stored before the copy. At the in-bounds dest the
                             # copy overwrote it with the segment's first byte: 0
                             # when the zeros come first, else 'A' (65).
                             # --fuzz-exec runs the exports before and after
                             # optimizing, so the line must appear twice.
-                            expected = 42 if dest == 65526 else (0 if zero_first else 65)
+                            expected = 42 if dest == 65436 else (0 if zero_first else 65)
                             self.assertEqual(p.stdout.count(
                                 f'note result: peek => {expected}'), 2)

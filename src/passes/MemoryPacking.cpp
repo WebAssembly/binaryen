@@ -872,8 +872,9 @@ void MemoryPacking::createReplacements(Module* module,
     }
 
     // Check the full destination range before any split writes. Loading the
-    // last byte with an immediate offset also checks for address overflow.
-    if (end > ranges[firstRangeIdx].end) {
+    // last byte with an immediate offset also checks for address overflow. If
+    // traps never happen, there is nothing to check.
+    if (!getPassOptions().trapsNeverHappen && end > ranges[firstRangeIdx].end) {
       auto* memory = module->getMemory(init->memory);
       auto* constantDest = init->dest->dynCast<Const>();
       if (!constantDest || !provablyInBounds(*memory,

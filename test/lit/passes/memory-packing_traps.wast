@@ -83,3 +83,68 @@
   (memory $memory 1 2)
   (data $data "\00\00\00")
 )
+
+(module
+  ;; The memory.init is split around the zeros. It might trap, so we must check
+  ;; the full destination before writing anything (unless TrapsNeverHappen).
+  ;; CHECK:      (type $0 (func (param i32)))
+
+  ;; CHECK:      (memory $memory 1 1)
+  ;; TNH__:      (type $0 (func (param i32)))
+
+  ;; TNH__:      (memory $memory 1 1)
+  (memory $memory 1 1)
+  ;; CHECK:      (data $data "A")
+  ;; TNH__:      (data $data "A")
+  (data $data "A\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
+  ;; CHECK:      (func $init (type $0) (param $dest i32)
+  ;; CHECK-NEXT:  (local $1 i32)
+  ;; CHECK-NEXT:  (local.set $1
+  ;; CHECK-NEXT:   (local.get $dest)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.load8_u offset=30
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (memory.init $data
+  ;; CHECK-NEXT:   (local.get $1)
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (memory.fill
+  ;; CHECK-NEXT:   (i32.add
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:   (i32.const 30)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; TNH__:      (func $init (type $0) (param $dest i32)
+  ;; TNH__-NEXT:  (local $1 i32)
+  ;; TNH__-NEXT:  (local.set $1
+  ;; TNH__-NEXT:   (local.get $dest)
+  ;; TNH__-NEXT:  )
+  ;; TNH__-NEXT:  (memory.init $data
+  ;; TNH__-NEXT:   (local.get $1)
+  ;; TNH__-NEXT:   (i32.const 0)
+  ;; TNH__-NEXT:   (i32.const 1)
+  ;; TNH__-NEXT:  )
+  ;; TNH__-NEXT:  (memory.fill
+  ;; TNH__-NEXT:   (i32.add
+  ;; TNH__-NEXT:    (local.get $1)
+  ;; TNH__-NEXT:    (i32.const 1)
+  ;; TNH__-NEXT:   )
+  ;; TNH__-NEXT:   (i32.const 0)
+  ;; TNH__-NEXT:   (i32.const 30)
+  ;; TNH__-NEXT:  )
+  ;; TNH__-NEXT: )
+  (func $init (param $dest i32)
+    (memory.init $data
+      (local.get $dest)
+      (i32.const 0)
+      (i32.const 31)
+    )
+  )
+)
