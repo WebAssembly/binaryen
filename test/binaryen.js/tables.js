@@ -57,6 +57,7 @@ assert(tableRef.initial === tableMin);
 assert(tableRef.max === tableMax);
 assert(tableRef.type === binaryen.Type.funcref);
 assert(!tableRef.is64());
+assert(!("64" in tableRef));
 
 module.addTableImport("imported", "env", "table");
 const imported = binaryen.Table(module.getTable("imported"));

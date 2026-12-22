@@ -4332,7 +4332,7 @@ function deriveWrapperInstanceMembers(prototype, staticMembers) {
       // one argument, the `this` argument, e.g. `getChild(ptr, idx)` does not
       // trigger an accessor.
       let match;
-      if (member.length === 1 && (match = memberName.match(/^(get|is)/))) {
+      if (member.length === 1 && (match = memberName.match(/^(get|is)(?=[A-Z])/))) {
         const index = match[1].length;
         const propertyName = memberName.charAt(index).toLowerCase() + memberName.substring(index + 1);
         const setterIfAny = staticMembers["set" + memberName.substring(index)];
