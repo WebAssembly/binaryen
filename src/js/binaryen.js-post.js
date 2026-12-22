@@ -2843,7 +2843,7 @@ function wrapModule(module, self = {}) {
     return preserveStack(() => Module['_BinaryenRemoveExport'](module, strToStack(externalName)));
   };
   self['setMemory'] = function(initial, maximum, exportName, segments = [], shared = false, memory64 = false, internalName = null) {
-    // segments are assumed to be { passive: bool, offset: expression ref, data: array of 8-bit data }
+    // segments are assumed to be { name?: string, passive: bool, offset: expression ref, data: byte array or ArrayBuffer }
     return preserveStack(() => {
       const segmentsLen = segments.length;
       const names = new Array(segmentsLen);
@@ -2852,7 +2852,8 @@ function wrapModule(module, self = {}) {
       const passives = new Array(segmentsLen);
       const offsets = new Array(segmentsLen);
       for (let i = 0; i < segmentsLen; i++) {
-        const { name, data, offset, passive } = segments[i];
+        let { name, data, offset, passive } = segments[i];
+        if (data instanceof ArrayBuffer) data = new Uint8Array(data);
         names[i] = name ? strToStack(name) : null;
         datas[i] = _malloc(data.length);
         HEAP8.set(data, datas[i]);

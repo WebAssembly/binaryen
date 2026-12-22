@@ -1211,7 +1211,7 @@ function test_for_each() {
       name: expected_names[2],
       passive: expected_passive[2],
       offset: expected_offsets[2],
-      data: expected_data[2].split('').map(function(x) { return x.charCodeAt(0) })
+      data: Uint8Array.from(expected_data[2], x => x.charCodeAt(0)).buffer
     }
   ], false);
   assert(module.getDataSegment(expected_names[0]) !== 0);
