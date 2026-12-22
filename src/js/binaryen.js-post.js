@@ -3457,7 +3457,11 @@ function handleFatalError(func) {
       // Newer version of emscripten always throw CppException object but don't
       // always populate the `.message` field.
       // TODO: Set EXCEPTION_STACK_TRACES instead?
-      if (!e.message) {
+      if (Array.isArray(e.message)) {
+        // Workaround for Emscripten storing [type, message] here with Wasm EH
+        // and exception stack traces enabled.
+        e.message = e.message[1];
+      } else if (!e.message) {
         var [_, message] = getExceptionMessage(e);
         e.message = message;
       }
