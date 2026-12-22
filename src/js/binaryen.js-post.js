@@ -2614,7 +2614,7 @@ function wrapModule(module, self = {}) {
     },
     /** Gets a struct entry with an unpacked type at an index. */
     'get'(index, ref, type) {
-      return Module['_BinaryenStructGet'](module, index, ref, type);
+      return Module['_BinaryenStructGet'](module, index, ref, type, false);
     },
     /** Gets a struct entry with a signed packed type at an index. */
     'get_s'(index, ref, type) {
@@ -2663,7 +2663,7 @@ function wrapModule(module, self = {}) {
     },
     /** Gets an array entry with an unpacked type at an index. */
     'get'(ref, index, type) {
-      return Module['_BinaryenArrayGet'](module, ref, index, type);
+      return Module['_BinaryenArrayGet'](module, ref, index, type, false);
     },
     /** Gets an array entry with a signed packed type at an index. */
     'get_s'(ref, index, type) {
