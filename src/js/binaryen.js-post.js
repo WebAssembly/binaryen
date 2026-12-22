@@ -3059,7 +3059,7 @@ function wrapModule(module, self = {}) {
      * This instruction is constant and can be used in global variable initializers.
      */
     'const'(value) {
-      return preserveStack(() => Module['_BinaryenStringConst'](module, strToStack(value)));
+      return withWTF16(value, (ptr, size) => Module['_BinaryenStringConstWTF16'](module, ptr, size));
     },
     'measure_utf8'(ref) {
       return Module['_BinaryenStringMeasure'](module, Module['StringMeasureUTF8'], ref);

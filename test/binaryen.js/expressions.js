@@ -3773,6 +3773,17 @@ console.log("# CallRef");
 
 (function testStrings() {
   const module = new binaryen.Module();
+  for (const text of ["", "a\0b", "\ufeff🌎", "\ud800x\udc00", "x".repeat(100000)]) {
+    const expr = module.string.const(text);
+    const literal = binaryen.Expression(expr);
+    assert(literal instanceof binaryen.StringConst);
+    assert(literal.string === text);
+    literal.string = "replacement";
+    assert(binaryen.StringConst.getString(expr) === "replacement");
+    binaryen.StringConst.setString(expr, text);
+    assert(binaryen.getExpressionInfo(expr).string === text);
+  }
+
   const a = module.string.const("a");
   const b = module.string.const("b");
   const start = module.i32.const(0);

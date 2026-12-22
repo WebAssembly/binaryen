@@ -1481,6 +1481,14 @@ function test_strings() {
   const ext = m.ref.null(binaryen.HeapType.extern);
   assert(binaryen.StringTest.getRef(m.string.test(ext)) === ext);
   assert(binaryen.StringNew.getOp(m.string.from_char_code(m.i32.const(1))) === binaryen.StringNewFromCharCode);
+  const literal = "\0\ud800x\udc00🌎";
+  m.addFunction("literal", binaryen.Type.none, binaryen.Type.stringref, [], m.string.const(literal));
+  assert(m.validate());
+  const copy = binaryen.readBinary(m.emitBinary(), m.getFeatures());
+  assert(copy.validate());
+  const body = binaryen.Function.getBody(copy.getFunctionByIndex(0));
+  assert(binaryen.StringConst.getString(body) === literal);
+  copy.dispose();
   m.dispose();
 }
 
