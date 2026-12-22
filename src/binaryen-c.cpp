@@ -6008,7 +6008,7 @@ uint32_t BinaryenGetDataSegmentByteOffset(BinaryenModuleRef module,
   }
   if (auto* get = ((DataSegment*)segment)->offset->dynCast<GlobalGet>()) {
     Global* global = wasm->getGlobal(get->name);
-    if (globalOffset(global->init, ret)) {
+    if (global->init && globalOffset(global->init, ret)) {
       return ret;
     }
   }
