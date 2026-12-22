@@ -2576,14 +2576,14 @@ function wrapModule(module, self = {}) {
   }
 
   self['any'] = {
-    'convert_extern'() {
-      return Module['_BinaryenRefAsAnyConvertExtern']();
+    'convert_extern'(value) {
+      return Module['_BinaryenRefAs'](module, Module['RefAsAnyConvertExtern'], value);
     }
   };
 
   self['extern'] = {
-    'convert_any'() {
-      return Module['_BinaryenRefAsExternConvertAny']();
+    'convert_any'(value) {
+      return Module['_BinaryenRefAs'](module, Module['RefAsExternConvertAny'], value);
     }
   };
 
@@ -4900,9 +4900,6 @@ Module['RefCast'] = makeExpressionWrapper(Module['_BinaryenRefCastId'](), {
     Module['_BinaryenRefCastSetRef'](expr, ref);
   }
 });
-
-// TODO: any.convert_extern
-// TODO: extern.convert_any
 
 Module['BrOn'] = makeExpressionWrapper(Module['_BinaryenBrOnId'](), {
   'getOp'(expr) {

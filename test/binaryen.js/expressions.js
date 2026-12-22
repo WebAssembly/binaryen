@@ -2039,7 +2039,22 @@ console.log("# RefAs");
     "(ref.as_non_null\n (local.get $2)\n)\n"
   );
 
-  // TODO: extern.convert_any and any.convert_extern
+  const any = module.any.convert_extern(externref);
+  assertDeepEqual(binaryen.getExpressionInfo(any), {
+    id: binaryen.RefAsId,
+    op: binaryen.Operations.RefAsAnyConvertExtern,
+    type: binaryen.Type.anyref,
+    value: externref,
+  });
+  const external = module.extern.convert_any(any);
+  assertDeepEqual(binaryen.getExpressionInfo(external), {
+    id: binaryen.RefAsId,
+    op: binaryen.Operations.RefAsExternConvertAny,
+    type: binaryen.Type.externref,
+    value: any,
+  });
+  assert(binaryen.Expression(external).toText() ===
+         "(extern.convert_any\n (any.convert_extern\n  (local.get $3)\n )\n)\n");
 
   module.dispose();
 })();
