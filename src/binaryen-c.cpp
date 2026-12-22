@@ -7988,7 +7988,7 @@ BinaryenHeapType BinaryenFunctionGetType(BinaryenFunctionRef func) {
   return ((Function*)func)->type.getHeapType().getID();
 }
 void BinaryenFunctionSetType(BinaryenFunctionRef func, BinaryenHeapType type) {
-  ((Function*)func)->type = Type(HeapType(type), NonNullable, Exact);
+  func->type = func->type.with(HeapType(type));
 }
 void BinaryenFunctionOptimize(BinaryenFunctionRef func,
                               BinaryenModuleRef module) {

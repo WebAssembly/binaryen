@@ -84,4 +84,11 @@ assert(theFunc.addVar(binaryen.Type.i64) === 4);
 assert(theFunc.numVars === 3 && theFunc.getVar(2) === binaryen.Type.i64);
 assert(theFunc.numLocals === 5);
 
+// Setting the type of an import must preserve its exactness.
+module.addFunctionImport("imported", "env", "f", binaryen.Type.none, binaryen.Type.none);
+const imported = binaryen.Function(module.getFunction("imported"));
+assert(imported.module === "env" && imported.base === "f");
+imported.type = imported.type;
+assert(module.validate());
+
 module.dispose();
