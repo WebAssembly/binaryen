@@ -22,6 +22,7 @@
 // startup later.
 //
 
+#include <algorithm>
 #include <memory>
 
 #include "asmjs/shared-constants.h"
@@ -153,6 +154,8 @@ private:
 
 class EvallingModuleRunner : public ModuleRunnerBase<EvallingModuleRunner> {
 public:
+  static constexpr bool canAccessImportedMemory = false;
+
   EvallingModuleRunner(
     Module& wasm,
     ExternalInterface* externalInterface,
@@ -225,10 +228,10 @@ public:
   }
 };
 
-// Build an artificial `env` module based on a module's imports, so that the
-// interpreter can use correct object instances. It initializes usable global
-// imports, and fills the rest with fake values since those are dangerous to
-// use. we will fail if dangerous globals are used.
+// Build an artificial `env` module with stubs matching the imported function
+// signatures. The stubs trap if called because the real functions are supplied
+// at runtime. EvallingImportResolver supplies stub globals separately, and
+// EvallingModuleRunner rejects reads from them.
 std::unique_ptr<Module> buildEnvModule(Module& wasm) {
   auto env = std::make_unique<Module>();
   env->name = "env";
@@ -243,17 +246,6 @@ std::unique_ptr<Module> buildEnvModule(Module& wasm) {
       copied->body = builder.makeUnreachable();
       env->addExport(
         builder.makeExport(func->base, copied->name, ExternalKind::Function));
-    }
-  });
-
-  // create an exported memory with the same initial and max size
-  ModuleUtils::iterImportedMemories(wasm, [&](Memory* memory) {
-    if (memory->module == env->name) {
-      auto* copied = ModuleUtils::copyMemory(memory, *env);
-      copied->module = Name();
-      copied->base = Name();
-      env->addExport(Builder(*env).makeExport(
-        memory->base, copied->name, ExternalKind::Memory));
     }
   });
 
@@ -486,7 +478,10 @@ private:
   // TODO: handle unaligned too, see shell-interface
   void* getMemory(Address address, Name memoryName, size_t size) {
     auto it = memories.find(memoryName);
-    assert(it != memories.end());
+    if (it == memories.end()) {
+      // Host functions such as WASI args_sizes_get access memory directly.
+      throw FailToEvalException("access to imported memory");
+    }
     auto& memory = it->second;
     // resize the memory buffer as needed.
     auto max = address + size;
@@ -1501,6 +1496,15 @@ void evalCtors(Module& wasm,
 }
 
 static bool canEval(Module& wasm) {
+  // Leave active segments on imported memory at their original offsets.
+  // Flattening can zero bytes in host memory outside those segments.
+  // Passive segments are still unsupported because we do not serialize drops.
+  if (wasm.memories.size() == 1 && wasm.memories[0]->imported() &&
+      std::all_of(wasm.dataSegments.begin(),
+                  wasm.dataSegments.end(),
+                  [](const auto& segment) { return segment->isActive(); })) {
+    return true;
+  }
   // Check if we can flatten memory. We need to do so currently because of how
   // we assume memory is simple and flat. TODO
   if (!MemoryUtils::flatten(wasm)) {
