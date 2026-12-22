@@ -82,9 +82,17 @@ void Thread::work(std::function<ThreadWorkState()> doWork_) {
     std::lock_guard<std::mutex> lock(mutex);
     // notify the thread that it can do some work
     doWork = doWork_;
+    exception = nullptr;
     condition.notify_one();
     DEBUG_THREAD("work sent\n");
   }
+}
+
+std::exception_ptr Thread::takeException() {
+  std::lock_guard<std::mutex> lock(mutex);
+  auto ret = exception;
+  exception = nullptr;
+  return ret;
 }
 
 void Thread::mainLoop(void* self_) {
@@ -96,7 +104,14 @@ void Thread::mainLoop(void* self_) {
       if (self->doWork) {
         DEBUG_THREAD("doing work\n");
         // run tasks until they are all done
-        while (self->doWork() == ThreadWorkState::More) {
+        try {
+          while (self->doWork() == ThreadWorkState::More) {
+          }
+        } catch (...) {
+          // Do not let an exception escape a worker thread, which would call
+          // std::terminate(). Save it so that ThreadPool::work can rethrow it
+          // on the thread that called work().
+          self->exception = std::current_exception();
         }
         self->doWork = nullptr;
       } else if (self->done) {
@@ -230,6 +245,18 @@ void ThreadPool::work(
   DEBUG_POOL("main thread done waiting\n");
   DEBUG_POOL("running = false\n");
   running = false;
+  // Rethrow any exception thrown by a worker on the calling thread, so that
+  // callers can catch fatal errors and other exceptions.
+  std::exception_ptr exception;
+  for (auto& thread : threads) {
+    auto e = thread->takeException();
+    if (e && !exception) {
+      exception = e;
+    }
+  }
+  if (exception) {
+    std::rethrow_exception(exception);
+  }
   DEBUG_POOL("work() is done\n");
 }
 

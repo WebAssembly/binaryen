@@ -24,6 +24,7 @@
 #include <atomic>
 #include <cassert>
 #include <condition_variable>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -53,6 +54,8 @@ class Thread {
   std::condition_variable condition;
   bool done = false;
   std::function<ThreadWorkState()> doWork = nullptr;
+  // An exception thrown by doWork, if any, to be rethrown by the pool.
+  std::exception_ptr exception;
 
 public:
   Thread(ThreadPool* parent);
@@ -61,6 +64,9 @@ public:
   // Start to do work, calling doWork() until
   // it returns false.
   void work(std::function<ThreadWorkState()> doWork);
+
+  // Get and clear an exception thrown by doWork, if any.
+  std::exception_ptr takeException();
 
 private:
   static void mainLoop(void* self);
