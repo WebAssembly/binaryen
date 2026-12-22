@@ -27,6 +27,14 @@ var expInfo = binaryen.getExpressionInfo(funcInfo.body);
 console.log("getExpressionInfo(body)=" + JSON.stringify(cleanInfo(expInfo)));
 console.log(binaryen.emitText(funcInfo.body));
 
+const builder = new binaryen.TypeBuilder(1);
+builder.setSignatureType(0, binaryen.Type.i32, binaryen.Type.i32);
+const [signature] = builder.buildAndDispose();
+binaryen.Function(func).type = signature;
+assert(binaryen.Function.getType(func) === signature);
+assert(binaryen.Function.getParams(func) === binaryen.Type.i32);
+assert(module.validate());
+
 module.removeFunction("a-function");
 
 assert(module.validate());
@@ -71,5 +79,9 @@ assert((theFunc | 0) === func);
 assert(module.validate());
 
 console.log(module.emitText());
+
+assert(theFunc.addVar(binaryen.Type.i64) === 4);
+assert(theFunc.numVars === 3 && theFunc.getVar(2) === binaryen.Type.i64);
+assert(theFunc.numLocals === 5);
 
 module.dispose();

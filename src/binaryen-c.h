@@ -103,6 +103,7 @@ BINARYEN_API BinaryenType BinaryenTypeFloat64(void);
 BINARYEN_API BinaryenType BinaryenTypeVec128(void);
 BINARYEN_API BinaryenType BinaryenTypeFuncref(void);
 BINARYEN_API BinaryenType BinaryenTypeExternref(void);
+BINARYEN_API BinaryenType BinaryenTypeContref(void);
 BINARYEN_API BinaryenType BinaryenTypeAnyref(void);
 BINARYEN_API BinaryenType BinaryenTypeEqref(void);
 BINARYEN_API BinaryenType BinaryenTypeI31ref(void);
@@ -112,8 +113,11 @@ BINARYEN_API BinaryenType BinaryenTypeStringref(void);
 BINARYEN_API BinaryenType BinaryenTypeNullref(void);
 BINARYEN_API BinaryenType BinaryenTypeNullExternref(void);
 BINARYEN_API BinaryenType BinaryenTypeNullFuncref(void);
+BINARYEN_API BinaryenType BinaryenTypeNullContref(void);
 BINARYEN_API BinaryenType BinaryenTypeExnref(void);
 BINARYEN_API BinaryenType BinaryenTypeNullExnref(void);
+BINARYEN_API BinaryenType BinaryenTypeWaitqueueref(void);
+BINARYEN_API BinaryenType BinaryenTypeNullWaitqueueref(void);
 BINARYEN_API BinaryenType BinaryenTypeUnreachable(void);
 // Not a real type. Used as the last parameter to BinaryenBlock to let
 // the API figure out the type instead of providing one.
@@ -138,12 +142,23 @@ BINARYEN_API BinaryenPackedType BinaryenPackedTypeNotPacked(void);
 BINARYEN_API BinaryenPackedType BinaryenPackedTypeInt8(void);
 BINARYEN_API BinaryenPackedType BinaryenPackedTypeInt16(void);
 
+// Heap type kinds
+
+typedef uint32_t BinaryenHeapTypeKind;
+
+BINARYEN_API BinaryenHeapTypeKind BinaryenHeapTypeKindBasic(void);
+BINARYEN_API BinaryenHeapTypeKind BinaryenHeapTypeKindFunc(void);
+BINARYEN_API BinaryenHeapTypeKind BinaryenHeapTypeKindStruct(void);
+BINARYEN_API BinaryenHeapTypeKind BinaryenHeapTypeKindArray(void);
+BINARYEN_API BinaryenHeapTypeKind BinaryenHeapTypeKindCont(void);
+
 // Heap types
 
 typedef uintptr_t BinaryenHeapType;
 
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeExt(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeFunc(void);
+BINARYEN_API BinaryenHeapType BinaryenHeapTypeCont(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeAny(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeEq(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeI31(void);
@@ -153,18 +168,45 @@ BINARYEN_API BinaryenHeapType BinaryenHeapTypeString(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeNone(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeNoext(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeNofunc(void);
+BINARYEN_API BinaryenHeapType BinaryenHeapTypeNocont(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeExn(void);
 BINARYEN_API BinaryenHeapType BinaryenHeapTypeNoexn(void);
+BINARYEN_API BinaryenHeapType BinaryenHeapTypeWaitqueue(void);
+BINARYEN_API BinaryenHeapType BinaryenHeapTypeNowaitqueue(void);
 
+BINARYEN_API BinaryenHeapTypeKind
+BinaryenHeapTypeGetKind(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsBasic(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsSignature(BinaryenHeapType heapType);
+BINARYEN_API bool BinaryenHeapTypeIsContinuation(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsStruct(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsArray(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsBottom(BinaryenHeapType heapType);
 BINARYEN_API BinaryenHeapType
 BinaryenHeapTypeGetBottom(BinaryenHeapType heapType);
+BINARYEN_API bool BinaryenHeapTypeIsOpen(BinaryenHeapType heapType);
+BINARYEN_API bool BinaryenHeapTypeIsShared(BinaryenHeapType heapType);
+// Returns the shared version of a basic heap type.
+BINARYEN_API BinaryenHeapType
+BinaryenHeapTypeGetShared(BinaryenHeapType heapType);
 BINARYEN_API bool BinaryenHeapTypeIsSubType(BinaryenHeapType left,
                                             BinaryenHeapType right);
+// Returns the declared supertype, or 0 if absent.
+BINARYEN_API BinaryenHeapType
+BinaryenHeapTypeGetSuperType(BinaryenHeapType heapType);
+// Returns the declared descriptor type, or 0 if absent.
+BINARYEN_API BinaryenHeapType
+BinaryenHeapTypeGetDescriptor(BinaryenHeapType heapType);
+// Returns the described type, or 0 if absent.
+BINARYEN_API BinaryenHeapType
+BinaryenHeapTypeGetDescribed(BinaryenHeapType heapType);
+// Recursion group queries require a defined heap type.
+BINARYEN_API BinaryenIndex
+BinaryenHeapTypeGetRecGroupSize(BinaryenHeapType heapType);
+BINARYEN_API BinaryenIndex
+BinaryenHeapTypeGetRecGroupIndex(BinaryenHeapType heapType);
+BINARYEN_API BinaryenHeapType BinaryenHeapTypeGetRecGroupMember(
+  BinaryenHeapType heapType, BinaryenIndex index);
 BINARYEN_API BinaryenIndex
 BinaryenStructTypeGetNumFields(BinaryenHeapType heapType);
 BINARYEN_API BinaryenType
@@ -183,10 +225,19 @@ BinaryenSignatureTypeGetParams(BinaryenHeapType heapType);
 BINARYEN_API BinaryenType
 BinaryenSignatureTypeGetResults(BinaryenHeapType heapType);
 
+// Gets the function heap type of a continuation.
+BINARYEN_API BinaryenHeapType
+BinaryenContinuationTypeGetType(BinaryenHeapType heapType);
+
+BINARYEN_API bool BinaryenTypeIsRef(BinaryenType type);
 BINARYEN_API BinaryenHeapType BinaryenTypeGetHeapType(BinaryenType type);
 BINARYEN_API bool BinaryenTypeIsNullable(BinaryenType type);
+BINARYEN_API bool BinaryenTypeIsExact(BinaryenType type);
 BINARYEN_API BinaryenType BinaryenTypeFromHeapType(BinaryenHeapType heapType,
                                                    bool nullable);
+// Constructs an exact reference to a defined heap type.
+BINARYEN_API BinaryenType
+BinaryenTypeFromHeapTypeExact(BinaryenHeapType heapType, bool nullable);
 
 // Expression ids (call to get the value of each; you can cache them)
 
@@ -252,6 +303,7 @@ BINARYEN_API BinaryenFeatures BinaryenFeatureSharedEverything(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureFP16(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureBulkMemoryOpt(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureCallIndirectOverlong(void);
+BINARYEN_API BinaryenFeatures BinaryenFeatureCustomDescriptors(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureAcquireReleaseAtomics(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureMultibyte(void);
 BINARYEN_API BinaryenFeatures BinaryenFeatureCustomPageSizes(void);
@@ -474,6 +526,9 @@ BINARYEN_API BinaryenOp BinaryenReplaceLaneVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenSplatVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenExtractLaneVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenReplaceLaneVecI64x2(void);
+BINARYEN_API BinaryenOp BinaryenSplatVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenExtractLaneVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenReplaceLaneVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenSplatVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenExtractLaneVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenReplaceLaneVecF32x4(void);
@@ -516,6 +571,12 @@ BINARYEN_API BinaryenOp BinaryenLtSVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenGtSVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenLeSVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenGeSVecI64x2(void);
+BINARYEN_API BinaryenOp BinaryenEqVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenNeVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenLtVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenGtVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenLeVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenGeVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenEqVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenNeVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenLtVecF32x4(void);
@@ -543,6 +604,8 @@ BINARYEN_API BinaryenOp BinaryenRelaxedLaneselectI16x8(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedLaneselectI32x4(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedLaneselectI64x2(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedDotI8x16I7x16AddSToVecI32x4(void);
+BINARYEN_API BinaryenOp BinaryenMaddVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenNmaddVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenAnyTrueVec128(void);
 BINARYEN_API BinaryenOp BinaryenPopcntVecI8x16(void);
 BINARYEN_API BinaryenOp BinaryenAbsVecI8x16(void);
@@ -620,6 +683,21 @@ BINARYEN_API BinaryenOp BinaryenExtMulLowSVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenExtMulHighSVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenExtMulLowUVecI64x2(void);
 BINARYEN_API BinaryenOp BinaryenExtMulHighUVecI64x2(void);
+BINARYEN_API BinaryenOp BinaryenAbsVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenNegVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenSqrtVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenAddVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenSubVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenMulVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenDivVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenMinVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenMaxVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenPMinVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenPMaxVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenCeilVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenFloorVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenTruncVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenNearestVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenAbsVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenNegVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenSqrtVecF32x4(void);
@@ -654,6 +732,10 @@ BINARYEN_API BinaryenOp BinaryenExtAddPairwiseSVecI8x16ToI16x8(void);
 BINARYEN_API BinaryenOp BinaryenExtAddPairwiseUVecI8x16ToI16x8(void);
 BINARYEN_API BinaryenOp BinaryenExtAddPairwiseSVecI16x8ToI32x4(void);
 BINARYEN_API BinaryenOp BinaryenExtAddPairwiseUVecI16x8ToI32x4(void);
+BINARYEN_API BinaryenOp BinaryenTruncSatSVecF16x8ToVecI16x8(void);
+BINARYEN_API BinaryenOp BinaryenTruncSatUVecF16x8ToVecI16x8(void);
+BINARYEN_API BinaryenOp BinaryenConvertSVecI16x8ToVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenConvertUVecI16x8ToVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenTruncSatSVecF32x4ToVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenTruncSatUVecF32x4ToVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenConvertSVecI32x4ToVecF32x4(void);
@@ -701,6 +783,8 @@ BINARYEN_API BinaryenOp BinaryenTruncSatZeroUVecF64x2ToVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenDemoteZeroVecF64x2ToVecF32x4(void);
 BINARYEN_API BinaryenOp BinaryenPromoteLowVecF32x4ToVecF64x2(void);
 BINARYEN_API BinaryenOp BinaryenPromoteLowVecF16x8ToVecF32x4(void);
+BINARYEN_API BinaryenOp BinaryenDemoteZeroVecF32x4ToVecF16x8(void);
+BINARYEN_API BinaryenOp BinaryenDemoteZeroVecF64x2ToVecF16x8(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedTruncSVecF32x4ToVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedTruncUVecF32x4ToVecI32x4(void);
 BINARYEN_API BinaryenOp BinaryenRelaxedTruncZeroSVecF64x2ToVecI32x4(void);
@@ -722,9 +806,12 @@ BINARYEN_API BinaryenOp BinaryenBrOnNull(void);
 BINARYEN_API BinaryenOp BinaryenBrOnNonNull(void);
 BINARYEN_API BinaryenOp BinaryenBrOnCast(void);
 BINARYEN_API BinaryenOp BinaryenBrOnCastFail(void);
+BINARYEN_API BinaryenOp BinaryenBrOnCastDescEq(void);
+BINARYEN_API BinaryenOp BinaryenBrOnCastDescEqFail(void);
 BINARYEN_API BinaryenOp BinaryenStringNewLossyUTF8Array(void);
 BINARYEN_API BinaryenOp BinaryenStringNewWTF16Array(void);
 BINARYEN_API BinaryenOp BinaryenStringNewFromCodePoint(void);
+BINARYEN_API BinaryenOp BinaryenStringNewFromCharCode(void);
 BINARYEN_API BinaryenOp BinaryenStringMeasureUTF8(void);
 BINARYEN_API BinaryenOp BinaryenStringMeasureWTF16(void);
 BINARYEN_API BinaryenOp BinaryenStringEncodeLossyUTF8Array(void);
@@ -939,6 +1026,7 @@ BinaryenAtomicNotify(BinaryenModuleRef module,
                      const char* memoryName);
 BINARYEN_API BinaryenExpressionRef
 BinaryenAtomicFence(BinaryenModuleRef module, BinaryenMemoryOrder order);
+BINARYEN_API BinaryenExpressionRef BinaryenPause(BinaryenModuleRef module);
 BINARYEN_API BinaryenExpressionRef
 BinaryenSIMDExtract(BinaryenModuleRef module,
                     BinaryenOp op,
@@ -1031,6 +1119,28 @@ BinaryenTableGrow(BinaryenModuleRef module,
                   const char* name,
                   BinaryenExpressionRef value,
                   BinaryenExpressionRef delta);
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableFill(BinaryenModuleRef module,
+                  const char* table,
+                  BinaryenExpressionRef dest,
+                  BinaryenExpressionRef value,
+                  BinaryenExpressionRef size);
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableCopy(BinaryenModuleRef module,
+                  BinaryenExpressionRef dest,
+                  BinaryenExpressionRef source,
+                  BinaryenExpressionRef size,
+                  const char* destTable,
+                  const char* sourceTable);
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableInit(BinaryenModuleRef module,
+                  const char* segment,
+                  BinaryenExpressionRef dest,
+                  BinaryenExpressionRef offset,
+                  BinaryenExpressionRef size,
+                  const char* table);
+BINARYEN_API BinaryenExpressionRef BinaryenElemDrop(BinaryenModuleRef module,
+                                                    const char* segment);
 // Try: name can be NULL. delegateTarget should be NULL in try-catch.
 BINARYEN_API BinaryenExpressionRef
 BinaryenTry(BinaryenModuleRef module,
@@ -1068,6 +1178,8 @@ BINARYEN_API BinaryenExpressionRef BinaryenPop(BinaryenModuleRef module,
                                                BinaryenType type);
 BINARYEN_API BinaryenExpressionRef BinaryenRefI31(BinaryenModuleRef module,
                                                   BinaryenExpressionRef value);
+BINARYEN_API BinaryenExpressionRef
+BinaryenRefI31Shared(BinaryenModuleRef module, BinaryenExpressionRef value);
 BINARYEN_API BinaryenExpressionRef BinaryenI31Get(BinaryenModuleRef module,
                                                   BinaryenExpressionRef i31,
                                                   bool signed_);
@@ -1089,11 +1201,27 @@ BINARYEN_API BinaryenExpressionRef BinaryenRefTest(BinaryenModuleRef module,
 BINARYEN_API BinaryenExpressionRef BinaryenRefCast(BinaryenModuleRef module,
                                                    BinaryenExpressionRef ref,
                                                    BinaryenType type);
+// Builds ref.cast_desc_eq. The descriptor operand may have a nullable type.
+BINARYEN_API BinaryenExpressionRef
+BinaryenRefCastDesc(BinaryenModuleRef module,
+                    BinaryenExpressionRef ref,
+                    BinaryenExpressionRef desc,
+                    BinaryenType type);
+BINARYEN_API BinaryenExpressionRef
+BinaryenRefGetDesc(BinaryenModuleRef module, BinaryenExpressionRef ref);
 BINARYEN_API BinaryenExpressionRef BinaryenBrOn(BinaryenModuleRef module,
                                                 BinaryenOp op,
                                                 const char* name,
                                                 BinaryenExpressionRef ref,
                                                 BinaryenType castType);
+// Use BrOnCastDescEq or BrOnCastDescEqFail as the operation.
+BINARYEN_API BinaryenExpressionRef
+BinaryenBrOnWithDesc(BinaryenModuleRef module,
+                     BinaryenOp op,
+                     const char* name,
+                     BinaryenExpressionRef ref,
+                     BinaryenExpressionRef desc,
+                     BinaryenType castType);
 // Passing in null for |operands| (and 0 for |numOperands|) implies this is
 // struct.new_default.
 BINARYEN_API BinaryenExpressionRef
@@ -1101,6 +1229,13 @@ BinaryenStructNew(BinaryenModuleRef module,
                   BinaryenExpressionRef* operands,
                   BinaryenIndex numOperands,
                   BinaryenHeapType type);
+// Pass NULL operands and zero count for struct.new_default_desc.
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructNewDesc(BinaryenModuleRef module,
+                      BinaryenExpressionRef* operands,
+                      BinaryenIndex numOperands,
+                      BinaryenHeapType type,
+                      BinaryenExpressionRef desc);
 BINARYEN_API BinaryenExpressionRef BinaryenStructGet(BinaryenModuleRef module,
                                                      BinaryenIndex index,
                                                      BinaryenExpressionRef ref,
@@ -1111,6 +1246,20 @@ BinaryenStructSet(BinaryenModuleRef module,
                   BinaryenIndex index,
                   BinaryenExpressionRef ref,
                   BinaryenExpressionRef value);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructRMW(BinaryenModuleRef module,
+                  BinaryenOp op,
+                  BinaryenIndex index,
+                  BinaryenExpressionRef ref,
+                  BinaryenExpressionRef value,
+                  BinaryenMemoryOrder order);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructCmpxchg(BinaryenModuleRef module,
+                      BinaryenIndex index,
+                      BinaryenExpressionRef ref,
+                      BinaryenExpressionRef expected,
+                      BinaryenExpressionRef replacement,
+                      BinaryenMemoryOrder order);
 BINARYEN_API BinaryenExpressionRef
 BinaryenStructWait(BinaryenModuleRef module,
                    BinaryenExpressionRef ref,
@@ -1157,6 +1306,24 @@ BinaryenArraySet(BinaryenModuleRef module,
                  BinaryenExpressionRef ref,
                  BinaryenExpressionRef index,
                  BinaryenExpressionRef value);
+// As with load and store, zero alignment means the natural alignment.
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayLoad(BinaryenModuleRef module,
+                  uint32_t bytes,
+                  bool signed_,
+                  uint32_t offset,
+                  uint32_t align,
+                  BinaryenExpressionRef ref,
+                  BinaryenExpressionRef index,
+                  BinaryenType type);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayStore(BinaryenModuleRef module,
+                   uint32_t bytes,
+                   uint32_t offset,
+                   uint32_t align,
+                   BinaryenExpressionRef ref,
+                   BinaryenExpressionRef index,
+                   BinaryenExpressionRef value);
 BINARYEN_API BinaryenExpressionRef BinaryenArrayLen(BinaryenModuleRef module,
                                                     BinaryenExpressionRef ref);
 BINARYEN_API BinaryenExpressionRef
@@ -1192,9 +1359,26 @@ BinaryenArrayInitElem(BinaryenModuleRef module,
                       BinaryenExpressionRef index,
                       BinaryenExpressionRef offset,
                       BinaryenExpressionRef size);
+BINARYEN_API BinaryenExpressionRef BinaryenArrayRMW(BinaryenModuleRef module,
+                                                    BinaryenOp op,
+                                                    BinaryenExpressionRef ref,
+                                                    BinaryenExpressionRef index,
+                                                    BinaryenExpressionRef value,
+                                                    BinaryenMemoryOrder order);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayCmpxchg(BinaryenModuleRef module,
+                     BinaryenExpressionRef ref,
+                     BinaryenExpressionRef index,
+                     BinaryenExpressionRef expected,
+                     BinaryenExpressionRef replacement,
+                     BinaryenMemoryOrder order);
 // Constructs a string constant from a null-terminated WTF-8 string.
 BINARYEN_API BinaryenExpressionRef BinaryenStringConst(BinaryenModuleRef module,
                                                        const char* name);
+// Takes little-endian WTF-16 bytes, including embedded nulls. The byte length
+// must be even. The data may be NULL for an empty string.
+BINARYEN_API BinaryenExpressionRef BinaryenStringConstWTF16(
+  BinaryenModuleRef module, const char* data, BinaryenIndex byteLength);
 BINARYEN_API BinaryenExpressionRef BinaryenStringMeasure(
   BinaryenModuleRef module, BinaryenOp op, BinaryenExpressionRef ref);
 BINARYEN_API BinaryenExpressionRef
@@ -1213,30 +1397,61 @@ BinaryenStringEq(BinaryenModuleRef module,
                  BinaryenExpressionRef left,
                  BinaryenExpressionRef right);
 BINARYEN_API BinaryenExpressionRef
-BinaryenStringWTF8Advance(BinaryenModuleRef module,
-                          BinaryenExpressionRef ref,
-                          BinaryenExpressionRef pos,
-                          BinaryenExpressionRef bytes);
+BinaryenStringTest(BinaryenModuleRef module, BinaryenExpressionRef ref);
 BINARYEN_API BinaryenExpressionRef
 BinaryenStringWTF16Get(BinaryenModuleRef module,
                        BinaryenExpressionRef ref,
                        BinaryenExpressionRef pos);
 BINARYEN_API BinaryenExpressionRef
-BinaryenStringIterNext(BinaryenModuleRef module, BinaryenExpressionRef ref);
-BINARYEN_API BinaryenExpressionRef
-BinaryenStringIterMove(BinaryenModuleRef module,
-                       BinaryenOp op,
-                       BinaryenExpressionRef ref,
-                       BinaryenExpressionRef num);
-BINARYEN_API BinaryenExpressionRef
 BinaryenStringSliceWTF(BinaryenModuleRef module,
                        BinaryenExpressionRef ref,
                        BinaryenExpressionRef start,
                        BinaryenExpressionRef end);
+
+BINARYEN_API BinaryenExpressionRef BinaryenContNew(BinaryenModuleRef module,
+                                                   BinaryenHeapType type,
+                                                   BinaryenExpressionRef func);
 BINARYEN_API BinaryenExpressionRef
-BinaryenStringSliceIter(BinaryenModuleRef module,
-                        BinaryenExpressionRef ref,
-                        BinaryenExpressionRef num);
+BinaryenContBind(BinaryenModuleRef module,
+                 BinaryenHeapType type,
+                 BinaryenExpressionRef cont,
+                 BinaryenExpressionRef* operands,
+                 BinaryenIndex numOperands);
+BINARYEN_API BinaryenExpressionRef
+BinaryenSuspend(BinaryenModuleRef module,
+                const char* tag,
+                BinaryenExpressionRef* operands,
+                BinaryenIndex numOperands);
+// The three handler arrays correspond by index. A NULL block denotes switch.
+BINARYEN_API BinaryenExpressionRef
+BinaryenResume(BinaryenModuleRef module,
+               BinaryenHeapType type,
+               BinaryenExpressionRef cont,
+               BinaryenExpressionRef* operands,
+               BinaryenIndex numOperands,
+               const char** handlerTags,
+               const char** handlerBlocks,
+               BinaryenType* sentTypes,
+               BinaryenIndex numHandlers);
+// Pass NULL as the tag for resume_throw_ref.
+BINARYEN_API BinaryenExpressionRef
+BinaryenResumeThrow(BinaryenModuleRef module,
+                    const char* tag,
+                    BinaryenHeapType type,
+                    BinaryenExpressionRef cont,
+                    BinaryenExpressionRef* operands,
+                    BinaryenIndex numOperands,
+                    const char** handlerTags,
+                    const char** handlerBlocks,
+                    BinaryenType* sentTypes,
+                    BinaryenIndex numHandlers);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStackSwitch(BinaryenModuleRef module,
+                    const char* tag,
+                    BinaryenHeapType type,
+                    BinaryenExpressionRef cont,
+                    BinaryenExpressionRef* operands,
+                    BinaryenIndex numOperands);
 
 // Expression
 
@@ -1437,6 +1652,12 @@ BINARYEN_API void BinaryenCallSetReturn(BinaryenExpressionRef expr,
 
 // CallIndirect
 
+// Gets the declared signature heap type of a `call_indirect` expression.
+BINARYEN_API BinaryenHeapType
+BinaryenCallIndirectGetHeapType(BinaryenExpressionRef expr);
+// Sets the declared signature heap type of a `call_indirect` expression.
+BINARYEN_API void BinaryenCallIndirectSetHeapType(BinaryenExpressionRef expr,
+                                                  BinaryenHeapType heapType);
 // Gets the target expression of a `call_indirect` expression.
 BINARYEN_API BinaryenExpressionRef
 BinaryenCallIndirectGetTarget(BinaryenExpressionRef expr);
@@ -1605,6 +1826,118 @@ BinaryenTableGrowGetDelta(BinaryenExpressionRef expr);
 // Sets the delta of a `table.grow` expression.
 BINARYEN_API void BinaryenTableGrowSetDelta(BinaryenExpressionRef expr,
                                             BinaryenExpressionRef deltaExpr);
+// TableFill
+
+// Gets the name of the table being accessed by a `table.fill` expression.
+BINARYEN_API const char* BinaryenTableFillGetTable(BinaryenExpressionRef expr);
+// Sets the name of the table being accessed by a `table.fill` expression.
+BINARYEN_API void BinaryenTableFillSetTable(BinaryenExpressionRef expr,
+                                            const char* table);
+// Gets the destination expression of a `table.fill` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableFillGetDest(BinaryenExpressionRef expr);
+// Sets the destination expression of a `table.fill` expression.
+BINARYEN_API void BinaryenTableFillSetDest(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef dest);
+// Gets the value expression of a `table.fill` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableFillGetValue(BinaryenExpressionRef expr);
+// Sets the value expression of a `table.fill` expression.
+BINARYEN_API void BinaryenTableFillSetValue(BinaryenExpressionRef expr,
+                                            BinaryenExpressionRef value);
+// Gets the size expression (number of elements filled) of a `table.fill`
+// expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableFillGetSize(BinaryenExpressionRef expr);
+// Sets the size expression (number of elements filled) of a `table.fill`
+// expression.
+BINARYEN_API void BinaryenTableFillSetSize(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef size);
+
+// TableCopy
+
+// Gets the name of the destination table of a `table.copy` expression.
+BINARYEN_API const char*
+BinaryenTableCopyGetDestTable(BinaryenExpressionRef expr);
+// Sets the name of the destination table of a `table.copy` expression.
+BINARYEN_API void BinaryenTableCopySetDestTable(BinaryenExpressionRef expr,
+                                                const char* destTable);
+// Gets the name of the source table of a `table.copy` expression.
+BINARYEN_API const char*
+BinaryenTableCopyGetSourceTable(BinaryenExpressionRef expr);
+// Sets the name of the source table of a `table.copy` expression.
+BINARYEN_API void BinaryenTableCopySetSourceTable(BinaryenExpressionRef expr,
+                                                  const char* sourceTable);
+// Gets the destination expression of a `table.copy` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableCopyGetDest(BinaryenExpressionRef expr);
+// Sets the destination expression of a `table.copy` expression.
+BINARYEN_API void BinaryenTableCopySetDest(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef dest);
+// Gets the source expression of a `table.copy` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableCopyGetSource(BinaryenExpressionRef expr);
+// Sets the source expression of a `table.copy` expression.
+BINARYEN_API void BinaryenTableCopySetSource(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef source);
+// Gets the size expression (number of elements copied) of a `table.copy`
+// expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableCopyGetSize(BinaryenExpressionRef expr);
+// Sets the size expression (number of elements copied) of a `table.copy`
+// expression.
+BINARYEN_API void BinaryenTableCopySetSize(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef size);
+
+// TableInit
+
+// Gets the name of the segment being accessed by a `table.init` expression.
+BINARYEN_API const char*
+BinaryenTableInitGetSegment(BinaryenExpressionRef expr);
+// Sets the name of the segment being accessed by a `table.init` expression.
+BINARYEN_API void BinaryenTableInitSetSegment(BinaryenExpressionRef expr,
+                                              const char* segment);
+// Gets the name of the table being accessed by a `table.init` expression.
+BINARYEN_API const char* BinaryenTableInitGetTable(BinaryenExpressionRef expr);
+// Sets the name of the table being accessed by a `table.init` expression.
+BINARYEN_API void BinaryenTableInitSetTable(BinaryenExpressionRef expr,
+                                            const char* table);
+// Gets the destination expression of a `table.init` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableInitGetDest(BinaryenExpressionRef expr);
+// Sets the destination expression of a `table.init` expression.
+BINARYEN_API void BinaryenTableInitSetDest(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef dest);
+// Gets the offset expression of a `table.init` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableInitGetOffset(BinaryenExpressionRef expr);
+// Sets the offset expression of a `table.init` expression.
+BINARYEN_API void BinaryenTableInitSetOffset(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef offset);
+// Gets the size expression of a `table.init` expression.
+BINARYEN_API BinaryenExpressionRef
+BinaryenTableInitGetSize(BinaryenExpressionRef expr);
+// Sets the size expression of a `table.init` expression.
+BINARYEN_API void BinaryenTableInitSetSize(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef size);
+
+// ElemDrop
+
+// Gets the name of the segment being dropped by an `elem.drop` expression.
+BINARYEN_API const char* BinaryenElemDropGetSegment(BinaryenExpressionRef expr);
+// Sets the name of the segment being dropped by an `elem.drop` expression.
+BINARYEN_API void BinaryenElemDropSetSegment(BinaryenExpressionRef expr,
+                                             const char* segment);
+
+// MemorySize
+
+// Gets the name of the memory being accessed by a `memory.size` expression.
+BINARYEN_API const char*
+BinaryenMemorySizeGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.size` expression.
+BINARYEN_API void BinaryenMemorySizeSetMemory(BinaryenExpressionRef expr,
+                                              const char* memory);
+
 // MemoryGrow
 
 // Gets the delta of a `memory.grow` expression.
@@ -1613,6 +1946,12 @@ BinaryenMemoryGrowGetDelta(BinaryenExpressionRef expr);
 // Sets the delta of a `memory.grow` expression.
 BINARYEN_API void BinaryenMemoryGrowSetDelta(BinaryenExpressionRef expr,
                                              BinaryenExpressionRef deltaExpr);
+// Gets the name of the memory being accessed by a `memory.grow` expression.
+BINARYEN_API const char*
+BinaryenMemoryGrowGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.grow` expression.
+BINARYEN_API void BinaryenMemoryGrowSetMemory(BinaryenExpressionRef expr,
+                                              const char* memory);
 
 // Load
 
@@ -1637,6 +1976,11 @@ BINARYEN_API uint32_t BinaryenLoadGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of a `load` expression.
 BINARYEN_API void BinaryenLoadSetOffset(BinaryenExpressionRef expr,
                                         uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t BinaryenLoadGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenLoadSetOffset64(BinaryenExpressionRef expr,
+                                          uint64_t offset);
 // Gets the number of bytes loaded by a `load` expression.
 BINARYEN_API uint32_t BinaryenLoadGetBytes(BinaryenExpressionRef expr);
 // Sets the number of bytes loaded by a `load` expression.
@@ -1653,6 +1997,11 @@ BinaryenLoadGetPtr(BinaryenExpressionRef expr);
 // Sets the pointer expression of a `load` expression.
 BINARYEN_API void BinaryenLoadSetPtr(BinaryenExpressionRef expr,
                                      BinaryenExpressionRef ptrExpr);
+// Gets the name of the memory being accessed by a `load` expression.
+BINARYEN_API const char* BinaryenLoadGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `load` expression.
+BINARYEN_API void BinaryenLoadSetMemory(BinaryenExpressionRef expr,
+                                        const char* memory);
 
 // Store
 
@@ -1677,6 +2026,11 @@ BINARYEN_API uint32_t BinaryenStoreGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of a `store` expression.
 BINARYEN_API void BinaryenStoreSetOffset(BinaryenExpressionRef expr,
                                          uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t BinaryenStoreGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenStoreSetOffset64(BinaryenExpressionRef expr,
+                                           uint64_t offset);
 // Gets the byte alignment of a `store` expression.
 BINARYEN_API uint32_t BinaryenStoreGetAlign(BinaryenExpressionRef expr);
 // Sets the byte alignment of a `store` expression.
@@ -1699,6 +2053,11 @@ BINARYEN_API BinaryenType BinaryenStoreGetValueType(BinaryenExpressionRef expr);
 // Sets the value type of a `store` expression.
 BINARYEN_API void BinaryenStoreSetValueType(BinaryenExpressionRef expr,
                                             BinaryenType valueType);
+// Gets the name of the memory being accessed by a `store` expression.
+BINARYEN_API const char* BinaryenStoreGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `store` expression.
+BINARYEN_API void BinaryenStoreSetMemory(BinaryenExpressionRef expr,
+                                         const char* memory);
 
 // Const
 
@@ -1878,6 +2237,11 @@ BINARYEN_API uint32_t BinaryenAtomicRMWGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of an atomic read-modify-write expression.
 BINARYEN_API void BinaryenAtomicRMWSetOffset(BinaryenExpressionRef expr,
                                              uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t BinaryenAtomicRMWGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenAtomicRMWSetOffset64(BinaryenExpressionRef expr,
+                                               uint64_t offset);
 // Gets the pointer expression of an atomic read-modify-write expression.
 BINARYEN_API BinaryenExpressionRef
 BinaryenAtomicRMWGetPtr(BinaryenExpressionRef expr);
@@ -1897,6 +2261,13 @@ BinaryenAtomicRMWGetMemoryOrder(BinaryenExpressionRef expr);
 // Sets the atomic memory order of a Store. See `BinaryenMemoryOrder`.
 BINARYEN_API void BinaryenAtomicRMWSetMemoryOrder(BinaryenExpressionRef expr,
                                                   BinaryenMemoryOrder order);
+// Gets the name of the memory being accessed by an atomic read-modify-write
+// expression.
+BINARYEN_API const char* BinaryenAtomicRMWGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by an atomic read-modify-write
+// expression.
+BINARYEN_API void BinaryenAtomicRMWSetMemory(BinaryenExpressionRef expr,
+                                             const char* memory);
 
 // AtomicCmpxchg
 
@@ -1913,6 +2284,12 @@ BinaryenAtomicCmpxchgGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of an atomic compare and exchange expression.
 BINARYEN_API void BinaryenAtomicCmpxchgSetOffset(BinaryenExpressionRef expr,
                                                  uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t
+BinaryenAtomicCmpxchgGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenAtomicCmpxchgSetOffset64(BinaryenExpressionRef expr,
+                                                   uint64_t offset);
 // Gets the pointer expression of an atomic compare and exchange expression.
 BINARYEN_API BinaryenExpressionRef
 BinaryenAtomicCmpxchgGetPtr(BinaryenExpressionRef expr);
@@ -1944,9 +2321,27 @@ BinaryenAtomicCmpxchgGetMemoryOrder(BinaryenExpressionRef expr);
 BINARYEN_API void
 BinaryenAtomicCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
                                     BinaryenMemoryOrder order);
+// Gets the name of the memory being accessed by an atomic compare and exchange
+// expression.
+BINARYEN_API const char*
+BinaryenAtomicCmpxchgGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by an atomic compare and exchange
+// expression.
+BINARYEN_API void BinaryenAtomicCmpxchgSetMemory(BinaryenExpressionRef expr,
+                                                 const char* memory);
 
 // AtomicWait
 
+// Gets the constant offset of a `memory.atomic.wait` expression.
+BINARYEN_API uint32_t BinaryenAtomicWaitGetOffset(BinaryenExpressionRef expr);
+// Sets the constant offset of a `memory.atomic.wait` expression.
+BINARYEN_API void BinaryenAtomicWaitSetOffset(BinaryenExpressionRef expr,
+                                              uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t BinaryenAtomicWaitGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenAtomicWaitSetOffset64(BinaryenExpressionRef expr,
+                                                uint64_t offset);
 // Gets the pointer expression of an `memory.atomic.wait` expression.
 BINARYEN_API BinaryenExpressionRef
 BinaryenAtomicWaitGetPtr(BinaryenExpressionRef expr);
@@ -1975,9 +2370,28 @@ BinaryenAtomicWaitGetExpectedType(BinaryenExpressionRef expr);
 // Sets the expected type of an `memory.atomic.wait` expression.
 BINARYEN_API void BinaryenAtomicWaitSetExpectedType(BinaryenExpressionRef expr,
                                                     BinaryenType expectedType);
+// Gets the name of the memory being accessed by a `memory.atomic.wait`
+// expression.
+BINARYEN_API const char*
+BinaryenAtomicWaitGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.atomic.wait`
+// expression.
+BINARYEN_API void BinaryenAtomicWaitSetMemory(BinaryenExpressionRef expr,
+                                              const char* memory);
 
 // AtomicNotify
 
+// Gets the constant offset of a `memory.atomic.notify` expression.
+BINARYEN_API uint32_t BinaryenAtomicNotifyGetOffset(BinaryenExpressionRef expr);
+// Sets the constant offset of a `memory.atomic.notify` expression.
+BINARYEN_API void BinaryenAtomicNotifySetOffset(BinaryenExpressionRef expr,
+                                                uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t
+BinaryenAtomicNotifyGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenAtomicNotifySetOffset64(BinaryenExpressionRef expr,
+                                                  uint64_t offset);
 // Gets the pointer expression of an `memory.atomic.notify` expression.
 BINARYEN_API BinaryenExpressionRef
 BinaryenAtomicNotifyGetPtr(BinaryenExpressionRef expr);
@@ -1991,6 +2405,14 @@ BinaryenAtomicNotifyGetNotifyCount(BinaryenExpressionRef expr);
 BINARYEN_API void
 BinaryenAtomicNotifySetNotifyCount(BinaryenExpressionRef expr,
                                    BinaryenExpressionRef notifyCountExpr);
+// Gets the name of the memory being accessed by a `memory.atomic.notify`
+// expression.
+BINARYEN_API const char*
+BinaryenAtomicNotifyGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.atomic.notify`
+// expression.
+BINARYEN_API void BinaryenAtomicNotifySetMemory(BinaryenExpressionRef expr,
+                                                const char* memory);
 
 // AtomicFence
 
@@ -2124,6 +2546,11 @@ BINARYEN_API uint32_t BinaryenSIMDLoadGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of a SIMD load expression.
 BINARYEN_API void BinaryenSIMDLoadSetOffset(BinaryenExpressionRef expr,
                                             uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t BinaryenSIMDLoadGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void BinaryenSIMDLoadSetOffset64(BinaryenExpressionRef expr,
+                                              uint64_t offset);
 // Gets the byte alignment of a SIMD load expression.
 BINARYEN_API uint32_t BinaryenSIMDLoadGetAlign(BinaryenExpressionRef expr);
 // Sets the byte alignment of a SIMD load expression.
@@ -2135,6 +2562,11 @@ BinaryenSIMDLoadGetPtr(BinaryenExpressionRef expr);
 // Sets the pointer expression of a SIMD load expression.
 BINARYEN_API void BinaryenSIMDLoadSetPtr(BinaryenExpressionRef expr,
                                          BinaryenExpressionRef ptrExpr);
+// Gets the name of the memory being accessed by a SIMD load expression.
+BINARYEN_API const char* BinaryenSIMDLoadGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a SIMD load expression.
+BINARYEN_API void BinaryenSIMDLoadSetMemory(BinaryenExpressionRef expr,
+                                            const char* memory);
 
 // SIMDLoadStoreLane
 
@@ -2150,6 +2582,13 @@ BinaryenSIMDLoadStoreLaneGetOffset(BinaryenExpressionRef expr);
 // Sets the constant offset of a SIMD load/store lane expression.
 BINARYEN_API void BinaryenSIMDLoadStoreLaneSetOffset(BinaryenExpressionRef expr,
                                                      uint32_t offset);
+// Gets the full memory64 offset.
+BINARYEN_API uint64_t
+BinaryenSIMDLoadStoreLaneGetOffset64(BinaryenExpressionRef expr);
+// Sets the full memory64 offset.
+BINARYEN_API void
+BinaryenSIMDLoadStoreLaneSetOffset64(BinaryenExpressionRef expr,
+                                     uint64_t offset);
 // Gets the byte alignment of a SIMD load/store lane expression.
 BINARYEN_API uint32_t
 BinaryenSIMDLoadStoreLaneGetAlign(BinaryenExpressionRef expr);
@@ -2179,6 +2618,14 @@ BinaryenSIMDLoadStoreLaneSetVec(BinaryenExpressionRef expr,
 // Gets whether a SIMD load/store lane expression performs a store. Otherwise it
 // performs a load.
 BINARYEN_API bool BinaryenSIMDLoadStoreLaneIsStore(BinaryenExpressionRef expr);
+// Gets the name of the memory being accessed by a SIMD load/store lane
+// expression.
+BINARYEN_API const char*
+BinaryenSIMDLoadStoreLaneGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a SIMD load/store lane
+// expression.
+BINARYEN_API void BinaryenSIMDLoadStoreLaneSetMemory(BinaryenExpressionRef expr,
+                                                     const char* memory);
 
 // MemoryInit
 
@@ -2208,6 +2655,12 @@ BinaryenMemoryInitGetSize(BinaryenExpressionRef expr);
 // Sets the size expression of a `memory.init` expression.
 BINARYEN_API void BinaryenMemoryInitSetSize(BinaryenExpressionRef expr,
                                             BinaryenExpressionRef sizeExpr);
+// Gets the name of the memory being accessed by a `memory.init` expression.
+BINARYEN_API const char*
+BinaryenMemoryInitGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.init` expression.
+BINARYEN_API void BinaryenMemoryInitSetMemory(BinaryenExpressionRef expr,
+                                              const char* memory);
 
 // DataDrop
 
@@ -2239,6 +2692,18 @@ BinaryenMemoryCopyGetSize(BinaryenExpressionRef expr);
 // expression.
 BINARYEN_API void BinaryenMemoryCopySetSize(BinaryenExpressionRef expr,
                                             BinaryenExpressionRef sizeExpr);
+// Gets the name of the destination memory of a `memory.copy` expression.
+BINARYEN_API const char*
+BinaryenMemoryCopyGetDestMemory(BinaryenExpressionRef expr);
+// Sets the name of the destination memory of a `memory.copy` expression.
+BINARYEN_API void BinaryenMemoryCopySetDestMemory(BinaryenExpressionRef expr,
+                                                  const char* destMemory);
+// Gets the name of the source memory of a `memory.copy` expression.
+BINARYEN_API const char*
+BinaryenMemoryCopyGetSourceMemory(BinaryenExpressionRef expr);
+// Sets the name of the source memory of a `memory.copy` expression.
+BINARYEN_API void BinaryenMemoryCopySetSourceMemory(BinaryenExpressionRef expr,
+                                                    const char* sourceMemory);
 
 // MemoryFill
 
@@ -2262,6 +2727,12 @@ BinaryenMemoryFillGetSize(BinaryenExpressionRef expr);
 // expression.
 BINARYEN_API void BinaryenMemoryFillSetSize(BinaryenExpressionRef expr,
                                             BinaryenExpressionRef sizeExpr);
+// Gets the name of the memory being accessed by a `memory.fill` expression.
+BINARYEN_API const char*
+BinaryenMemoryFillGetMemory(BinaryenExpressionRef expr);
+// Sets the name of the memory being accessed by a `memory.fill` expression.
+BINARYEN_API void BinaryenMemoryFillSetMemory(BinaryenExpressionRef expr,
+                                              const char* memory);
 
 // RefIsNull
 
@@ -2614,6 +3085,17 @@ BINARYEN_API BinaryenExpressionRef
 BinaryenRefCastGetRef(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenRefCastSetRef(BinaryenExpressionRef expr,
                                         BinaryenExpressionRef refExpr);
+BINARYEN_API BinaryenExpressionRef
+BinaryenRefCastGetDesc(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenRefCastSetDesc(BinaryenExpressionRef expr,
+                                         BinaryenExpressionRef desc);
+
+// RefGetDesc
+
+BINARYEN_API BinaryenExpressionRef
+BinaryenRefGetDescGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenRefGetDescSetRef(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef ref);
 
 // BrOn
 
@@ -2626,6 +3108,10 @@ BINARYEN_API BinaryenExpressionRef
 BinaryenBrOnGetRef(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenBrOnSetRef(BinaryenExpressionRef expr,
                                      BinaryenExpressionRef refExpr);
+BINARYEN_API BinaryenExpressionRef
+BinaryenBrOnGetDesc(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenBrOnSetDesc(BinaryenExpressionRef expr,
+                                      BinaryenExpressionRef desc);
 BINARYEN_API BinaryenType BinaryenBrOnGetCastType(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenBrOnSetCastType(BinaryenExpressionRef expr,
                                           BinaryenType castType);
@@ -2648,9 +3134,17 @@ BinaryenStructNewInsertOperandAt(BinaryenExpressionRef expr,
                                  BinaryenExpressionRef operandExpr);
 BINARYEN_API BinaryenExpressionRef BinaryenStructNewRemoveOperandAt(
   BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructNewGetDesc(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructNewSetDesc(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef desc);
 
 // StructGet
 
+BINARYEN_API BinaryenMemoryOrder
+BinaryenStructGetGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructGetSetMemoryOrder(BinaryenExpressionRef expr,
+                                                  BinaryenMemoryOrder order);
 BINARYEN_API BinaryenIndex
 BinaryenStructGetGetIndex(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenStructGetSetIndex(BinaryenExpressionRef expr,
@@ -2665,6 +3159,10 @@ BINARYEN_API void BinaryenStructGetSetSigned(BinaryenExpressionRef expr,
 
 // StructSet
 
+BINARYEN_API BinaryenMemoryOrder
+BinaryenStructSetGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructSetSetMemoryOrder(BinaryenExpressionRef expr,
+                                                  BinaryenMemoryOrder order);
 BINARYEN_API BinaryenIndex
 BinaryenStructSetGetIndex(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenStructSetSetIndex(BinaryenExpressionRef expr,
@@ -2677,6 +3175,54 @@ BINARYEN_API BinaryenExpressionRef
 BinaryenStructSetGetValue(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenStructSetSetValue(BinaryenExpressionRef expr,
                                             BinaryenExpressionRef valueExpr);
+
+// StructRMW
+
+BINARYEN_API BinaryenOp BinaryenStructRMWGetOp(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructRMWSetOp(BinaryenExpressionRef expr,
+                                         BinaryenOp op);
+BINARYEN_API BinaryenMemoryOrder
+BinaryenStructRMWGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructRMWSetMemoryOrder(BinaryenExpressionRef expr,
+                                                  BinaryenMemoryOrder order);
+BINARYEN_API BinaryenIndex
+BinaryenStructRMWGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructRMWSetIndex(BinaryenExpressionRef expr,
+                                            BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructRMWGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructRMWSetRef(BinaryenExpressionRef expr,
+                                          BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructRMWGetValue(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructRMWSetValue(BinaryenExpressionRef expr,
+                                            BinaryenExpressionRef value);
+
+// StructCmpxchg
+
+BINARYEN_API BinaryenMemoryOrder
+BinaryenStructCmpxchgGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void
+BinaryenStructCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
+                                    BinaryenMemoryOrder order);
+BINARYEN_API BinaryenIndex
+BinaryenStructCmpxchgGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructCmpxchgSetIndex(BinaryenExpressionRef expr,
+                                                BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructCmpxchgGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStructCmpxchgSetRef(BinaryenExpressionRef expr,
+                                              BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructCmpxchgGetExpected(BinaryenExpressionRef expr);
+BINARYEN_API void
+BinaryenStructCmpxchgSetExpected(BinaryenExpressionRef expr,
+                                 BinaryenExpressionRef expected);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStructCmpxchgGetReplacement(BinaryenExpressionRef expr);
+BINARYEN_API void
+BinaryenStructCmpxchgSetReplacement(BinaryenExpressionRef expr,
+                                    BinaryenExpressionRef replacement);
 
 // StructWait
 
@@ -2786,6 +3332,10 @@ BINARYEN_API void BinaryenArrayNewElemSetSize(BinaryenExpressionRef expr,
 
 // ArrayGet
 
+BINARYEN_API BinaryenMemoryOrder
+BinaryenArrayGetGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayGetSetMemoryOrder(BinaryenExpressionRef expr,
+                                                 BinaryenMemoryOrder order);
 BINARYEN_API BinaryenExpressionRef
 BinaryenArrayGetGetRef(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenArrayGetSetRef(BinaryenExpressionRef expr,
@@ -2800,6 +3350,10 @@ BINARYEN_API void BinaryenArrayGetSetSigned(BinaryenExpressionRef expr,
 
 // ArraySet
 
+BINARYEN_API BinaryenMemoryOrder
+BinaryenArraySetGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArraySetSetMemoryOrder(BinaryenExpressionRef expr,
+                                                 BinaryenMemoryOrder order);
 BINARYEN_API BinaryenExpressionRef
 BinaryenArraySetGetRef(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenArraySetSetRef(BinaryenExpressionRef expr,
@@ -2812,6 +3366,53 @@ BINARYEN_API BinaryenExpressionRef
 BinaryenArraySetGetValue(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenArraySetSetValue(BinaryenExpressionRef expr,
                                            BinaryenExpressionRef valueExpr);
+
+// ArrayLoad
+
+BINARYEN_API uint32_t BinaryenArrayLoadGetBytes(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetBytes(BinaryenExpressionRef expr,
+                                            uint32_t bytes);
+BINARYEN_API bool BinaryenArrayLoadIsSigned(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetSigned(BinaryenExpressionRef expr,
+                                             bool signed_);
+BINARYEN_API uint32_t BinaryenArrayLoadGetOffset(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetOffset(BinaryenExpressionRef expr,
+                                             uint32_t offset);
+BINARYEN_API uint32_t BinaryenArrayLoadGetAlign(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetAlign(BinaryenExpressionRef expr,
+                                            uint32_t align);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayLoadGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetRef(BinaryenExpressionRef expr,
+                                          BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayLoadGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayLoadSetIndex(BinaryenExpressionRef expr,
+                                            BinaryenExpressionRef index);
+
+// ArrayStore
+
+BINARYEN_API uint32_t BinaryenArrayStoreGetBytes(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetBytes(BinaryenExpressionRef expr,
+                                             uint32_t bytes);
+BINARYEN_API uint32_t BinaryenArrayStoreGetOffset(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetOffset(BinaryenExpressionRef expr,
+                                              uint32_t offset);
+BINARYEN_API uint32_t BinaryenArrayStoreGetAlign(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetAlign(BinaryenExpressionRef expr,
+                                             uint32_t align);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayStoreGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetRef(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayStoreGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetIndex(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayStoreGetValue(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayStoreSetValue(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef value);
 
 // ArrayLen
 
@@ -2911,6 +3512,53 @@ BinaryenArrayInitElemGetSize(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenArrayInitElemSetSize(BinaryenExpressionRef expr,
                                                BinaryenExpressionRef size);
 
+// ArrayRMW
+
+BINARYEN_API BinaryenMemoryOrder
+BinaryenArrayRMWGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayRMWSetMemoryOrder(BinaryenExpressionRef expr,
+                                                 BinaryenMemoryOrder order);
+BINARYEN_API BinaryenOp BinaryenArrayRMWGetOp(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayRMWSetOp(BinaryenExpressionRef expr,
+                                        BinaryenOp op);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayRMWGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayRMWSetRef(BinaryenExpressionRef expr,
+                                         BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayRMWGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayRMWSetIndex(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayRMWGetValue(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayRMWSetValue(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef value);
+
+// ArrayCmpxchg
+
+BINARYEN_API BinaryenMemoryOrder
+BinaryenArrayCmpxchgGetMemoryOrder(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
+                                                     BinaryenMemoryOrder order);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayCmpxchgGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayCmpxchgSetRef(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef ref);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayCmpxchgGetIndex(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenArrayCmpxchgSetIndex(BinaryenExpressionRef expr,
+                                               BinaryenExpressionRef index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayCmpxchgGetExpected(BinaryenExpressionRef expr);
+BINARYEN_API void
+BinaryenArrayCmpxchgSetExpected(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef expected);
+BINARYEN_API BinaryenExpressionRef
+BinaryenArrayCmpxchgGetReplacement(BinaryenExpressionRef expr);
+BINARYEN_API void
+BinaryenArrayCmpxchgSetReplacement(BinaryenExpressionRef expr,
+                                   BinaryenExpressionRef replacement);
+
 // StringNew
 
 BINARYEN_API BinaryenOp BinaryenStringNewGetOp(BinaryenExpressionRef expr);
@@ -2931,12 +3579,21 @@ BINARYEN_API void BinaryenStringNewSetEnd(BinaryenExpressionRef expr,
 
 // StringConst
 
-// Returns a borrowed, null-terminated WTF-8 string.
+// Returns a borrowed, null-terminated WTF-8 string. Use the WTF-16 accessor
+// for strings containing embedded nulls.
 BINARYEN_API const char*
 BinaryenStringConstGetString(BinaryenExpressionRef expr);
 // Sets the contents from a null-terminated WTF-8 string.
 BINARYEN_API void BinaryenStringConstSetString(BinaryenExpressionRef expr,
                                                const char* stringStr);
+// Returns borrowed little-endian WTF-16 data and writes its length in bytes.
+BINARYEN_API const char* BinaryenStringConstGetWTF16(BinaryenExpressionRef expr,
+                                                     BinaryenIndex* byteLength);
+// Sets the contents using the same encoding and length as
+// BinaryenStringConstWTF16.
+BINARYEN_API void BinaryenStringConstSetWTF16(BinaryenExpressionRef expr,
+                                              const char* data,
+                                              BinaryenIndex byteLength);
 
 // StringMeasure
 
@@ -2991,6 +3648,13 @@ BinaryenStringEqGetRight(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenStringEqSetRight(BinaryenExpressionRef expr,
                                            BinaryenExpressionRef rightExpr);
 
+// StringTest
+
+BINARYEN_API BinaryenExpressionRef
+BinaryenStringTestGetRef(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStringTestSetRef(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef ref);
+
 // StringWTF16Get
 
 BINARYEN_API BinaryenExpressionRef
@@ -3017,6 +3681,182 @@ BINARYEN_API BinaryenExpressionRef
 BinaryenStringSliceWTFGetEnd(BinaryenExpressionRef expr);
 BINARYEN_API void BinaryenStringSliceWTFSetEnd(BinaryenExpressionRef expr,
                                                BinaryenExpressionRef endExpr);
+
+// ContNew
+
+BINARYEN_API BinaryenExpressionRef
+BinaryenContNewGetFunc(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenContNewSetFunc(BinaryenExpressionRef expr,
+                                         BinaryenExpressionRef func);
+
+// ContBind
+
+BINARYEN_API BinaryenIndex
+BinaryenContBindGetNumOperands(BinaryenExpressionRef expr);
+BINARYEN_API BinaryenExpressionRef
+BinaryenContBindGetOperandAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void BinaryenContBindSetOperandAt(BinaryenExpressionRef expr,
+                                               BinaryenIndex index,
+                                               BinaryenExpressionRef operand);
+BINARYEN_API BinaryenIndex BinaryenContBindAppendOperand(
+  BinaryenExpressionRef expr, BinaryenExpressionRef operand);
+BINARYEN_API void
+BinaryenContBindInsertOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index,
+                                BinaryenExpressionRef operand);
+BINARYEN_API BinaryenExpressionRef BinaryenContBindRemoveOperandAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenContBindGetCont(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenContBindSetCont(BinaryenExpressionRef expr,
+                                          BinaryenExpressionRef cont);
+
+// Suspend
+
+BINARYEN_API const char* BinaryenSuspendGetTag(BinaryenExpressionRef expr);
+// Changing the tag leaves the expression's result type unchanged.
+BINARYEN_API void BinaryenSuspendSetTag(BinaryenExpressionRef expr,
+                                        const char* tag);
+BINARYEN_API BinaryenIndex
+BinaryenSuspendGetNumOperands(BinaryenExpressionRef expr);
+BINARYEN_API BinaryenExpressionRef
+BinaryenSuspendGetOperandAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void BinaryenSuspendSetOperandAt(BinaryenExpressionRef expr,
+                                              BinaryenIndex index,
+                                              BinaryenExpressionRef operand);
+BINARYEN_API BinaryenIndex BinaryenSuspendAppendOperand(
+  BinaryenExpressionRef expr, BinaryenExpressionRef operand);
+BINARYEN_API void BinaryenSuspendInsertOperandAt(BinaryenExpressionRef expr,
+                                                 BinaryenIndex index,
+                                                 BinaryenExpressionRef operand);
+BINARYEN_API BinaryenExpressionRef
+BinaryenSuspendRemoveOperandAt(BinaryenExpressionRef expr, BinaryenIndex index);
+
+// Resume
+
+BINARYEN_API BinaryenIndex
+BinaryenResumeGetNumHandlers(BinaryenExpressionRef expr);
+BINARYEN_API const char*
+BinaryenResumeGetHandlerTagAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API const char*
+BinaryenResumeGetHandlerBlockAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index);
+BINARYEN_API BinaryenType
+BinaryenResumeGetSentTypeAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void BinaryenResumeSetHandlerAt(BinaryenExpressionRef expr,
+                                             BinaryenIndex index,
+                                             const char* tag,
+                                             const char* block,
+                                             BinaryenType sentType);
+BINARYEN_API BinaryenIndex
+BinaryenResumeAppendHandler(BinaryenExpressionRef expr,
+                            const char* tag,
+                            const char* block,
+                            BinaryenType sentType);
+BINARYEN_API void BinaryenResumeInsertHandlerAt(BinaryenExpressionRef expr,
+                                                BinaryenIndex index,
+                                                const char* tag,
+                                                const char* block,
+                                                BinaryenType sentType);
+BINARYEN_API void BinaryenResumeRemoveHandlerAt(BinaryenExpressionRef expr,
+                                                BinaryenIndex index);
+BINARYEN_API BinaryenIndex
+BinaryenResumeGetNumOperands(BinaryenExpressionRef expr);
+BINARYEN_API BinaryenExpressionRef
+BinaryenResumeGetOperandAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void BinaryenResumeSetOperandAt(BinaryenExpressionRef expr,
+                                             BinaryenIndex index,
+                                             BinaryenExpressionRef operand);
+BINARYEN_API BinaryenIndex BinaryenResumeAppendOperand(
+  BinaryenExpressionRef expr, BinaryenExpressionRef operand);
+BINARYEN_API void BinaryenResumeInsertOperandAt(BinaryenExpressionRef expr,
+                                                BinaryenIndex index,
+                                                BinaryenExpressionRef operand);
+BINARYEN_API BinaryenExpressionRef
+BinaryenResumeRemoveOperandAt(BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenResumeGetCont(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenResumeSetCont(BinaryenExpressionRef expr,
+                                        BinaryenExpressionRef cont);
+
+// ResumeThrow
+
+BINARYEN_API const char* BinaryenResumeThrowGetTag(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenResumeThrowSetTag(BinaryenExpressionRef expr,
+                                            const char* tag);
+BINARYEN_API BinaryenIndex
+BinaryenResumeThrowGetNumHandlers(BinaryenExpressionRef expr);
+BINARYEN_API const char*
+BinaryenResumeThrowGetHandlerTagAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index);
+BINARYEN_API const char*
+BinaryenResumeThrowGetHandlerBlockAt(BinaryenExpressionRef expr,
+                                     BinaryenIndex index);
+BINARYEN_API BinaryenType BinaryenResumeThrowGetSentTypeAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void BinaryenResumeThrowSetHandlerAt(BinaryenExpressionRef expr,
+                                                  BinaryenIndex index,
+                                                  const char* tag,
+                                                  const char* block,
+                                                  BinaryenType sentType);
+BINARYEN_API BinaryenIndex
+BinaryenResumeThrowAppendHandler(BinaryenExpressionRef expr,
+                                 const char* tag,
+                                 const char* block,
+                                 BinaryenType sentType);
+BINARYEN_API void BinaryenResumeThrowInsertHandlerAt(BinaryenExpressionRef expr,
+                                                     BinaryenIndex index,
+                                                     const char* tag,
+                                                     const char* block,
+                                                     BinaryenType sentType);
+BINARYEN_API void BinaryenResumeThrowRemoveHandlerAt(BinaryenExpressionRef expr,
+                                                     BinaryenIndex index);
+BINARYEN_API BinaryenIndex
+BinaryenResumeThrowGetNumOperands(BinaryenExpressionRef expr);
+BINARYEN_API BinaryenExpressionRef BinaryenResumeThrowGetOperandAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void
+BinaryenResumeThrowSetOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index,
+                                BinaryenExpressionRef operand);
+BINARYEN_API BinaryenIndex BinaryenResumeThrowAppendOperand(
+  BinaryenExpressionRef expr, BinaryenExpressionRef operand);
+BINARYEN_API void
+BinaryenResumeThrowInsertOperandAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index,
+                                   BinaryenExpressionRef operand);
+BINARYEN_API BinaryenExpressionRef BinaryenResumeThrowRemoveOperandAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenResumeThrowGetCont(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenResumeThrowSetCont(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef cont);
+
+// StackSwitch
+
+BINARYEN_API const char* BinaryenStackSwitchGetTag(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStackSwitchSetTag(BinaryenExpressionRef expr,
+                                            const char* tag);
+BINARYEN_API BinaryenIndex
+BinaryenStackSwitchGetNumOperands(BinaryenExpressionRef expr);
+BINARYEN_API BinaryenExpressionRef BinaryenStackSwitchGetOperandAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API void
+BinaryenStackSwitchSetOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index,
+                                BinaryenExpressionRef operand);
+BINARYEN_API BinaryenIndex BinaryenStackSwitchAppendOperand(
+  BinaryenExpressionRef expr, BinaryenExpressionRef operand);
+BINARYEN_API void
+BinaryenStackSwitchInsertOperandAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index,
+                                   BinaryenExpressionRef operand);
+BINARYEN_API BinaryenExpressionRef BinaryenStackSwitchRemoveOperandAt(
+  BinaryenExpressionRef expr, BinaryenIndex index);
+BINARYEN_API BinaryenExpressionRef
+BinaryenStackSwitchGetCont(BinaryenExpressionRef expr);
+BINARYEN_API void BinaryenStackSwitchSetCont(BinaryenExpressionRef expr,
+                                             BinaryenExpressionRef cont);
 
 // Functions
 
@@ -3171,6 +4011,11 @@ BINARYEN_API BinaryenTagRef BinaryenGetTag(BinaryenModuleRef module,
                                            const char* name);
 // Removes a tag by name.
 BINARYEN_API void BinaryenRemoveTag(BinaryenModuleRef module, const char* name);
+// Gets the number of tags in the module.
+BINARYEN_API BinaryenIndex BinaryenGetNumTags(BinaryenModuleRef module);
+// Gets a tag by index.
+BINARYEN_API BinaryenTagRef BinaryenGetTagByIndex(BinaryenModuleRef module,
+                                                  BinaryenIndex index);
 
 // Tables
 
@@ -3206,6 +4051,16 @@ BinaryenAddPassiveElementSegment(BinaryenModuleRef module,
                                  const char* name,
                                  const char** funcNames,
                                  BinaryenIndex numFuncNames);
+// Adds expression elements. Pass NULL for both table and offset for a passive
+// segment.
+BINARYEN_API BinaryenElementSegmentRef
+BinaryenAddElementSegment(BinaryenModuleRef module,
+                          const char* table,
+                          const char* name,
+                          BinaryenType type,
+                          BinaryenExpressionRef* data,
+                          BinaryenIndex numItems,
+                          BinaryenExpressionRef offset);
 BINARYEN_API void BinaryenRemoveElementSegment(BinaryenModuleRef module,
                                                const char* name);
 BINARYEN_API BinaryenIndex
@@ -3215,6 +4070,15 @@ BinaryenGetElementSegment(BinaryenModuleRef module, const char* name);
 BINARYEN_API BinaryenElementSegmentRef
 BinaryenGetElementSegmentByIndex(BinaryenModuleRef module, BinaryenIndex index);
 
+// Adds a named memory without replacing other memories or data segments.
+// Use UINT64_MAX for no maximum. pageSizeLog2 is 0 (1 byte) or 16 (64 KiB).
+BINARYEN_API void BinaryenAddMemory(BinaryenModuleRef module,
+                                    const char* name,
+                                    uint64_t initial,
+                                    uint64_t maximum,
+                                    bool shared,
+                                    bool memory64,
+                                    uint8_t pageSizeLog2);
 // This will create a memory, overwriting any existing memory
 // Each memory segment has a name in segmentNames, data in segmentDatas,
 // a start offset in segmentOffsets, a passive flag in segmentPassives
@@ -3235,12 +4099,19 @@ BINARYEN_API void BinaryenSetMemory(BinaryenModuleRef module,
                                     const char* name);
 
 BINARYEN_API bool BinaryenHasMemory(BinaryenModuleRef module);
+BINARYEN_API BinaryenIndex BinaryenGetNumMemories(BinaryenModuleRef module);
+BINARYEN_API const char* BinaryenGetMemoryNameByIndex(BinaryenModuleRef module,
+                                                      BinaryenIndex index);
 BINARYEN_API BinaryenIndex BinaryenMemoryGetInitial(BinaryenModuleRef module,
                                                     const char* name);
+BINARYEN_API uint64_t BinaryenMemoryGetInitial64(BinaryenModuleRef module,
+                                                 const char* name);
 BINARYEN_API bool BinaryenMemoryHasMax(BinaryenModuleRef module,
                                        const char* name);
 BINARYEN_API BinaryenIndex BinaryenMemoryGetMax(BinaryenModuleRef module,
                                                 const char* name);
+BINARYEN_API uint64_t BinaryenMemoryGetMax64(BinaryenModuleRef module,
+                                             const char* name);
 BINARYEN_API const char* BinaryenMemoryImportGetModule(BinaryenModuleRef module,
                                                        const char* name);
 BINARYEN_API const char* BinaryenMemoryImportGetBase(BinaryenModuleRef module,
@@ -3249,6 +4120,8 @@ BINARYEN_API bool BinaryenMemoryIsShared(BinaryenModuleRef module,
                                          const char* name);
 BINARYEN_API bool BinaryenMemoryIs64(BinaryenModuleRef module,
                                      const char* name);
+BINARYEN_API uint8_t BinaryenMemoryGetPageSizeLog2(BinaryenModuleRef module,
+                                                   const char* name);
 
 // Data segments. Query utilities.
 
@@ -3261,6 +4134,12 @@ BINARYEN_API BinaryenDataSegmentRef
 BinaryenGetDataSegmentByIndex(BinaryenModuleRef module, BinaryenIndex index);
 BINARYEN_API const char*
 BinaryenDataSegmentGetName(BinaryenDataSegmentRef segment);
+// Gets the target memory name, or NULL for a passive segment.
+BINARYEN_API const char*
+BinaryenDataSegmentGetMemory(BinaryenDataSegmentRef segment);
+// Gets the offset expression, or NULL for a passive segment.
+BINARYEN_API BinaryenExpressionRef
+BinaryenDataSegmentGetOffset(BinaryenDataSegmentRef segment);
 BINARYEN_API uint32_t BinaryenGetDataSegmentByteOffset(
   BinaryenModuleRef module, BinaryenDataSegmentRef segment);
 BINARYEN_API size_t
@@ -3664,6 +4543,15 @@ BINARYEN_API BinaryenType BinaryenTableGetType(BinaryenTableRef table);
 // Sets the table type of the specified `Table`.
 BINARYEN_API void BinaryenTableSetType(BinaryenTableRef table,
                                        BinaryenType tableType);
+// Gets the initializer, or NULL if the table has no explicit initializer.
+BINARYEN_API BinaryenExpressionRef BinaryenTableGetInit(BinaryenTableRef table);
+// Sets the initializer. Pass NULL to remove it.
+BINARYEN_API void BinaryenTableSetInit(BinaryenTableRef table,
+                                       BinaryenExpressionRef init);
+// Returns true if the table uses i64 indices.
+BINARYEN_API bool BinaryenTableIs64(BinaryenTableRef table);
+// Sets whether the table uses i64 indices.
+BINARYEN_API void BinaryenTableSet64(BinaryenTableRef table, bool table64);
 
 //
 // ========== Elem Segment Operations ==========
@@ -3691,6 +4579,12 @@ BinaryenElementSegmentGetLength(BinaryenElementSegmentRef elem);
 BINARYEN_API const char*
 BinaryenElementSegmentGetData(BinaryenElementSegmentRef elem,
                               BinaryenIndex dataId);
+// Gets the element type of the segment.
+BINARYEN_API BinaryenType
+BinaryenElementSegmentGetType(BinaryenElementSegmentRef elem);
+// Gets the initializer expression at the specified index.
+BINARYEN_API BinaryenExpressionRef BinaryenElementSegmentGetExpressionAt(
+  BinaryenElementSegmentRef elem, BinaryenIndex index);
 // Returns true if the specified elem segment is passive
 BINARYEN_API bool
 BinaryenElementSegmentIsPassive(BinaryenElementSegmentRef elem);
@@ -3929,12 +4823,62 @@ TypeBuilderErrorReasonForwardSupertypeReference(void);
 // Indicates that a child of a type is an invalid forward reference.
 BINARYEN_API TypeBuilderErrorReason
 TypeBuilderErrorReasonForwardChildReference(void);
+// A continuation reference that does not refer to a function type.
+BINARYEN_API TypeBuilderErrorReason TypeBuilderErrorReasonInvalidFuncType(void);
+// A shared type with shared-everything disabled.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonInvalidSharedType(void);
+// A string type with strings disabled.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonInvalidStringType(void);
+// A SIMD type with SIMD disabled.
+BINARYEN_API TypeBuilderErrorReason TypeBuilderErrorReasonInvalidSIMDType(void);
+// A non-shared field of a shared heap type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonInvalidUnsharedField(void);
+// A describes clause on a non-struct type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonNonStructDescribes(void);
+// The described type is an invalid forward reference.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonForwardDescribesReference(void);
+// The descriptor type is an invalid forward reference.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonForwardDescriptorReference(void);
+// The described type does not have this type as a descriptor.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonMismatchedDescribes(void);
+// A descriptor clause on a non-struct type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonNonStructDescriptor(void);
+// The descriptor type does not describe this type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonMismatchedDescriptor(void);
+// A non-shared descriptor on a shared type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonInvalidUnsharedDescriptor(void);
+// A non-shared type described by a shared type.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonInvalidUnsharedDescribes(void);
+// The custom descriptors feature is missing.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonRequiresCustomDescriptors(void);
+// The descriptor and described types have mismatched finality.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonMismatchedDescriptorFinality(void);
+// Two rec groups with different shapes would have the same shapes after
+// the binary writer generalizes refined types that use disabled features.
+BINARYEN_API TypeBuilderErrorReason
+TypeBuilderErrorReasonRecGroupCollision(void);
 
 typedef uint32_t BinaryenBasicHeapType;
 
 // Constructs a new type builder that allows for the construction of recursive
 // types. Contains a table of `size` mutable heap types.
 BINARYEN_API TypeBuilderRef TypeBuilderCreate(BinaryenIndex size);
+// Like TypeBuilderCreate, validating against the specified feature set.
+BINARYEN_API TypeBuilderRef
+TypeBuilderCreateWithFeatures(BinaryenIndex size, BinaryenFeatures features);
 // Grows the backing table of the type builder by `count` slots.
 BINARYEN_API void TypeBuilderGrow(TypeBuilderRef builder, BinaryenIndex count);
 // Gets the size of the backing table of the type builder.
@@ -3959,6 +4903,10 @@ BINARYEN_API void TypeBuilderSetArrayType(TypeBuilderRef builder,
                                           BinaryenType elementType,
                                           BinaryenPackedType elementPackedType,
                                           int elementMutable);
+// Sets a continuation type referring to a function heap type.
+BINARYEN_API void TypeBuilderSetContinuationType(TypeBuilderRef builder,
+                                                 BinaryenIndex index,
+                                                 BinaryenHeapType type);
 // Gets the temporary heap type to use at index `index`. Temporary heap types
 // may only be used to construct temporary types using the type builder.
 BINARYEN_API BinaryenHeapType TypeBuilderGetTempHeapType(TypeBuilderRef builder,
@@ -3971,13 +4919,27 @@ BINARYEN_API BinaryenType TypeBuilderGetTempTupleType(TypeBuilderRef builder,
 BINARYEN_API BinaryenType TypeBuilderGetTempRefType(TypeBuilderRef builder,
                                                     BinaryenHeapType heapType,
                                                     int nullable);
+// Gets an exact temporary reference to a defined heap type.
+BINARYEN_API BinaryenType TypeBuilderGetTempRefTypeExact(
+  TypeBuilderRef builder, BinaryenHeapType heapType, int nullable);
 // Sets the type at `index` to be a subtype of the given super type.
 BINARYEN_API void TypeBuilderSetSubType(TypeBuilderRef builder,
                                         BinaryenIndex index,
                                         BinaryenHeapType superType);
+// Sets the descriptor type for the struct at the given index.
+BINARYEN_API void TypeBuilderSetDescriptor(TypeBuilderRef builder,
+                                           BinaryenIndex index,
+                                           BinaryenHeapType descriptor);
+// Sets the described type for the struct at the given index.
+BINARYEN_API void TypeBuilderSetDescribed(TypeBuilderRef builder,
+                                          BinaryenIndex index,
+                                          BinaryenHeapType described);
 // Sets the type at `index` to be open (i.e. non-final).
 BINARYEN_API void TypeBuilderSetOpen(TypeBuilderRef builder,
                                      BinaryenIndex index);
+// Marks the heap type at the given index as shared.
+BINARYEN_API void TypeBuilderSetShared(TypeBuilderRef builder,
+                                       BinaryenIndex index);
 // Creates a new recursion group in the range `index` inclusive to `index +
 // length` exclusive. Recursion groups must not overlap.
 BINARYEN_API void TypeBuilderCreateRecGroup(TypeBuilderRef builder,

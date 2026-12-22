@@ -18,6 +18,9 @@ Current Trunk
 - `--relax-nullability` now supports tuples + `--enable-multivalue`. (#9449)
 - [C API] Fix `BinaryenStringConstGetString` and `BinaryenStringConstSetString`
   to use null-terminated WTF-8 like `BinaryenStringConst`. (#9557)
+- Add missing C and JS APIs for custom descriptors, stack switching,
+  strings, FP16, relaxed SIMD, multibyte, memory64, multi-memory and
+  table operations. (#9557)
 
 v134
 ----
