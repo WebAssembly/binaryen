@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <ranges>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -201,8 +202,8 @@ protected:
   void scanType(Type* type) {
     if (type->isTuple()) {
       auto& types = const_cast<Tuple&>(type->getTuple());
-      for (auto it = types.rbegin(); it != types.rend(); ++it) {
-        taskList.push_back(Task::scan(&*it));
+      for (auto& t : std::views::reverse(types)) {
+        taskList.push_back(Task::scan(&t));
       }
     }
   }
@@ -222,8 +223,8 @@ protected:
         break;
       case HeapTypeKind::Struct: {
         auto& fields = info->struct_.fields;
-        for (auto field = fields.rbegin(); field != fields.rend(); ++field) {
-          taskList.push_back(Task::scan(&field->type));
+        for (auto& field : std::views::reverse(fields)) {
+          taskList.push_back(Task::scan(&field.type));
         }
         break;
       }
@@ -2460,10 +2461,11 @@ validateTypeInfo(HeapTypeInfo& info,
     if (super->isTemp && !seenTypes.contains(HeapType(uintptr_t(super)))) {
       return TypeBuilder::ErrorReasonKind::ForwardSupertypeReference;
     }
-    // The supertype must have a valid structure.
-    if (!isValidSupertype(info, *super)) {
-      return TypeBuilder::ErrorReasonKind::InvalidSupertype;
-    }
+    // Defer isValidSupertype until buildRecGroup validates all types in the rec
+    // group. info's own supertype chain is already acyclic, but
+    // isValidSupertype compares child types via HeapType::isSubType, which
+    // could loop on an unvalidated cyclic supertype chain on a later type in
+    // the group (e.g. (type $c (sub $c (func)))).
   }
   if (auto* desc = info.described) {
     if (!features.hasCustomDescriptors()) {
@@ -2628,6 +2630,18 @@ buildRecGroup(std::unique_ptr<RecGroupInfo>&& groupInfo,
     }
     // Describes clauses were already checked as we validated each type in the
     // group.
+  }
+
+  // Check that declared supertypes are valid only after all supertype and child
+  // references are confirmed non-forward (and thus acyclic), because
+  // isValidSupertype traverses supertype chains via HeapType::isSubType.
+  for (size_t i = 0; i < typeInfos.size(); ++i) {
+    auto& info = typeInfos[i];
+    if (auto* super = info->supertype;
+        super && !isValidSupertype(*info, *super)) {
+      return {
+        TypeBuilder::Error{i, TypeBuilder::ErrorReasonKind::InvalidSupertype}};
+    }
   }
 
   // The rec group is valid, so we can try to move the group into the global rec

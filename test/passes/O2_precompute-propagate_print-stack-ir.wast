@@ -11,6 +11,9 @@
                        ;; on the stack from before, and the br_if is now a nop, which means no one
                        ;; pops the get
    )
+   ;; Keep the first br_if until precompute-propagate runs.
+   (br_if $label$1 (local.get $var$0))
+   (unreachable)
   )
   (local.get $var$3)
  )

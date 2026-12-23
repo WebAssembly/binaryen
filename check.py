@@ -110,12 +110,13 @@ def run_ctor_eval_tests():
     print_heading('checking wasm-ctor-eval...')
 
     for t in shared.get_tests(shared.get_test_dir('ctor-eval'), ['.wast', '.wasm']):
-        print('..', os.path.basename(t))
+        basename = os.path.basename(t)
+        print('..', basename)
         ctors = open(t + '.ctors').read().strip()
         cmd = shared.WASM_CTOR_EVAL + [t, '-all', '-o', 'a.wat', '-S', '--ctors', ctors]
-        if 'ignore-external-input' in t:
+        if 'ignore-external-input' in basename:
             cmd += ['--ignore-external-input']
-        if 'results' in t:
+        if 'results' in basename:
             cmd += ['--kept-exports', 'test1,test3']
         support.run_command(cmd)
         actual = open('a.wat').read()

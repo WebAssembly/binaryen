@@ -59,7 +59,7 @@ def test_binaryen_js():
         outname = make_js_test(s, shared.BINARYEN_JS)
 
         def test(cmd):
-            if 'fatal' not in s:
+            if 'fatal' not in outname:
                 out = support.run_command(cmd, stderr=subprocess.STDOUT)
             else:
                 # expect an error - the specific error code will depend on the vm

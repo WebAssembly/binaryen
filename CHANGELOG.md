@@ -15,24 +15,47 @@ full changeset diff at the end of each section.
 Current Trunk
 -------------
 
+- `--relax-nullability` now supports tuples + `--enable-multivalue`. (#9449)
+
+v134
+----
+
 - Add a new wasm-embed tool for extracting Wasm modules embedded as byte arrays
   in JS source files or replacing such modules in the JS source (#9127)
 - Support reading and writing label names in the name section (#9166)
 - Add a `--constant-arrays-to-data` pass that converts `array.new_fixed` of
   constant numeric values to `array.new_data` when that is smaller. It runs
   in the last set of default optimizations (when
-  `--expect-later-toolchain-opts` is not passed).
-- [JS API] Four-argument `struct.get()` and `array.get()` methods
-  (with the fourth argument being `isSigned`) are no longer supported.
-  For unpacked types, call `struct/array.get()` with only three arguments;
-  for signed packed types, call `struct/array.get_s()`;
-  for unsigned packed types, call `struct/array.get_u()`.
+  `--expect-later-toolchain-opts` is not passed). (#9274)
+- Add a new MultiHeap2Local pass. (#9330)
+- Add a MarkNoReturn pass (#9229)
+- Add StripRefiningCasts pass to eliminate redundant subtype casts (#9188)
+- Add a flag to expect later toolchain opts, and use it to know which are the
+  last opts (#9238)
 - Add a new `--relax-nullability` pass to force all locals and params to be
   nullable. This exposes opportunities for type merging since function
   signatures (and later structs/arrays) may no longer differ by nullability. It
   also removes most `ref.as_non_null` instructions when paired with
   `--traps-never-happen` and `--strip-refining-casts`. The pass currently
-  panics on tuples and can't be used with multivalue.
+  panics on tuples and can't be used with multivalue. (#9349)
+- Instrinsic: `binaryen.noreturn` (#9189)
+- [JS API] support `BinaryenAddFunctionWithHeapType` by adding a new overload:
+  `mod.addFunction(name, heapType, varTypes, body)`. (#9437)
+- [C API] Add BinaryenModuleTranslateToFuzz (#9435)
+- [JS API] add `{struct,array}.get_{s,u}` (#9311)
+  The four-argument `struct.get()` and `array.get()` methods
+  (with the fourth argument being `isSigned`) are no longer supported.
+  For unpacked types, call `struct/array.get()` with only three arguments;
+  for signed packed types, call `struct/array.get_s()`;
+  for unsigned packed types, call `struct/array.get_u()`.
+- [RemoveImports] Support specifying imports to remove with arguments (#9395)
+- [CMake] Add BYN_PGO_GENERATE and BYN_PGO_PROFILE_USE_FILE options (#9420)
+- [source maps] Add support for scopes proposal call stacks (#9400)
+- TypeGeneralizing pass is now stable. (#9398)
+- IR change: Allow pops to validate inside unnamed blocks, removing almost all
+  handleBlockNestedPop() calls (#9292)
+- Fuzzer: Add a flag to avoid emitting invokes (#9212)
+- [wasm-reduce] Add --js mode for embedded modules (#9121) (#9119)
 
 v133
 ----

@@ -44,6 +44,7 @@
 //
 
 #include "ir/drop.h"
+#include "ir/effects.h"
 #include "ir/possible-contents.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
@@ -148,10 +149,10 @@ struct GUFAOptimizer
       return;
     }
 
-    if (Properties::getMemoryOrder(curr) != MemoryOrder::Unordered) {
-      // This load might synchronize with some store, and if we replaced the
-      // load with a constant or with a load from a global, it would not
-      // synchronize with that store anymore.
+    if (ShallowEffectAnalyzer(options, wasm, curr).hasSynchronization()) {
+      // This operation might synchronize with another thread, and if we
+      // replaced it with a constant or with a load from a global, it would
+      // not synchronize anymore.
       return;
     }
 

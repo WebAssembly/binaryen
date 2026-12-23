@@ -1569,6 +1569,41 @@
     )
   )
 
+  ;; CHECK:      (func $impossible-branch-signed-min (type $0)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (local $y i32)
+  ;; CHECK-NEXT:  (local.set $y
+  ;; CHECK-NEXT:   (i32.const -2147483648)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (br_if $loop
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $impossible-branch-signed-min
+    (local $x i32)
+    (local $y i32)
+    ;; $x defaults to 0 and $y is INT32_MIN. On the taken branch of $x <s $y,
+    ;; loop widening turns $x == 0 into the range $x <s $y && $x >=s 0 by first
+    ;; setting $x <s $y and then adding $x >=s 0. Because $y is INT32_MIN,
+    ;; setting $x <s $y immediately discovers a contradiction (making the branch
+    ;; unreachable) before $x >=s 0 is added, so we must handle adding further
+    ;; constraints to an already-unreachable state without asserting and infer
+    ;; 0 for the condition.
+    (local.set $y
+      (i32.const -2147483648)
+    )
+    (loop $loop
+      (br_if $loop
+        (i32.lt_s
+          (local.get $x)
+          (local.get $y)
+        )
+      )
+    )
+  )
+
   ;; CHECK:      (func $add-overflow (type $1) (param $x i32)
   ;; CHECK-NEXT:  (if
   ;; CHECK-NEXT:   (i32.ge_s
@@ -1958,6 +1993,371 @@
         )
       )
       (br $label1)
+    )
+  )
+
+  ;; CHECK:      (func $bound-incremented-call (type $0)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $x
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $x)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-incremented-call
+    ;; A loop whose upper bound is an arbitrary expression (a call). Knowing
+    ;; x <_s call proves x <_s INT_MAX, so x++ cannot overflow and x >= 0 is
+    ;; preserved across the loop.
+    (local $x i32)
+    (loop $loop
+      (if
+        (i32.lt_s
+          (local.get $x)
+          (call $import)
+        )
+        (then
+          ;; Both optimize: x >= 0 is 1, x < 0 is 0.
+          (drop
+            (i32.ge_s
+              (local.get $x)
+              (i32.const 0)
+            )
+          )
+          (drop
+            (i32.lt_s
+              (local.get $x)
+              (i32.const 0)
+            )
+          )
+          (local.set $x
+            (i32.add
+              (local.get $x)
+              (i32.const 1)
+            )
+          )
+          (br $loop)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $bound-incremented-call-flipped (type $0)
+  ;; CHECK-NEXT:  (local $x i32)
+  ;; CHECK-NEXT:  (loop $loop
+  ;; CHECK-NEXT:   (if
+  ;; CHECK-NEXT:    (i32.gt_s
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 1)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (local.set $x
+  ;; CHECK-NEXT:      (i32.add
+  ;; CHECK-NEXT:       (local.get $x)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (br $loop)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-incremented-call-flipped
+    ;; As above, but with the local on the right side (call >_s x).
+    (local $x i32)
+    (loop $loop
+      (if
+        (i32.gt_s
+          (call $import)
+          (local.get $x)
+        )
+        (then
+          ;; Both optimize: x >= 0 is 1, x < 0 is 0.
+          (drop
+            (i32.ge_s
+              (local.get $x)
+              (i32.const 0)
+            )
+          )
+          (drop
+            (i32.lt_s
+              (local.get $x)
+              (i32.const 0)
+            )
+          )
+          (local.set $x
+            (i32.add
+              (local.get $x)
+              (i32.const 1)
+            )
+          )
+          (br $loop)
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $bound-incremented-unsigned-call (type $1) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.ge_u
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (if
+  ;; CHECK-NEXT:     (i32.lt_u
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (call $import)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.set $x
+  ;; CHECK-NEXT:       (i32.add
+  ;; CHECK-NEXT:        (local.get $x)
+  ;; CHECK-NEXT:        (i32.const 1)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-incremented-unsigned-call (param $x i32)
+    ;; Unsigned version: x >=_u 1 and x <_u call proves no overflow on x++, so
+    ;; x >_u 1 after the increment.
+    (if
+      (i32.ge_u
+        (local.get $x)
+        (i32.const 1)
+      )
+      (then
+        (if
+          (i32.lt_u
+            (local.get $x)
+            (call $import)
+          )
+          (then
+            (local.set $x
+              (i32.add
+                (local.get $x)
+                (i32.const 1)
+              )
+            )
+            ;; Optimizes to 1.
+            (drop
+              (i32.gt_u
+                (local.get $x)
+                (i32.const 1)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $bound-call-no-negate (type $1) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.eq
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (i32.const 2147483647)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-call-no-negate (param $x i32)
+    ;; x <_s call proves x <_s INT_MAX in the then branch, but must NOT be
+    ;; negated to x >=_s INT_MAX in the else branch.
+    (if
+      (i32.lt_s
+        (local.get $x)
+        (call $import)
+      )
+      (then
+        ;; Optimizes to 1.
+        (drop
+          (i32.lt_s
+            (local.get $x)
+            (i32.const 2147483647)
+          )
+        )
+      )
+      (else
+        ;; Must NOT optimize.
+        (drop
+          (i32.eq
+            (local.get $x)
+            (i32.const 2147483647)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $bound-call-interference (type $1) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.lt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (block (result i32)
+  ;; CHECK-NEXT:     (local.set $x
+  ;; CHECK-NEXT:      (call $import)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (call $import)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.lt_s
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:      (i32.const 2147483647)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-call-interference (param $x i32)
+    ;; Modifying $x in the RHS interferes with the LHS local.get $x, so we must
+    ;; NOT emit x <_s INT_MAX.
+    (if
+      (i32.lt_s
+        (local.get $x)
+        (block (result i32)
+          (local.set $x
+            (call $import)
+          )
+          (call $import)
+        )
+      )
+      (then
+        ;; Must NOT optimize.
+        (drop
+          (i32.lt_s
+            (local.get $x)
+            (i32.const 2147483647)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $bound-gt-call (type $1) (param $x i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.gt_s
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.gt_u
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.lt_u
+  ;; CHECK-NEXT:    (call $import)
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $bound-gt-call (param $x i32)
+    ;; x >_s call proves x >_s INT_MIN.
+    (if
+      (i32.gt_s
+        (local.get $x)
+        (call $import)
+      )
+      (then
+        ;; Optimizes to 1.
+        (drop
+          (i32.gt_s
+            (local.get $x)
+            (i32.const -2147483648)
+          )
+        )
+      )
+    )
+    ;; x >_u call proves x >_u 0 (so eqz is 0).
+    (if
+      (i32.gt_u
+        (local.get $x)
+        (call $import)
+      )
+      (then
+        ;; Optimizes to 0.
+        (drop
+          (i32.eqz
+            (local.get $x)
+          )
+        )
+      )
+    )
+    ;; Flipped: call <_u x proves x >_u 0.
+    (if
+      (i32.lt_u
+        (call $import)
+        (local.get $x)
+      )
+      (then
+        ;; Optimizes to 0.
+        (drop
+          (i32.eqz
+            (local.get $x)
+          )
+        )
+      )
     )
   )
 )

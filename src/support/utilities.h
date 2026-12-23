@@ -20,37 +20,32 @@
 #include "compiler-support.h"
 
 #include <cassert>
-#include <cstdint>
 #include <cstring>
-#include <iostream>
-#include <memory>
 #include <sstream>
 #include <type_traits>
 
-#include "support/bits.h"
+#ifdef __LLVM_INSTR_PROFILE_GENERATE
+extern "C" int __llvm_profile_write_file();
+#endif
 
 namespace wasm {
-
-// Type punning needs to be done through this function to avoid undefined
-// behavior: unions and reinterpret_cast aren't valid approaches.
-template<class Destination, class Source>
-inline Destination bit_cast(const Source& source) {
-  static_assert(sizeof(Destination) == sizeof(Source),
-                "bit_cast needs to be between types of the same size");
-  static_assert(std::is_trivial_v<Destination> &&
-                  std::is_standard_layout_v<Destination>,
-                "non-POD bit_cast undefined");
-  static_assert(std::is_trivial_v<Source> && std::is_standard_layout_v<Source>,
-                "non-POD bit_cast undefined");
-  Destination destination;
-  std::memcpy(&destination, &source, sizeof(destination));
-  return destination;
-}
 
 // For fatal errors which could arise from input (i.e. not assertion failures)
 class Fatal {
 private:
   std::stringstream buffer;
+
+#ifndef THROW_ON_FATAL
+#ifdef __LLVM_INSTR_PROFILE_GENERATE
+  // Pass the caller's profile flush function because shared-library builds link
+  // separate hidden copies of the profile runtime into the library and each
+  // executable.
+  [[noreturn]] static void exit(const std::string& msg,
+                                int (*flushCallerProfile)());
+#else
+  [[noreturn]] static void exit(const std::string& msg);
+#endif
+#endif
 
 public:
   Fatal() { buffer << "Fatal: "; }
@@ -60,11 +55,11 @@ public:
   }
 #ifndef THROW_ON_FATAL
   [[noreturn]] ~Fatal() {
-    std::cerr << buffer.str() << std::endl;
-    // Use _Exit here to avoid calling static destructors. This avoids deadlocks
-    // in (for example) the thread worker pool, where workers hold a lock while
-    // performing their work.
-    _Exit(EXIT_FAILURE);
+#ifdef __LLVM_INSTR_PROFILE_GENERATE
+    exit(buffer.str(), __llvm_profile_write_file);
+#else
+    exit(buffer.str());
+#endif
   }
 #else
   // This variation is a best-effort attempt to make fatal errors recoverable

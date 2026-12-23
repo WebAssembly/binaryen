@@ -24,6 +24,8 @@
 #include "support/utilities.h"
 #include <algorithm>
 #include <cctype>
+#include <concepts>
+#include <cstdint>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -58,9 +60,7 @@ public:
   }
 };
 
-template<typename StringLike,
-         typename = std::enable_if_t<
-           std::is_convertible_v<StringLike, std::string_view>>>
+template<std::convertible_to<std::string_view> StringLike>
 std::string join(const std::vector<StringLike>& strs, std::string_view sep) {
   if (strs.empty()) {
     return "";
@@ -89,7 +89,7 @@ bool wildcardMatch(const std::string& pattern, const std::string& value);
 std::string trim(const std::string& input);
 
 inline bool isNumber(const std::string& str) {
-  return !str.empty() && std::all_of(str.begin(), str.end(), ::isdigit);
+  return !str.empty() && std::ranges::all_of(str, ::isdigit);
 }
 
 std::ostream& printEscaped(std::ostream& os, std::string_view str);

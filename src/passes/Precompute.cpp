@@ -140,7 +140,53 @@ public:
 
   // TODO: Use immutability for values
   Flow visitStructNew(StructNew* curr) {
-    return getGCAllocation(curr, [&]() { return Super::visitStructNew(curr); });
+    return getGCAllocation(curr, [&]() -> Flow {
+      if (curr->type == Type::unreachable || curr->isWithDefault()) {
+        return Super::visitStructNew(curr);
+      }
+      // We want to handle the common case of an immutable global.get assigned
+      // to one of the fields here. In some cases that just works below when we
+      // call visit() (if the global is defined with a known constant value). In
+      // other cases (e.g. an imported immutable global, or an immutable global
+      // initialized from one), we do not know the value, but we know it is safe
+      // to leave this field unknown (an immutable global.get has no effects and
+      // cannot change), so we pattern-match a global.get below.
+      // TODO: We could check effects on general NONCONSTANT_FLOW operands,
+      // though the overhead might not be worth it.
+      const auto& fields = curr->type.getHeapType().getStruct().fields;
+      Literals data(fields.size());
+      for (Index i = 0; i < fields.size(); i++) {
+        auto* operand = curr->operands[i];
+        auto value = visit(operand);
+        if (value.breaking()) {
+          // We do not know the value here. If it is an immutable global.get, as
+          // mentioned above, leave data[i] as Literal() to mark it unknown (see
+          // visitStructGet) rather than inferring nothing about the entire
+          // struct.new. (We exclude mutable globals so we do not cache an
+          // unknown value in heapValues before seeing an enclosing global.set.)
+          if (value.breakTo == NONCONSTANT_FLOW) {
+            if (auto* globalGet = operand->dynCast<GlobalGet>()) {
+              if (!this->module->getGlobal(globalGet->name)->mutable_) {
+                continue;
+              }
+            }
+          }
+          return value;
+        }
+        data[i] = truncateForPacking(value.getSingleValue(), fields[i]);
+      }
+      if (!curr->desc) {
+        return makeGCData(std::move(data), curr->type);
+      }
+      auto desc = visit(curr->desc);
+      if (desc.breaking()) {
+        return desc;
+      }
+      if (desc.getSingleValue().isNull()) {
+        trap("null descriptor");
+      }
+      return makeGCData(std::move(data), curr->type, desc.getSingleValue());
+    });
   }
   Flow visitStructSet(StructSet* curr) { return Flow(NONCONSTANT_FLOW); }
   Flow visitStructRMW(StructRMW* curr) { return Flow(NONCONSTANT_FLOW); }
@@ -151,36 +197,31 @@ public:
     if (curr->ref->type == Type::unreachable || curr->ref->type.isBottomRef()) {
       return Flow(NONCONSTANT_FLOW);
     }
-    switch (curr->order) {
-      case MemoryOrder::Unordered:
-        // This can always be precomputed.
-        break;
-      case MemoryOrder::SeqCst:
-        // This can never be precomputed away because it synchronizes with other
-        // threads.
-        // TODO: Unify with other memory orderings below.
-        return Flow(NONCONSTANT_FLOW);
-      case MemoryOrder::AcqRel:
-      case MemoryOrder::Relaxed:
-        // This synchronizes only with writes to the same data, so it can still
-        // be precomputed if the data is not shared with other threads.
-        if (curr->ref->type.getHeapType().isShared()) {
-          return Flow(NONCONSTANT_FLOW);
-        }
-        break;
-    }
     // If this field is immutable then we may be able to precompute this, as
     // if we also created the data in this function (or it was created in an
-    // immutable global) then we know the value in the field. If it is
-    // immutable, call the super method which will do the rest here. That
-    // includes checking for the data being properly created, as if it was
-    // not then we will not have a constant value for it, which means the
+    // immutable global) then we know the value in the field. Because the field
+    // is immutable, there can never be any writes to synchronize with, even if
+    // the struct is shared and the get is atomic. If the data was not properly
+    // created then we will not have a constant value for it, which means the
     // local.get of that value will stop us.
     auto& field = curr->ref->type.getHeapType().getStruct().fields[curr->index];
     if (field.mutable_ == Mutable) {
       return Flow(NONCONSTANT_FLOW);
     }
-    return Super::visitStructGet(curr);
+    auto ref = visit(curr->ref);
+    if (ref.breaking()) {
+      return ref;
+    }
+    auto data = ref.getSingleValue().getGCData();
+    if (!data) {
+      trap("null ref");
+    }
+    auto& value = data->getLiterals()[curr->index];
+    if (value == Literal()) {
+      // The field's value is unknown (see visitStructNew).
+      return Flow(NONCONSTANT_FLOW);
+    }
+    return extendForPacking(value, field, curr->signed_);
   }
   Flow visitArrayNew(ArrayNew* curr) {
     return getGCAllocation(curr, [&]() { return Super::visitArrayNew(curr); });
@@ -196,25 +237,7 @@ public:
     if (curr->ref->type == Type::unreachable || curr->ref->type.isBottomRef()) {
       return Flow(NONCONSTANT_FLOW);
     }
-    switch (curr->order) {
-      case MemoryOrder::Unordered:
-        // This can always be precomputed.
-        break;
-      case MemoryOrder::SeqCst:
-        // This can never be precomputed away because it synchronizes with other
-        // threads.
-        // TODO: Unify with other memory orderings below.
-        return Flow(NONCONSTANT_FLOW);
-      case MemoryOrder::AcqRel:
-      case MemoryOrder::Relaxed:
-        // This synchronizes only with writes to the same data, so it can still
-        // be precomputed if the data is not shared with other threads.
-        if (curr->ref->type.getHeapType().isShared()) {
-          return Flow(NONCONSTANT_FLOW);
-        }
-        break;
-    }
-    // See above with struct.get
+    // See above with struct.get.
     auto element = curr->ref->type.getHeapType().getArray().element;
     if (element.mutable_ == Immutable) {
       return Super::visitArrayGet(curr);

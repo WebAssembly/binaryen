@@ -24,6 +24,7 @@
 #include <cassert>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <type_traits>
 
 #include "ir/import-utils.h"
@@ -55,10 +56,10 @@ template<typename T, typename MiniT> struct LEB {
   bool hasMore(T temp, MiniT byte) {
     // for signed, we must ensure the last bit has the right sign, as it will
     // zero extend
-    return std::is_signed<T>::value
-             ? (temp != 0 && temp != T(-1)) || (value >= 0 && (byte & 64)) ||
-                 (value < 0 && !(byte & 64))
-             : (temp != 0);
+    return std::is_signed_v<T> ? (temp != 0 && temp != T(-1)) ||
+                                   (value >= 0 && (byte & 64)) ||
+                                   (value < 0 && !(byte & 64))
+                               : (temp != 0);
   }
 
   void write(std::vector<uint8_t>* out) {
@@ -1262,14 +1263,18 @@ enum ASTNodes {
   StringMeasureWTF16 = 0x85,
   StringConcat = 0x88,
   StringEq = 0x89,
-  StringIsUSV = 0x8a,
   StringTest = 0x8b,
+  // Accepted and ignored when reading binaries; never emitted.
   StringAsWTF16 = 0x98,
-  StringViewWTF16GetCodePoint = 0x9a,
-  StringViewWTF16Slice = 0x9c,
+  // Emitted directly on stringref without StringAsWTF16.
+  StringWTF16Get = 0x9a,
+  StringSliceWTF = 0x9c,
   StringCompare = 0xa8,
   StringFromCodePoint = 0xa9,
-  StringHash = 0xaa,
+  // Not in stringref specification. Corresponds to JS string builtin
+  // from_char_code. The stringref proposal is not active, so we don't need to
+  // worry about compatibility.
+  StringFromCharCode = 0xab,
   StringNewWTF16Array = 0xb1,
   StringEncodeWTF16Array = 0xb3,
   StringNewLossyUTF8Array = 0xb4,
@@ -1308,6 +1313,8 @@ enum FeaturePrefix { FeatureUsed = '+', FeatureDisallowed = '-' };
 
 // (local index in IR, tuple index) => binary local index
 using MappedLocals = std::unordered_map<std::pair<Index, Index>, size_t>;
+
+class ModuleStackIR;
 
 // Writes out wasm to the binary format
 
@@ -1383,10 +1390,8 @@ class WasmBinaryWriter {
 public:
   WasmBinaryWriter(Module* input,
                    BufferWithRandomAccess& o,
-                   const PassOptions& options)
-    : wasm(input), o(o), options(options), indexes(*input) {
-    prepare();
-  }
+                   const PassOptions& options);
+  ~WasmBinaryWriter();
 
   // locations in the output binary for the various parts of the module
   struct TableOfContents {
@@ -1465,7 +1470,7 @@ public:
   void initializeDebugInfo();
   void writeSourceMapProlog();
   void writeSourceMapEpilog();
-  void writeDebugLocation(const Function::DebugLocation& loc);
+  void writeDebugLocation(const Function::DebugLocations& loc);
   void writeNoDebugLocation();
   void writeSourceMapLocation(Expression* curr, Function* func);
 
@@ -1490,8 +1495,8 @@ public:
 
   // helpers
   void writeInlineString(std::string_view name);
-  void writeInlineBuffer(const char* data, size_t size);
-  void writeData(const char* data, size_t size);
+  void writeInlineBuffer(std::span<const char> data);
+  void writeData(std::span<const char> data);
 
   struct Buffer {
     const char* data;
@@ -1502,13 +1507,16 @@ public:
   };
 
   Module* getModule() { return wasm; }
+  bool isLocalUsed(Function* func, Index local) const;
   bool getDebugInfo() const { return debugInfo; }
 
   void writeType(Type type);
 
   // Writes an arbitrary heap type, which may be indexed or one of the
-  // basic types like funcref.
-  void writeHeapType(HeapType type, Exactness exact);
+  // basic types like funcref. When generalize is true, types not supported by
+  // the enabled features are generalized to their top types (e.g. noextern to
+  // extern without GC).
+  void writeHeapType(HeapType type, Exactness exact, bool generalize = true);
   // Writes an indexed heap type. Note that this is encoded differently than a
   // general heap type because it does not allow negative values for basic heap
   // types.
@@ -1544,14 +1552,15 @@ private:
   // Storage of source map locations until the section is placed at its final
   // location (shrinking LEBs may cause changes there).
   //
-  // A null DebugLocation* indicates we have no debug information for that
+  // A null DebugLocations* indicates we have no debug information for that
   // location.
-  std::vector<std::pair<size_t, const Function::DebugLocation*>>
-    sourceMapLocations;
+  SourceMapLocations sourceMapLocations;
   size_t sourceMapLocationsSizeAtSectionStart;
-  Function::DebugLocation lastDebugLocation;
+  std::vector<size_t> functionEndOffsets;
+  Function::DebugLocations lastDebugLocation;
 
   std::unique_ptr<ImportInfo> importInfo;
+  std::unique_ptr<ModuleStackIR> moduleStackIR;
 
   // General debugging info: track locations as we write.
   BinaryLocations binaryLocations;

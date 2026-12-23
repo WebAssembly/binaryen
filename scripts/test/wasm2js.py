@@ -20,10 +20,10 @@ from .shared import print_heading
 
 basic_tests = shared.get_tests(os.path.join(shared.options.binaryen_test, 'lit', 'basic'))
 # memory64 is not supported in wasm2js yet (but may be with BigInt eventually).
-basic_tests = [t for t in basic_tests if '64.wast' not in t]
+basic_tests = [t for t in basic_tests if not t.endswith('64.wast')]
 spec_tests = shared.options.spec_tests
-spec_tests = [t for t in spec_tests if '.fail' not in t]
-spec_tests = [t for t in spec_tests if '64.wast' not in t]
+spec_tests = [t for t in spec_tests if '.fail' not in os.path.basename(t)]
+spec_tests = [t for t in spec_tests if not t.endswith('64.wast')]
 wasm2js_tests = shared.get_tests(shared.get_test_dir('wasm2js'), ['.wast'])
 assert_tests = ['wasm2js.wast.asserts']
 # These tests exercise functionality not supported by wasm2js

@@ -7004,14 +7004,9 @@
   )
   ;; CHECK:      (func $select-parallel (param $0 i32) (param $1 i32)
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (block (result i32)
-  ;; CHECK-NEXT:    (drop
-  ;; CHECK-NEXT:     (local.get $0)
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.add
-  ;; CHECK-NEXT:     (local.get $1)
-  ;; CHECK-NEXT:     (i32.const 1)
-  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   (i32.add
+  ;; CHECK-NEXT:    (local.get $1)
+  ;; CHECK-NEXT:    (i32.const 1)
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT:  (drop
@@ -9674,6 +9669,65 @@
       )
     )
   )
+  ;; CHECK:      (func $rem-u-max-bits-i64 (param $x i64)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.rem_u
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:    (i64.const 5)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.and
+  ;; CHECK-NEXT:    (i64.rem_u
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i64.const 5)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 3)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.and
+  ;; CHECK-NEXT:    (i64.rem_u
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i64.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 7)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $rem-u-max-bits-i64 (param $x i64)
+    ;; Divisor 5 produces remainders in [0, 4] (max 3 bits), so masking with
+    ;; 7 is redundant and folds away.
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 5)
+        )
+        (i64.const 7)
+      )
+    )
+    ;; Negative case: mask of 3 is too narrow for remainder in [0, 4].
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 5)
+        )
+        (i64.const 3)
+      )
+    )
+    ;; Divisor 0 traps; keep conservatively at 64 max bits.
+    (drop
+      (i64.and
+        (i64.rem_u
+          (local.get $x)
+          (i64.const 0)
+        )
+        (i64.const 7)
+      )
+    )
+  )
   ;; CHECK:      (func $srem-by-pot-eq-ne-zero (param $x i32) (param $y i64)
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (i32.eqz
@@ -9808,6 +9862,24 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.ne
+  ;; CHECK-NEXT:    (i32.rem_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i64.ne
+  ;; CHECK-NEXT:    (i64.rem_s
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (i64.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i64.const 0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $srem-by-pot-eq-ne-zero (param $x i32) (param $y i64)
     ;; eqz((signed)x % 4)
@@ -9933,6 +10005,21 @@
       (i64.rem_s
         (local.get $y)
         (i64.const 3) ;; skip
+      )
+      (i64.const 0)
+    ))
+    ;; Non-power-of-two != 0 should not be folded.
+    (drop (i32.ne
+      (i32.rem_s
+        (local.get $x)
+        (i32.const 3)
+      )
+      (i32.const 0)
+    ))
+    (drop (i64.ne
+      (i64.rem_s
+        (local.get $y)
+        (i64.const 3)
       )
       (i64.const 0)
     ))
@@ -11724,6 +11811,20 @@
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
   ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (if (result i32)
+  ;; CHECK-NEXT:    (i32.rem_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 3)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (then
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (else
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $optimize-boolean (param $x i32) (param $y i64)
     ;; bool(-x) -> bool(x)
@@ -11918,6 +12019,19 @@
       (i32.rem_s
         (local.get $x)
         (i32.const 0x80000000)
+      )
+      (then
+            (i32.const 1)
+      )
+      (else
+            (i32.const 0)
+      )
+    ))
+    ;; (signed)x % 3 ? 1 : 0 (skip non-power-of-two divisor)
+    (drop (if (result i32)
+      (i32.rem_s
+        (local.get $x)
+        (i32.const 3)
       )
       (then
             (i32.const 1)
@@ -19596,6 +19710,187 @@
         )
         (i32.const 1)
       )
+    )
+  )
+
+  ;; CHECK:      (func $select-loop-if-unreachable-else-interfering (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (select
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (loop $loop (result i32)
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.set $x
+  ;; CHECK-NEXT:       (i32.const 42)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (br $loop)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $select-loop-if-unreachable-else-interfering (param $x i32) (result i32)
+    ;; The unreachable else arm modifies $x and branches back to $loop, so it
+    ;; can execute before the then arm evaluates (local.get $x) on a later
+    ;; iteration. We must not drop the first select arm.
+    (select
+      (local.get $x)
+      (loop $loop (result i32)
+        (if (result i32)
+          (local.get $x)
+          (then
+            (local.get $x)
+          )
+          (else
+            (block
+              (local.set $x
+                (i32.const 42)
+              )
+              (br $loop)
+            )
+          )
+        )
+      )
+      (i32.const 1)
+    )
+  )
+
+  ;; CHECK:      (func $select-loop-if-unreachable-else-noninterfering (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (select
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (loop $loop (result i32)
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.set $y
+  ;; CHECK-NEXT:       (i32.const 42)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (br $loop)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $select-loop-if-unreachable-else-noninterfering (param $x i32) (param $y i32) (result i32)
+    ;; TODO: The unreachable else arm modifies $y and branches back to $loop,
+    ;; which does not affect (local.get $x), so we could still optimize the
+    ;; select if we tracked loop effects instead of bailing out on loops.
+    (select
+      (local.get $x)
+      (loop $loop (result i32)
+        (if (result i32)
+          (local.get $y)
+          (then
+            (local.get $x)
+          )
+          (else
+            (block
+              (local.set $y
+                (i32.const 42)
+              )
+              (br $loop)
+            )
+          )
+        )
+      )
+      (i32.const 1)
+    )
+  )
+
+  ;; CHECK:      (func $select-if-unreachable-else-no-loop (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if (result i32)
+  ;; CHECK-NEXT:   (local.get $y)
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (local.get $x)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (else
+  ;; CHECK-NEXT:    (local.set $x
+  ;; CHECK-NEXT:     (i32.const 42)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $select-if-unreachable-else-no-loop (param $x i32) (param $y i32) (result i32)
+    ;; Without an enclosing loop, the unreachable else arm cannot execute before
+    ;; the then arm, so its modification to $x does not block optimization.
+    (select
+      (local.get $x)
+      (if (result i32)
+        (local.get $y)
+        (then
+          (local.get $x)
+        )
+        (else
+          (block
+            (local.set $x
+              (i32.const 42)
+            )
+            (unreachable)
+          )
+        )
+      )
+      (i32.const 1)
+    )
+  )
+
+  ;; CHECK:      (func $select-unnamed-loop-if-unreachable-else (param $x i32) (param $y i32) (result i32)
+  ;; CHECK-NEXT:  (select
+  ;; CHECK-NEXT:   (local.get $x)
+  ;; CHECK-NEXT:   (loop (result i32)
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $y)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.set $x
+  ;; CHECK-NEXT:       (i32.const 42)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $select-unnamed-loop-if-unreachable-else (param $x i32) (param $y i32) (result i32)
+    ;; TODO: An unnamed loop cannot be branched to, so the unreachable else arm
+    ;; still cannot execute before the then arm, and we could still optimize
+    ;; the select.
+    (select
+      (local.get $x)
+      (loop (result i32)
+        (if (result i32)
+          (local.get $y)
+          (then
+            (local.get $x)
+          )
+          (else
+            (block
+              (local.set $x
+                (i32.const 42)
+              )
+              (unreachable)
+            )
+          )
+        )
+      )
+      (i32.const 1)
     )
   )
 )

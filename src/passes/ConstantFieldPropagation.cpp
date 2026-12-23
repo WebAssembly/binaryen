@@ -80,10 +80,7 @@ struct CopyInfo {
   Index index;
   bool isSigned;
 
-  bool operator==(const CopyInfo& other) const {
-    return type == other.type && exact == other.exact && index == other.index &&
-           isSigned == other.isSigned;
-  }
+  bool operator==(const CopyInfo&) const = default;
 };
 
 } // anonymous namespace
@@ -266,7 +263,8 @@ struct FunctionOptimizer : public WalkerPass<PostWalker<FunctionOptimizer>> {
       return;
     }
 
-    if (order && *order != MemoryOrder::Unordered) {
+    if (order && *order != MemoryOrder::Unordered && heapType.isShared() &&
+        heapType.getStruct().fields[index].mutable_ == Mutable) {
       // The analysis we're basing the optimization on is not precise enough to
       // rule out the field being used to synchronize between a write of the
       // constant value and a subsequent read on another thread. This

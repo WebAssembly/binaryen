@@ -37,7 +37,7 @@ jobs:
         with:
           api-key: ${{ secrets.GEMINI_API_KEY }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          model: 'gemini-flash-latest'
+          model: 'gemini-4-hydrogen'
           fail-on-error: true
           min-severity: 'MEDIUM'
           min-confidence: '3'

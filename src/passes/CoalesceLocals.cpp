@@ -478,7 +478,7 @@ std::vector<Index> adjustOrderByPriorities(std::vector<Index>& baseline,
                                            std::vector<Index>& priorities) {
   std::vector<Index> ret = baseline;
   std::vector<Index> reversed = makeReversed(baseline);
-  std::sort(ret.begin(), ret.end(), [&priorities, &reversed](Index x, Index y) {
+  std::ranges::sort(ret, [&priorities, &reversed](Index x, Index y) {
     return priorities[x] > priorities[y] ||
            (priorities[x] == priorities[y] && reversed[x] < reversed[y]);
   });

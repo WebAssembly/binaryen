@@ -377,3 +377,122 @@
     )
   )
 )
+
+(module
+  ;; CHECK:      (rec
+  ;; CHECK-NEXT:  (type $k (cont $f))
+
+  ;; CHECK:       (type $f (func))
+  (type $f (func (param i32)))
+  (type $k (cont $f))
+
+  ;; CHECK:       (type $2 (func))
+
+  ;; CHECK:      (elem declare func $f)
+
+  ;; CHECK:      (tag $throw (type $2))
+  (tag $throw)
+  ;; CHECK:      (tag $e (type $2))
+  (tag $e)
+
+  ;; CHECK:      (func $f (type $f)
+  ;; CHECK-NEXT:  (local $0 i32)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (ref.func $f)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $f (type $f) (param i32)
+    (drop (ref.func $f))
+  )
+
+  ;; CHECK:      (func $resume-non-continuation (type $f)
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $l (result (ref null $k))
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable Resume we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (ref.null nocont)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $l2 (result (ref null $k))
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable Resume we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $l3 (result (ref null $k))
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable ResumeThrow we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (ref.null nocont)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (drop
+  ;; CHECK-NEXT:   (block $l4 (result (ref null $k))
+  ;; CHECK-NEXT:    (block ;; (replaces unreachable ResumeThrow we can't emit)
+  ;; CHECK-NEXT:     (drop
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (unreachable)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $resume-non-continuation
+    ;; Do not crash when resume or resume_throw targets nullcontref or
+    ;; unreachable.
+    (drop
+      (block $l (result (ref null $k))
+        (resume $k (on $e $l)
+          (i32.const 0)
+          (ref.null nocont)
+        )
+        (unreachable)
+      )
+    )
+    (drop
+      (block $l2 (result (ref null $k))
+        (resume $k (on $e $l2)
+          (i32.const 0)
+          (unreachable)
+        )
+        (unreachable)
+      )
+    )
+    (drop
+      (block $l3 (result (ref null $k))
+        (resume_throw $k $throw (on $e $l3)
+          (ref.null nocont)
+        )
+        (unreachable)
+      )
+    )
+    (drop
+      (block $l4 (result (ref null $k))
+        (resume_throw $k $throw (on $e $l4)
+          (unreachable)
+        )
+        (unreachable)
+      )
+    )
+  )
+)

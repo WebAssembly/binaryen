@@ -2705,10 +2705,28 @@ function wrapModule(module, self = {}) {
   };
 
   // 'Module' operations
-  self['addFunction'] = function(name, params, results, varTypes, body) {
-    return preserveStack(() =>
-      Module['_BinaryenAddFunction'](module, strToStack(name), params, results, i32sToStack(varTypes), varTypes.length, body)
-    );
+  /**
+   * This function has two overloads:
+   * 1. `addFunction(name, params, results, varTypes, body)` - when you want to define your own function type
+   * 2. `addFunction(name, heapType, varTypes, body)`        - when you already have a signature heap type created by a type builder
+   */
+  self['addFunction'] = function (name, arg1, arg2, arg3, arg4) {
+    if (arg4 !== undefined) {
+      const params = arg1;
+      const results = arg2;
+      const varTypes = arg3;
+      const body = arg4;
+      return preserveStack(() =>
+        Module['_BinaryenAddFunction'](module, strToStack(name), params, results, i32sToStack(varTypes), varTypes.length, body)
+      );
+    } else {
+      const heapType = arg1;
+      const varTypes = arg2;
+      const body = arg3;
+      return preserveStack(() =>
+        Module['_BinaryenAddFunctionWithHeapType'](module, strToStack(name), heapType, i32sToStack(varTypes), varTypes.length, body)
+      );
+    }
   };
   self['getFunction'] = function(name) {
     return preserveStack(() => Module['_BinaryenGetFunction'](module, strToStack(name)));

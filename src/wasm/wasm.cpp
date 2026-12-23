@@ -960,8 +960,7 @@ void Rethrow::finalize() { type = Type::unreachable; }
 void ThrowRef::finalize() { type = Type::unreachable; }
 
 bool TryTable::hasCatchAll() const {
-  return std::any_of(
-    catchTags.begin(), catchTags.end(), [](Name t) { return !t; });
+  return std::ranges::any_of(catchTags, [](Name t) { return !t; });
 }
 
 static void populateTryTableSentTypes(TryTable* curr, Module* wasm) {
@@ -1770,8 +1769,8 @@ void Function::clearNames() {
 void Function::clearDebugInfo() {
   localIndices.clear();
   debugLocations.clear();
-  prologLocation.reset();
-  epilogLocation.reset();
+  prologLocation.clear();
+  epilogLocation.clear();
 }
 
 Export* Module::getExport(Name name) const {
@@ -2025,9 +2024,7 @@ void removeModuleElements(Vector& v,
       it++;
     }
   }
-  v.erase(
-    std::remove_if(v.begin(), v.end(), [&](auto& e) { return pred(e.get()); }),
-    v.end());
+  std::erase_if(v, [&](auto& e) { return pred(e.get()); });
 }
 
 void Module::removeExports(std::function<bool(Export*)> pred) {

@@ -24,15 +24,19 @@ namespace wasm {
 
 //
 // Given two expressions that appear in a specific order - first and then
-// second - this helper can create a sequence in which we return the value of
-// the first. If the two expressions can be reordered, this simply returns
+// second - this helper creates a sequence in which we execute both (dropping
+// second if it has a concrete type) and return the value of the first. If
+// second has no unremovable side effects, this simply returns first. If the two
+// expressions can be reordered, this returns
 //
-//   (second, first)
+//   (drop(second), first)
 //
-// If side effects prevent that, it will use a local to save the value of the
-// first, and return it at the end,
+// If side effects or |neverReorder| prevent that, it uses a local to save the
+// value of the first, and returns it at the end,
 //
-//   (temp = first, second, temp)
+//   (temp = first, drop(second), temp)
+//
+// (The drop is omitted when second already has type none.)
 //
 // The first expression is assumed to not be unreachable (otherwise, there is no
 // value to get the result of). If the second is unreachable, this returns
@@ -43,22 +47,32 @@ inline Expression* getResultOfFirst(Expression* first,
                                     Expression* second,
                                     Function* func,
                                     Module* wasm,
-                                    const PassOptions& passOptions) {
+                                    const PassOptions& passOptions,
+                                    bool neverReorder = false) {
   assert(first->type.isConcrete());
 
   Builder builder(*wasm);
 
   if (second->type == Type::unreachable) {
     // No value is actually consumed here. Emit something with unreachable type.
-    // (Note that if we continued to the canReorder code after us, and emitted
-    // second followed by first, then the block would have a concrete type due
-    // to the last element having such a type - which would not have unreachable
+    // (Note that if we continued to the code below under --traps-never-happen,
+    // or emitted second followed by first, then we would lose the unreachable
     // type.)
     return builder.makeSequence(builder.makeDrop(first), second);
   }
 
-  if (EffectAnalyzer::canReorder(passOptions, *wasm, first, second)) {
-    return builder.makeSequence(second, first);
+  EffectAnalyzer secondEffects(passOptions, *wasm, second);
+  if (!secondEffects.hasUnremovableSideEffects()) {
+    return first;
+  }
+
+  second = builder.dropIfConcretelyTyped(second);
+
+  if (!neverReorder) {
+    EffectAnalyzer firstEffects(passOptions, *wasm, first);
+    if (!firstEffects.orderedBefore(secondEffects)) {
+      return builder.makeSequence(second, first);
+    }
   }
 
   auto type = first->type;

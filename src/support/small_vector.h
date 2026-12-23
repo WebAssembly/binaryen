@@ -24,6 +24,7 @@
 
 #include <array>
 #include <cassert>
+#include <type_traits>
 #include <vector>
 
 #include "support/parent_index_iterator.h"
@@ -31,6 +32,9 @@
 namespace wasm {
 
 template<typename T, size_t N> class SmallVector {
+  static_assert(!std::is_same_v<T, bool>,
+                "SmallVector can't be used with bool, use uint8_t instead");
+
   // fixed-space storage
   size_t usedFixed = 0;
   std::array<T, N> fixed{};
@@ -162,10 +166,6 @@ public:
     return flexible == other.flexible;
   }
 
-  bool operator!=(const SmallVector<T, N>& other) const {
-    return !(*this == other);
-  }
-
   // iteration
 
   struct Iterator : ParentIndexIterator<SmallVector<T, N>*, Iterator> {
@@ -173,6 +173,7 @@ public:
     using pointer = T*;
     using reference = T&;
 
+    Iterator() = default;
     Iterator(SmallVector<T, N>* parent, size_t index)
       : ParentIndexIterator<SmallVector<T, N>*, Iterator>{parent, index} {}
 
@@ -185,6 +186,7 @@ public:
     using pointer = const T*;
     using reference = const T&;
 
+    ConstIterator() = default;
     ConstIterator(const SmallVector<T, N>* parent, size_t index)
       : ParentIndexIterator<const SmallVector<T, N>*, ConstIterator>{parent,
                                                                      index} {}

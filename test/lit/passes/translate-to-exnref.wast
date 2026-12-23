@@ -19,9 +19,9 @@
   ;; CHECK:      (type $6 (func (param i32 i64)))
 
   ;; CHECK:      (tag $e-empty (type $1))
-  ;; STACKIR-OPT:      (type $0 (func (result i32 i64)))
-
   ;; STACKIR-OPT:      (type $1 (func))
+
+  ;; STACKIR-OPT:      (type $0 (func (result i32 i64)))
 
   ;; STACKIR-OPT:      (type $2 (func (result i32)))
 
@@ -32,6 +32,10 @@
   ;; STACKIR-OPT:      (type $5 (func (param i32)))
 
   ;; STACKIR-OPT:      (type $6 (func (param i32 i64)))
+
+  ;; STACKIR-OPT:      (type $7 (func (param exnref)))
+
+  ;; STACKIR-OPT:      (type $8 (func (param exnref) (result (ref exn))))
 
   ;; STACKIR-OPT:      (tag $e-empty (type $1))
   (tag $e-empty)
@@ -132,7 +136,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-none-tag-none-with-rethrow (type $1)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  block $outer0
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
   ;; STACKIR-OPT-NEXT:    block $catch1 (result (ref exn))
@@ -182,7 +185,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-none-tag-single (type $1)
-  ;; STACKIR-OPT-NEXT:  (local $0 i32)
   ;; STACKIR-OPT-NEXT:  block $outer0
   ;; STACKIR-OPT-NEXT:   block $catch_all2
   ;; STACKIR-OPT-NEXT:    block $catch1 (result i32)
@@ -256,7 +258,6 @@
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-none-tag-single-with-rethrow (type $1)
   ;; STACKIR-OPT-NEXT:  (local $0 exnref)
-  ;; STACKIR-OPT-NEXT:  (local $1 i32)
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
@@ -398,7 +399,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-none-tag-tuple-with-rethrow (type $1)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  (local $1 (tuple i32 i64))
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 i64 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0
@@ -519,7 +519,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-single-tag-none-with-rethrow (type $2) (result i32)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  block $outer0 (result i32)
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
   ;; STACKIR-OPT-NEXT:    block $catch1 (result (ref exn))
@@ -572,7 +571,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-single-tag-single (type $2) (result i32)
-  ;; STACKIR-OPT-NEXT:  (local $0 i32)
   ;; STACKIR-OPT-NEXT:  block $outer0 (result i32)
   ;; STACKIR-OPT-NEXT:   block $catch_all2
   ;; STACKIR-OPT-NEXT:    block $catch1 (result i32)
@@ -649,7 +647,6 @@
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-single-tag-single-with-rethrow (type $2) (result i32)
   ;; STACKIR-OPT-NEXT:  (local $0 exnref)
-  ;; STACKIR-OPT-NEXT:  (local $1 i32)
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0 (result i32)
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
@@ -808,7 +805,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-single-tag-tuple-with-rethrow (type $2) (result i32)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  (local $1 (tuple i32 i64))
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 i64 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0 (result i32)
@@ -959,7 +955,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-tuple-tag-none-with-rethrow (type $0) (result i32 i64)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  block $outer0 (type $0) (result i32 i64)
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
   ;; STACKIR-OPT-NEXT:    block $catch1 (result (ref exn))
@@ -1026,7 +1021,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-tuple-tag-single (type $0) (result i32 i64)
-  ;; STACKIR-OPT-NEXT:  (local $0 i32)
   ;; STACKIR-OPT-NEXT:  block $outer0 (type $0) (result i32 i64)
   ;; STACKIR-OPT-NEXT:   block $catch_all2
   ;; STACKIR-OPT-NEXT:    block $catch1 (result i32)
@@ -1121,7 +1115,6 @@
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-tuple-tag-single-with-rethrow (type $0) (result i32 i64)
   ;; STACKIR-OPT-NEXT:  (local $0 exnref)
-  ;; STACKIR-OPT-NEXT:  (local $1 i32)
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0 (type $0) (result i32 i64)
   ;; STACKIR-OPT-NEXT:   block $catch_all2 (result (ref exn))
@@ -1294,7 +1287,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-tuple-tag-tuple-with-rethrow (type $0) (result i32 i64)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  (local $1 (tuple i32 i64))
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 i64 (ref exn)))
   ;; STACKIR-OPT-NEXT:  block $outer0 (type $0) (result i32 i64)
@@ -1446,7 +1438,6 @@
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $multiple-catches-and-catch_all (type $1)
   ;; STACKIR-OPT-NEXT:  (local $0 exnref)
-  ;; STACKIR-OPT-NEXT:  (local $1 i32)
   ;; STACKIR-OPT-NEXT:  (local $2 (tuple i32 i64))
   ;; STACKIR-OPT-NEXT:  (local $3 (tuple i32 (ref exn)))
   ;; STACKIR-OPT-NEXT:  (local $4 (tuple i32 i64 (ref exn)))
@@ -1547,8 +1538,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $nested-catch-rethrows (type $1)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
-  ;; STACKIR-OPT-NEXT:  (local $1 exnref)
   ;; STACKIR-OPT-NEXT:  block $outer3
   ;; STACKIR-OPT-NEXT:   block $catch_all4 (result (ref exn))
   ;; STACKIR-OPT-NEXT:    try_table (catch_all_ref $catch_all4)
@@ -1556,16 +1545,14 @@
   ;; STACKIR-OPT-NEXT:    end
   ;; STACKIR-OPT-NEXT:    br $outer3
   ;; STACKIR-OPT-NEXT:   end
-  ;; STACKIR-OPT-NEXT:   local.set $0
-  ;; STACKIR-OPT-NEXT:   block $outer0
-  ;; STACKIR-OPT-NEXT:    block $catch2 (result (ref exn))
+  ;; STACKIR-OPT-NEXT:   block $outer0 (type $7) (param exnref)
+  ;; STACKIR-OPT-NEXT:    block $catch2 (type $8) (param exnref) (result (ref exn))
   ;; STACKIR-OPT-NEXT:     block $catch1
   ;; STACKIR-OPT-NEXT:      try_table (catch $e-empty $catch1) (catch_ref $e-empty $catch2)
   ;; STACKIR-OPT-NEXT:       call $foo
   ;; STACKIR-OPT-NEXT:      end
   ;; STACKIR-OPT-NEXT:      br $outer0
   ;; STACKIR-OPT-NEXT:     end
-  ;; STACKIR-OPT-NEXT:     local.get $0
   ;; STACKIR-OPT-NEXT:     throw_ref
   ;; STACKIR-OPT-NEXT:    end
   ;; STACKIR-OPT-NEXT:    throw_ref
@@ -1824,6 +1811,61 @@
         )
         (return)
       )
+    )
+  )
+
+  ;; CHECK:      (func $delegate-target-outer-try-unreachable-trailing-nop (type $1)
+  ;; CHECK-NEXT:  (block $outer1
+  ;; CHECK-NEXT:   (block $catch_all2
+  ;; CHECK-NEXT:    (try_table (catch_all $catch_all2)
+  ;; CHECK-NEXT:     (throw_ref
+  ;; CHECK-NEXT:      (block $l00 (result exnref)
+  ;; CHECK-NEXT:       (block
+  ;; CHECK-NEXT:        (try_table (catch_all_ref $l00)
+  ;; CHECK-NEXT:         (call $foo)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (unreachable)
+  ;; CHECK-NEXT:        (nop)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (block
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; STACKIR-OPT:      (func $delegate-target-outer-try-unreachable-trailing-nop (type $1)
+  ;; STACKIR-OPT-NEXT:  block $catch_all2
+  ;; STACKIR-OPT-NEXT:   try_table (catch_all $catch_all2)
+  ;; STACKIR-OPT-NEXT:    block $l00 (result exnref)
+  ;; STACKIR-OPT-NEXT:     try_table (catch_all_ref $l00)
+  ;; STACKIR-OPT-NEXT:      call $foo
+  ;; STACKIR-OPT-NEXT:     end
+  ;; STACKIR-OPT-NEXT:     unreachable
+  ;; STACKIR-OPT-NEXT:    end
+  ;; STACKIR-OPT-NEXT:    throw_ref
+  ;; STACKIR-OPT-NEXT:   end
+  ;; STACKIR-OPT-NEXT:   unreachable
+  ;; STACKIR-OPT-NEXT:  end
+  ;; STACKIR-OPT-NEXT: )
+  (func $delegate-target-outer-try-unreachable-trailing-nop
+    ;; Same as above, except the body is unreachable due to an 'unreachable'
+    ;; followed by dead code of type none, and the try has a catch_all. The
+    ;; body block cannot be reused as the exnref trampoline block because it
+    ;; ends in a none-typed instruction.
+    (try $l0
+      (do
+        (try
+          (do
+            (call $foo)
+          )
+          (delegate $l0)
+        )
+        (unreachable)
+        (nop)
+      )
+      (catch_all)
     )
   )
 
@@ -2244,7 +2286,6 @@
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   ;; STACKIR-OPT:      (func $try-catch-rethrow-with-inner-delegate (type $1)
-  ;; STACKIR-OPT-NEXT:  (local $0 exnref)
   ;; STACKIR-OPT-NEXT:  block $outer2
   ;; STACKIR-OPT-NEXT:   block $catch3 (result (ref exn))
   ;; STACKIR-OPT-NEXT:    try_table (catch_ref $e-empty $catch3)

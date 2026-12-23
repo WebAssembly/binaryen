@@ -27,6 +27,12 @@ module.addFunction("add", binaryen.createType([binaryen.Type.i32, binaryen.Type.
     module.local.get("1", binaryen.Type.i32)
   )
 );
+module.addFunction("negate", signatureHeapType, [],
+  module.drop(module.i32.sub(
+    module.i32.const(0),
+    module.local.get("0", binaryen.Type.i32),
+  ))
+);
 
 module.setMemory(1, -1, null, [
   { offset: module.i32.const(0), data: [4, 3, 2, 1] }

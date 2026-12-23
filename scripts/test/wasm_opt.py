@@ -21,15 +21,16 @@ from .shared import print_heading
 
 
 def run_one_pass_test(t, stdout=None):
+    basename = os.path.basename(t)
     # windows has some failures that need to be investigated:
     # * ttf tests have different outputs - order of execution of params?
     # * dwarf tests print windows slashes instead of unix
-    if ('translate-to-fuzz' in t or 'dwarf' in t) and \
+    if ('translate-to-fuzz' in basename or 'dwarf' in basename) and \
        shared.skip_if_on_windows('fuzz translation tests'):
         return
-    print('..', os.path.basename(t), file=stdout)
-    binary = t.endswith('.wasm')
-    base = os.path.basename(t).replace('.wast', '').replace('.wasm', '')
+    print('..', basename, file=stdout)
+    binary = basename.endswith('.wasm')
+    base = basename.replace('.wast', '').replace('.wasm', '')
     passname = base
     passes_file = os.path.join(shared.get_test_dir('passes'), passname + '.passes')
     if os.path.exists(passes_file):
@@ -43,7 +44,7 @@ def run_one_pass_test(t, stdout=None):
             assert len(asserts) == 0
             support.write_wast(split_wast, module)
             cmd = shared.WASM_OPT + opts + [split_wast, '-q']
-            if 'noprint' not in t:
+            if 'noprint' not in basename:
                 cmd.append('--print')
             curr = support.run_command(cmd, stdout=stdout)
             actual += curr
@@ -59,10 +60,10 @@ def run_one_pass_test(t, stdout=None):
         expected_file = os.path.join(shared.get_test_dir('passes'), base + ('.bin' if binary else '') + '.txt')
         shared.fail_if_not_identical_to_file(actual, expected_file)
 
-        if 'emit-js-wrapper' in t:
+        if 'emit-js-wrapper' in basename:
             with open('a.js') as actual_wrapper:
                 shared.fail_if_not_identical_to_file(actual_wrapper.read(), t + '.js')
-        if 'emit-spec-wrapper' in t:
+        if 'emit-spec-wrapper' in basename:
             with open('a.wat') as actual_wrapper:
                 shared.fail_if_not_identical_to_file(actual_wrapper.read(), t + '.wat')
     finally:
@@ -123,7 +124,7 @@ def update_wasm_opt_tests():
     print_heading('updating wasm-opt parsing & printing...')
     for t in shared.get_tests(shared.get_test_dir('print'), ['.wast']):
         print('..', os.path.basename(t))
-        wasm = t.replace('.wast', '')
+        wasm = t.removesuffix('.wast')
         cmd = shared.WASM_OPT + [t, '--print', '-all']
         print('    ', ' '.join(cmd))
         actual = subprocess.check_output(cmd)
@@ -138,15 +139,16 @@ def update_wasm_opt_tests():
 
     print_heading('updating wasm-opt passes...')
     for t in shared.get_tests(shared.get_test_dir('passes'), ['.wast', '.wasm']):
-        print('..', os.path.basename(t))
+        basename = os.path.basename(t)
+        print('..', basename)
         # windows has some failures that need to be investigated:
         # * ttf tests have different outputs - order of execution of params?
         # * dwarf tests print windows slashes instead of unix
-        if ('translate-to-fuzz' in t or 'dwarf' in t) and \
+        if ('translate-to-fuzz' in basename or 'dwarf' in basename) and \
            shared.skip_if_on_windows('fuzz translation tests'):
             continue
-        binary = t.endswith('.wasm')
-        base = os.path.basename(t).replace('.wast', '').replace('.wasm', '')
+        binary = basename.endswith('.wasm')
+        base = basename.replace('.wast', '').replace('.wasm', '')
         passname = base
         passes_file = os.path.join(shared.get_test_dir('passes'), passname + '.passes')
         if os.path.exists(passes_file):
@@ -158,16 +160,16 @@ def update_wasm_opt_tests():
             assert len(asserts) == 0
             support.write_wast('split.wast', module)
             cmd = shared.WASM_OPT + opts + ['split.wast']
-            if 'noprint' not in t:
+            if 'noprint' not in basename:
                 cmd.append('--print')
             actual += support.run_command(cmd)
         with open(os.path.join(shared.options.binaryen_test, 'passes', base + ('.bin' if binary else '') + '.txt'), 'w') as o:
             o.write(actual)
-        if 'emit-js-wrapper' in t:
+        if 'emit-js-wrapper' in basename:
             with open('a.js') as i:
                 with open(t + '.js', 'w') as o:
                     o.write(i.read())
-        if 'emit-spec-wrapper' in t:
+        if 'emit-spec-wrapper' in basename:
             with open('a.wat') as i:
                 with open(t + '.wat', 'w') as o:
                     o.write(i.read())

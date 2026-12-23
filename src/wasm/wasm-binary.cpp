@@ -38,10 +38,23 @@
 
 namespace wasm {
 
+WasmBinaryWriter::WasmBinaryWriter(Module* input,
+                                   BufferWithRandomAccess& o,
+                                   const PassOptions& options)
+  : wasm(input), o(o), options(options), indexes(*input) {
+  prepare();
+}
+
+WasmBinaryWriter::~WasmBinaryWriter() = default;
+
 void WasmBinaryWriter::prepare() {
+  if (options.generateStackIR) {
+    moduleStackIR = std::make_unique<ModuleStackIR>(*wasm, options);
+  }
   // Collect function types and their frequencies. Collect information in each
   // function in parallel, then merge.
-  indexedTypes = ModuleUtils::getOptimizedIndexedHeapTypes(*wasm);
+  indexedTypes =
+    ModuleUtils::getOptimizedIndexedHeapTypes(*wasm, moduleStackIR.get());
   for (Index i = 0, size = indexedTypes.types.size(); i < size; ++i) {
     if (indexedTypes.types[i].isSignature()) {
       signatureIndexes.insert({indexedTypes.types[i].getSignature(), i});
@@ -524,11 +537,6 @@ void WasmBinaryWriter::writeFunctions() {
     return;
   }
 
-  std::optional<ModuleStackIR> moduleStackIR;
-  if (options.generateStackIR) {
-    moduleStackIR.emplace(*wasm, options);
-  }
-
   auto sectionStart = startSection(BinaryConsts::Section::Code);
   o << U32LEB(importInfo->getNumDefinedFunctions());
   bool DWARF = Debug::hasDWARFSections(*getModule());
@@ -592,6 +600,9 @@ void WasmBinaryWriter::writeFunctions() {
         }
       }
     }
+    if (sourceMap) {
+      functionEndOffsets.push_back(o.size());
+    }
     // We need to track the function location if we are tracking the locations
     // of expressions inside it, or, if it has code annotations (the function
     // itself may be annotated, even if nothing inside it is).
@@ -615,7 +626,16 @@ void WasmBinaryWriter::writeFunctions() {
                 << "number of locals in function " << func->name << ".\n";
     }
   });
+  size_t sizeBeforeFinish = o.size();
   finishSection(sectionStart);
+  if (sourceMap) {
+    size_t sectionLEBShrink = sizeBeforeFinish - o.size();
+    if (sectionLEBShrink) {
+      for (auto& endOff : functionEndOffsets) {
+        endOff -= sectionLEBShrink;
+      }
+    }
+  }
 
   // Code annotations must come before the code section (see comment on
   // writeCodeAnnotations).
@@ -637,6 +657,9 @@ void WasmBinaryWriter::writeFunctions() {
     if (sourceMap) {
       for (auto& location : sourceMapLocations) {
         location.first += annotationsSectionSize;
+      }
+      for (auto& endOff : functionEndOffsets) {
+        endOff += annotationsSectionSize;
       }
     }
   }
@@ -681,7 +704,7 @@ void WasmBinaryWriter::writeStrings() {
   for (auto& string : allStrings) {
     sorted.push_back(string);
   }
-  std::sort(sorted.begin(), sorted.end());
+  std::ranges::sort(sorted);
   for (Index i = 0; i < sorted.size(); i++) {
     stringIndexes[sorted[i]] = i;
   }
@@ -704,8 +727,7 @@ void WasmBinaryWriter::writeStrings() {
     [[maybe_unused]] bool valid =
       String::convertWTF16ToWTF8(wtf8, string.view());
     assert(valid);
-    // TODO: Use wtf8.view() once we have C++20.
-    writeInlineString(wtf8.str());
+    writeInlineString(wtf8.view());
   }
 
   finishSection(start);
@@ -825,7 +847,7 @@ void WasmBinaryWriter::writeDataSegments() {
       writeExpression(segment->offset);
       o << int8_t(BinaryConsts::End);
     }
-    writeInlineBuffer(segment->data.data(), segment->data.size());
+    writeInlineBuffer(segment->data);
   }
   finishSection(start);
 }
@@ -1081,7 +1103,7 @@ void WasmBinaryWriter::writeNames() {
     auto check = [&](Function* curr) {
       auto numLocals = curr->getNumLocals();
       for (Index i = 0; i < numLocals; ++i) {
-        if (curr->hasLocalName(i)) {
+        if (curr->hasLocalName(i) && isLocalUsed(curr, i)) {
           functionsWithLocalNames.push_back({checked, curr});
           break;
         }
@@ -1102,7 +1124,8 @@ void WasmBinaryWriter::writeNames() {
         std::vector<std::pair<Index, Name>> localsWithNames;
         auto numLocals = func->getNumLocals();
         for (Index indexInFunc = 0; indexInFunc < numLocals; ++indexInFunc) {
-          if (func->hasLocalName(indexInFunc)) {
+          if (func->hasLocalName(indexInFunc) &&
+              isLocalUsed(func, indexInFunc)) {
             Index indexInBinary;
             auto iter = funcMappedLocals.find(func->name);
             if (iter != funcMappedLocals.end()) {
@@ -1121,7 +1144,7 @@ void WasmBinaryWriter::writeNames() {
           }
         }
         assert(localsWithNames.size());
-        std::sort(localsWithNames.begin(), localsWithNames.end());
+        std::ranges::sort(localsWithNames);
         o << U32LEB(index);
         o << U32LEB(localsWithNames.size());
         for (auto& [indexInBinary, name] : localsWithNames) {
@@ -1140,7 +1163,7 @@ void WasmBinaryWriter::writeNames() {
     std::vector<std::pair<Index, Function*>> functionsWithLabelNames;
     Index checked = 0;
     auto check = [&](Function* curr) {
-      if (funcLabelNames.count(curr->name)) {
+      if (funcLabelNames.contains(curr->name)) {
         functionsWithLabelNames.push_back({checked, curr});
       }
       checked++;
@@ -1334,8 +1357,11 @@ void WasmBinaryWriter::writeNames() {
       for (Index i = 0; i < relevantTypes.size(); i++) {
         auto type = relevantTypes[i];
         o << U32LEB(indexedTypes.indices[type]);
-        std::unordered_map<Index, Name>& fieldNames =
-          wasm->typeNames.at(type).fieldNames;
+        // The field indices must be in increasing order.
+        auto& fieldNameMap = wasm->typeNames.at(type).fieldNames;
+        std::vector<std::pair<Index, Name>> fieldNames(fieldNameMap.begin(),
+                                                       fieldNameMap.end());
+        std::ranges::sort(fieldNames);
         o << U32LEB(fieldNames.size());
         for (auto& [index, name] : fieldNames) {
           o << U32LEB(index);
@@ -1392,9 +1418,7 @@ void WasmBinaryWriter::writeSymbolMap() {
   file.close();
 }
 
-void WasmBinaryWriter::initializeDebugInfo() {
-  lastDebugLocation = {0, /* lineNumber = */ 1, 0, std::nullopt};
-}
+void WasmBinaryWriter::initializeDebugInfo() { lastDebugLocation.clear(); }
 
 void WasmBinaryWriter::writeSourceMapProlog() {
   *sourceMap << "{\"version\":3,";
@@ -1421,20 +1445,21 @@ void WasmBinaryWriter::writeSourceMapProlog() {
     }
   }
 
-  // Remove unused function names from 'names' field.
+  // Remove unused function/scope names from 'names' field.
   if (!wasm->debugInfoSymbolNames.empty()) {
     std::vector<std::string> newSymbolNames;
     std::map<Index, Index> oldToNewIndex;
 
-    // Collect all used symbol name indexes.
-    auto prepareIndexMap =
-      [&](const std::optional<Function::DebugLocation>& location) {
-        if (location && location->symbolNameIndex) {
-          uint32_t oldIndex = *location->symbolNameIndex;
+    // Collect all used symbol name indexes from debugLocations.
+    auto prepareIndexMap = [&](const Function::DebugLocations& locations) {
+      for (const auto& loc : locations) {
+        if (loc.symbolNameIndex) {
+          uint32_t oldIndex = *loc.symbolNameIndex;
           assert(oldIndex < wasm->debugInfoSymbolNames.size());
           oldToNewIndex[oldIndex] = 0; // placeholder
         }
-      };
+      }
+    };
     for (auto& func : wasm->functions) {
       for (auto& [_, location] : func->debugLocations) {
         prepareIndexMap(location);
@@ -1451,10 +1476,11 @@ void WasmBinaryWriter::writeSourceMapProlog() {
     }
 
     // Update all debug locations to point to the new indices.
-    auto updateIndex = [&](std::optional<Function::DebugLocation>& location) {
-      if (location && location->symbolNameIndex) {
-        uint32_t oldIndex = *location->symbolNameIndex;
-        location->symbolNameIndex = oldToNewIndex[oldIndex];
+    auto updateIndex = [&](Function::DebugLocations& locations) {
+      for (auto& loc : locations) {
+        if (loc.symbolNameIndex) {
+          loc.symbolNameIndex = oldToNewIndex[*loc.symbolNameIndex];
+        }
       }
     };
     for (auto& func : wasm->functions) {
@@ -1501,56 +1527,15 @@ void WasmBinaryWriter::writeSourceMapProlog() {
   *sourceMap << "\"mappings\":\"";
 }
 
-static void writeBase64VLQ(std::ostream& out, int32_t n) {
-  uint32_t value = n >= 0 ? n << 1 : ((-n) << 1) | 1;
-  while (1) {
-    uint32_t digit = value & 0x1F;
-    value >>= 5;
-    if (!value) {
-      // last VLQ digit -- base64 codes 'A'..'Z', 'a'..'f'
-      out << char(digit < 26 ? 'A' + digit : 'a' + digit - 26);
-      break;
-    }
-    // more VLG digit will follow -- add continuation bit (0x20),
-    // base64 codes 'g'..'z', '0'..'9', '+', '/'
-    out << char(digit < 20    ? 'g' + digit
-                : digit < 30  ? '0' + digit - 20
-                : digit == 30 ? '+'
-                              : '/');
-  }
-}
-
 void WasmBinaryWriter::writeSourceMapEpilog() {
   // write source map entries
-  size_t lastOffset = 0;
-  BinaryLocation lastFileIndex = 0;
-  BinaryLocation lastLineNumber = 1;
-  BinaryLocation lastColumnNumber = 0;
-  BinaryLocation lastSymbolNameIndex = 0;
-  for (const auto& [offset, loc] : sourceMapLocations) {
-    if (lastOffset > 0) {
-      *sourceMap << ",";
-    }
-    writeBase64VLQ(*sourceMap, int32_t(offset - lastOffset));
-    lastOffset = offset;
-    if (loc) {
-      writeBase64VLQ(*sourceMap, int32_t(loc->fileIndex - lastFileIndex));
-      lastFileIndex = loc->fileIndex;
-
-      writeBase64VLQ(*sourceMap, int32_t(loc->lineNumber - lastLineNumber));
-      lastLineNumber = loc->lineNumber;
-
-      writeBase64VLQ(*sourceMap, int32_t(loc->columnNumber - lastColumnNumber));
-      lastColumnNumber = loc->columnNumber;
-
-      if (loc->symbolNameIndex) {
-        writeBase64VLQ(*sourceMap,
-                       int32_t(*loc->symbolNameIndex - lastSymbolNameIndex));
-        lastSymbolNameIndex = *loc->symbolNameIndex;
-      }
-    }
-  }
-  *sourceMap << "\"}";
+  SourceMapWriter::writeMappings(*sourceMap, sourceMapLocations);
+  *sourceMap << "\"";
+  SourceMapWriter::writeScopesAndRanges(*sourceMap,
+                                        sourceMapLocations,
+                                        functionEndOffsets,
+                                        wasm->debugInfoFileNames.size());
+  *sourceMap << "}";
 }
 
 void WasmBinaryWriter::writeLateCustomSections() {
@@ -1716,12 +1701,12 @@ void WasmBinaryWriter::writeDylinkSection() {
     finishSubsection(substart);
   }
 
-  writeData(wasm->dylinkSection->tail.data(), wasm->dylinkSection->tail.size());
+  writeData(wasm->dylinkSection->tail);
   finishSection(start);
 }
 
-void WasmBinaryWriter::writeDebugLocation(const Function::DebugLocation& loc) {
-  if (loc == lastDebugLocation) {
+void WasmBinaryWriter::writeDebugLocation(const Function::DebugLocations& loc) {
+  if (loc.empty() || loc == lastDebugLocation) {
     return;
   }
   auto offset = o.size();
@@ -1743,7 +1728,7 @@ void WasmBinaryWriter::writeNoDebugLocation() {
     sourceMapLocations.emplace_back(o.size(), nullptr);
 
     // Initialize the state of debug info to indicate there is no current
-    // debug info relevant. This sets |lastDebugLocation| to a dummy value,
+    // debug info relevant. This sets |lastDebugLocation| to an empty vector,
     // so that later places with debug info can see that they differ from
     // it (without this, if we had some debug info, then a nullptr for none,
     // and then the same debug info, we could get confused).
@@ -1757,9 +1742,9 @@ void WasmBinaryWriter::writeSourceMapLocation(Expression* curr,
 
   auto& debugLocations = func->debugLocations;
   auto iter = debugLocations.find(curr);
-  if (iter != debugLocations.end() && iter->second) {
+  if (iter != debugLocations.end() && !iter->second.empty()) {
     // There is debug information here, write it out.
-    writeDebugLocation(*(iter->second));
+    writeDebugLocation(iter->second);
   } else {
     // This expression has no debug location.
     writeNoDebugLocation();
@@ -1886,9 +1871,8 @@ std::optional<BufferWithRandomAccess> WasmBinaryWriter::writeExpressionHints(
     funcHints.func = func->name;
 
     // Hints must be sorted by increasing binary offset.
-    std::sort(
-      funcHints.exprHints.begin(),
-      funcHints.exprHints.end(),
+    std::ranges::sort(
+      funcHints.exprHints,
       [](const ExprHint& a, const ExprHint& b) { return a.offset < b.offset; });
 
     funcHintsVec.emplace_back(std::move(funcHints));
@@ -1996,9 +1980,9 @@ WasmBinaryWriter::getNoReturnHintsBuffer() {
   WRITE_BOOLEAN_HINT(Annotations::NoReturnHint, noReturn);
 }
 
-void WasmBinaryWriter::writeData(const char* data, size_t size) {
-  for (size_t i = 0; i < size; i++) {
-    o << int8_t(data[i]);
+void WasmBinaryWriter::writeData(std::span<const char> data) {
+  for (char c : data) {
+    o << int8_t(c);
   }
 }
 
@@ -2006,9 +1990,13 @@ void WasmBinaryWriter::writeInlineString(std::string_view name) {
   o.writeInlineString(name);
 }
 
-void WasmBinaryWriter::writeInlineBuffer(const char* data, size_t size) {
-  o << U32LEB(size);
-  writeData(data, size);
+void WasmBinaryWriter::writeInlineBuffer(std::span<const char> data) {
+  o << U32LEB(data.size());
+  writeData(data);
+}
+
+bool WasmBinaryWriter::isLocalUsed(Function* func, Index local) const {
+  return !moduleStackIR || moduleStackIR->isLocalUsed(func, local);
 }
 
 void WasmBinaryWriter::writeType(Type type) {
@@ -2106,8 +2094,12 @@ void WasmBinaryWriter::writeType(Type type) {
   o << S32LEB(ret);
 }
 
-void WasmBinaryWriter::writeHeapType(HeapType type, Exactness exactness) {
-  type = type.asWrittenGivenFeatures(wasm->features);
+void WasmBinaryWriter::writeHeapType(HeapType type,
+                                     Exactness exactness,
+                                     bool generalize) {
+  if (generalize) {
+    type = type.asWrittenGivenFeatures(wasm->features);
+  }
   if (!wasm->features.hasCustomDescriptors()) {
     exactness = Inexact;
   }
@@ -3626,7 +3618,7 @@ Result<> WasmBinaryReader::readStore(unsigned bytes, Type type) {
 }
 
 Result<> WasmBinaryReader::readInst() {
-  if (auto loc = sourceMapReader.readDebugLocationAt(pos)) {
+  if (auto loc = sourceMapReader.readDebugLocationAt(pos); !loc.empty()) {
     builder.setDebugLocation(loc);
   }
   uint8_t code = getInt8();
@@ -5147,6 +5139,8 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringNew(StringNewWTF16Array);
         case BinaryConsts::StringFromCodePoint:
           return builder.makeStringNew(StringNewFromCodePoint);
+        case BinaryConsts::StringFromCharCode:
+          return builder.makeStringNew(StringNewFromCharCode);
         case BinaryConsts::StringAsWTF16:
           // This turns into nothing because we do not represent stringviews in
           // the IR.
@@ -5169,9 +5163,9 @@ Result<> WasmBinaryReader::readInst() {
           return builder.makeStringTest();
         case BinaryConsts::StringCompare:
           return builder.makeStringEq(StringEqCompare);
-        case BinaryConsts::StringViewWTF16GetCodePoint:
+        case BinaryConsts::StringWTF16Get:
           return builder.makeStringWTF16Get();
-        case BinaryConsts::StringViewWTF16Slice:
+        case BinaryConsts::StringSliceWTF:
           return builder.makeStringSliceWTF();
         case BinaryConsts::AnyConvertExtern:
           return builder.makeRefAs(AnyConvertExtern);
@@ -5253,8 +5247,7 @@ void WasmBinaryReader::readStrings() {
     if (!String::convertWTF8ToWTF16(wtf16, string.view())) {
       throwError("invalid string constant");
     }
-    // TODO: Use wtf16.view() once we have C++20.
-    strings.push_back(wtf16.str());
+    strings.push_back(wtf16.view());
   }
 }
 
@@ -5444,7 +5437,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
       auto num = getU32LEB();
@@ -5481,7 +5475,8 @@ void WasmBinaryReader::readElementSegments() {
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
-          throwError("unexpected passive segment elemkind, expected 0, got " + std::to_string(elemKind));
+          throwError("unexpected passive segment elemkind, expected 0, got " +
+                     std::to_string(elemKind));
         }
       }
     }

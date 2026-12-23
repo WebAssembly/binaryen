@@ -3,7 +3,8 @@
  (type $1 (struct (field (mut i16)) (field (mut f64))))
  (type $2 (array (mut funcref)))
  (type $3 (func (param i32 i32) (result i32)))
- (type $4 (func))
+ (type $4 (func (param i32)))
+ (type $5 (func))
  (global $struct-global (mut (ref null $1)) (struct.new_default $1))
  (global $array-global (mut (ref null $0)) (array.new_default $0
   (i32.const 4)
@@ -21,7 +22,15 @@
    (local.get $1)
   )
  )
- (func $main (type $4)
+ (func $negate (type $4) (param $0 i32)
+  (drop
+   (i32.sub
+    (i32.const 0)
+    (local.get $0)
+   )
+  )
+ )
+ (func $main (type $5)
   (drop
    (struct.new $1
     (i32.const 1)

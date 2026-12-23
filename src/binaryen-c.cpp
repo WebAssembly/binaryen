@@ -22,6 +22,7 @@
 
 #include "binaryen-c.h"
 #include "cfg/Relooper.h"
+#include "fuzzing/fuzzing.h"
 #include "ir/utils.h"
 #include "parser/wat-parser.h"
 #include "pass.h"
@@ -2084,9 +2085,8 @@ BinaryenExpressionRef BinaryenStringConst(BinaryenModuleRef module,
   std::stringstream wtf16;
   [[maybe_unused]] bool valid = String::convertWTF8ToWTF16(wtf16, name);
   assert(valid);
-  // TODO: Use wtf16.view() once we have C++20.
   return static_cast<Expression*>(
-    Builder(*(Module*)module).makeStringConst(wtf16.str()));
+    Builder(*(Module*)module).makeStringConst(wtf16.view()));
 }
 BinaryenExpressionRef BinaryenStringMeasure(BinaryenModuleRef module,
                                             BinaryenOp op,
@@ -6178,6 +6178,19 @@ BinaryenModuleRef BinaryenModuleParseWithFeatures(const char* text,
   return wasm;
 }
 
+void BinaryenModuleTranslateToFuzz(BinaryenModuleRef module,
+                                   const char* input,
+                                   size_t inputSize) {
+  assert(module);
+  assert(input || !inputSize);
+  std::vector<char> bytes;
+  if (inputSize) {
+    bytes.assign(input, input + inputSize);
+  }
+  TranslateToFuzzReader reader{FuzzParams{}, *module, std::move(bytes)};
+  reader.build();
+}
+
 void BinaryenModulePrint(BinaryenModuleRef module) {
   std::cout << *(Module*)module;
 }
@@ -6631,7 +6644,7 @@ void BinaryenFunctionSetDebugLocation(BinaryenFunctionRef func,
   loc.fileIndex = fileIndex;
   loc.lineNumber = lineNumber;
   loc.columnNumber = columnNumber;
-  ((Function*)func)->debugLocations[(Expression*)expr] = loc;
+  ((Function*)func)->debugLocations[(Expression*)expr] = {loc};
 }
 
 //

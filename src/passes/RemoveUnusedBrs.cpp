@@ -298,16 +298,13 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
   void stopFlow() { flows.clear(); }
 
   void removeValueFlow(Flows& currFlows) {
-    currFlows.erase(std::remove_if(currFlows.begin(),
-                                   currFlows.end(),
-                                   [&](Expression** currp) {
-                                     auto* curr = *currp;
-                                     if (auto* ret = curr->dynCast<Return>()) {
-                                       return ret->value;
-                                     }
-                                     return curr->cast<Break>()->value;
-                                   }),
-                    currFlows.end());
+    std::erase_if(currFlows, [&](Expression** currp) {
+      auto* curr = *currp;
+      if (auto* ret = curr->dynCast<Return>()) {
+        return ret->value != nullptr;
+      }
+      return curr->cast<Break>()->value != nullptr;
+    });
   }
 
   void stopValueFlow() { removeValueFlow(flows); }
@@ -1472,6 +1469,16 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
                 }
               }
             }
+          }
+        }
+        // A trailing br_if to this block reaches its end either way. For a
+        // valueless branch, only the condition needs to be evaluated.
+        if (curr->name.is() && !list.empty()) {
+          if (auto* br = list.back()->dynCast<Break>();
+              br && br->condition && br->type == Type::none &&
+              br->name == curr->name) {
+            BranchHints::clear(br, getFunction());
+            list.back() = Builder(*getModule()).makeDrop(br->condition);
           }
         }
       }

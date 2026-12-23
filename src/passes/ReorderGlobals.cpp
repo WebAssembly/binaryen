@@ -32,6 +32,7 @@
 //
 
 #include "memory"
+#include <ranges>
 
 #include "ir/find_all.h"
 #include "pass.h"
@@ -188,8 +189,7 @@ struct ReorderGlobals : public Pass {
     IndexCountMap sumCounts(globals.size()), exponentialCounts(globals.size());
 
     auto sorted = TopologicalSort::sort(deps);
-    for (auto it = sorted.rbegin(); it != sorted.rend(); ++it) {
-      auto global = *it;
+    for (auto global : std::views::reverse(sorted)) {
       // We can compute this global's count as in the sorted order all the
       // values it cares about are resolved. Start with the self-count, then
       // add the deps.

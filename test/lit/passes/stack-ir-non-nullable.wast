@@ -766,7 +766,6 @@
  )
 
  ;; CHECK:      (func $nesting-both-less (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  if
  ;; CHECK-NEXT:   local.get $param
@@ -806,7 +805,6 @@
  )
 
  ;; CHECK:      (func $nesting-both-after (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  i32.const 0
  ;; CHECK-NEXT:  if
  ;; CHECK-NEXT:   local.get $param
@@ -855,7 +853,6 @@
  )
 
  ;; CHECK:      (func $nesting-irrelevant (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT: )
@@ -899,7 +896,6 @@
  )
 
  ;; CHECK:      (func $nesting-after (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT:  local.get $param
@@ -925,7 +921,6 @@
  )
 
  ;; CHECK:      (func $nesting-reverse (type $0) (param $param (ref eq))
- ;; CHECK-NEXT:  (local $temp (ref eq))
  ;; CHECK-NEXT:  local.get $param
  ;; CHECK-NEXT:  drop
  ;; CHECK-NEXT:  local.get $param
@@ -1032,6 +1027,48 @@
    (else
     (local.set $temp
      (local.get $param)
+    )
+   )
+  )
+  (local.get $temp)
+ )
+
+ ;; CHECK:      (func $try-table-unreachable-before-get (type $1) (param $param (ref eq)) (result (ref eq))
+ ;; CHECK-NEXT:  (local $temp (ref eq))
+ ;; CHECK-NEXT:  local.get $param
+ ;; CHECK-NEXT:  local.set $temp
+ ;; CHECK-NEXT:  i32.const 0
+ ;; CHECK-NEXT:  if
+ ;; CHECK-NEXT:   block $catch
+ ;; CHECK-NEXT:    try_table (catch_all $catch)
+ ;; CHECK-NEXT:     unreachable
+ ;; CHECK-NEXT:    end
+ ;; CHECK-NEXT:    unreachable
+ ;; CHECK-NEXT:   end
+ ;; CHECK-NEXT:   local.get $temp
+ ;; CHECK-NEXT:   drop
+ ;; CHECK-NEXT:  end
+ ;; CHECK-NEXT:  local.get $temp
+ ;; CHECK-NEXT: )
+ (func $try-table-unreachable-before-get (param $param (ref eq)) (result (ref eq))
+  (local $temp (ref eq))
+  ;; The CFG-unreachable local.get after the try_table catch block comes before
+  ;; the reachable local.get at the end of the function, so canRemoveSet must
+  ;; keep the initial local.set.
+  (local.set $temp
+   (local.get $param)
+  )
+  (if
+   (i32.const 0)
+   (then
+    (block $catch
+     (try_table (catch_all $catch)
+      (unreachable)
+     )
+     (unreachable)
+    )
+    (drop
+     (local.get $temp)
     )
    )
   )

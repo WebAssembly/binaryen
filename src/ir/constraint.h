@@ -28,6 +28,8 @@
 #ifndef wasm_ir_constraint_h
 #define wasm_ir_constraint_h
 
+#include <compare>
+#include <type_traits>
 #include <variant>
 
 #include "ir/abstract.h"
@@ -40,17 +42,24 @@
 
 namespace wasm::constraint {
 
-// A term in a constraint, either a local index or literal value.
-struct Term : public std::variant<Index, Literal> {
+// A term in a constraint: a local index, literal value, or type.
+struct Term : public std::variant<Index, Literal, Type> {
   bool operator==(const Term&) const = default;
-  bool operator<(const Term& other) const {
-    if (index() != other.index()) {
-      return index() < other.index();
+  std::strong_ordering operator<=>(const Term& other) const {
+    if (auto cmp = index() <=> other.index(); cmp != 0) {
+      return cmp;
     }
-    if (index() == 0) {
-      return std::get<Index>(*this) < std::get<Index>(other);
-    }
-    return std::get<Literal>(*this) < std::get<Literal>(other);
+    return std::visit(
+      [&]<typename T>(const T& arg) {
+        if constexpr (std::is_same_v<T, Type>) {
+          // As in Literal::operator<=>, getID() is not deterministic between
+          // runs for compound types.
+          return arg.getID() <=> std::get<Type>(other).getID();
+        } else {
+          return arg <=> std::get<T>(other);
+        }
+      },
+      *this);
   }
 };
 
@@ -60,13 +69,7 @@ struct Constraint {
   Abstract::Op op;
   Term term;
 
-  bool operator==(const Constraint&) const = default;
-  bool operator<(const Constraint& other) const {
-    if (op != other.op) {
-      return op < other.op;
-    }
-    return term < other.term;
-  }
+  auto operator<=>(const Constraint&) const = default;
 
   Constraint negate() const {
     return Constraint{Abstract::negateRelational(op), term};
@@ -271,13 +274,14 @@ struct LocalConstraint {
 //
 // parses into [ A, B ].
 //
-// We also set a field |hasUnknown| if we saw things we could not parse. E.g.
-//
-//   (i32.and (call $unknown) (i32.eqz (local.get $x)))
-//
-// This parses into [ $x == 0 ] and sets hasUnknown=true. Even if there are
-// unknown things, we do know that definitely $x == 0 at least, which is useful
-// in some cases.
+// We also set a field |hasUnknown| if the returned constraints are not an exact
+// representation of the input - either because we saw things we could not parse
+// (e.g. (i32.and (call $unknown) (i32.eqz (local.get $x))) parses into
+// [ $x == 0 ] with hasUnknown=true), or because a subexpression only yielded a
+// weaker one-way proven constraint (input => constraint, i.e.
+// input <=> constraint && <unknown>). Even with unknown parts, we know the
+// listed constraints definitely hold when the expression is true, though we
+// cannot negate the result.
 struct ParsedAndedConstraints : public SmallVector<LocalConstraint, 1> {
   using SmallVector<LocalConstraint, 1>::SmallVector;
 
@@ -368,8 +372,8 @@ struct BasicBlockConstraintMap {
   // Check a condition on a local, given all we know about all other locals.
   Result proves(LocalConstraint condition) const;
 
-  bool operator!=(const BasicBlockConstraintMap& other) const {
-    return unreachable != other.unreachable || map != other.map;
+  bool operator==(const BasicBlockConstraintMap& other) const {
+    return unreachable == other.unreachable && map == other.map;
   }
 
   friend std::ostream& operator<<(std::ostream& o,
@@ -381,13 +385,13 @@ private:
     Index index;
     T value;
 
-    bool operator<(const Indexed& other) const { return index < other.index; }
-    bool operator<(Index otherIndex) const { return index < otherIndex; }
-    bool operator==(const Indexed& other) const {
-      return index == other.index && value == other.value;
+    bool operator==(const Indexed&) const = default;
+    bool operator==(Index otherIndex) const { return index == otherIndex; }
+    std::weak_ordering operator<=>(const Indexed& other) const {
+      return index <=> other.index;
     }
-    bool operator==(const Index& otherIndex) const {
-      return index == otherIndex;
+    std::strong_ordering operator<=>(Index otherIndex) const {
+      return index <=> otherIndex;
     }
   };
 

@@ -20,6 +20,8 @@ from .shared import print_heading
 
 def args_for_finalize(filename):
     ret = []
+    if '64' in filename:
+        ret += ['--enable-memory64', '--bigint']
     if 'safe_stack' in filename:
         ret += ['--check-stack-overflow']
     if 'shared' in filename:
@@ -37,8 +39,6 @@ def run_test(input_path):
                                ' does not exist')
 
     cmd = list(shared.WASM_EMSCRIPTEN_FINALIZE)
-    if '64' in input_path:
-        cmd += ['--enable-memory64', '--bigint']
     cmd += [input_path, '-S']
     cmd += args_for_finalize(os.path.basename(input_path))
     actual = support.run_command(cmd)
@@ -66,8 +66,6 @@ def update_finalize_tests():
             if ext != '.out' and not os.path.exists(out_path):
                 continue
             cmd = shared.WASM_EMSCRIPTEN_FINALIZE + ext_args
-            if '64' in input_path:
-                cmd += ['--enable-memory64', '--bigint']
             cmd += [input_path, '-S']
             cmd += args_for_finalize(os.path.basename(input_path))
             actual = support.run_command(cmd)

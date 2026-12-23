@@ -330,10 +330,13 @@
   ;; CHECK:      (global $g (mut f64) (f64.const 0))
   (global $g (mut f64) (f64.const 0))
   ;; CHECK:      (func $caller (type $0)
-  ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (global.get $g)
+  ;; CHECK-NEXT:  (block
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (global.get $g)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (call $callee)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (call $callee)
+  ;; CHECK-NEXT:  (unreachable)
   ;; CHECK-NEXT: )
   (func $caller (result f64)
     ;; Fallthrough call where callee and caller return types are eliminated.
@@ -356,14 +359,17 @@
   (global $g (mut f64) (f64.const 0))
   ;; CHECK:      (func $caller (type $0)
   ;; CHECK-NEXT:  (drop
-  ;; CHECK-NEXT:   (block (result f64)
+  ;; CHECK-NEXT:   (block
   ;; CHECK-NEXT:    (unreachable)
   ;; CHECK-NEXT:    (block
   ;; CHECK-NEXT:     (block
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (global.get $g)
+  ;; CHECK-NEXT:      (block
+  ;; CHECK-NEXT:       (drop
+  ;; CHECK-NEXT:        (global.get $g)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (call $callee)
   ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (call $callee)
+  ;; CHECK-NEXT:      (unreachable)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:     (return)
   ;; CHECK-NEXT:    )

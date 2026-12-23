@@ -16,7 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [macos-14, windows-latest, windows-11-arm]
+        os: [macos-15, windows-latest, windows-11-arm]
     defaults:
       run:
         shell: bash
@@ -97,7 +97,7 @@ jobs:
         cmake -E sha256sum $TARBALL > $SHASUM
         echo "TARBALL=$TARBALL" >> $GITHUB_OUTPUT
         echo "SHASUM=$SHASUM" >> $GITHUB_OUTPUT
-      if: ${{ matrix.os == 'macos-14' || matrix.os == 'windows-11-arm' }}
+      if: ${{ matrix.os == 'macos-15' || matrix.os == 'windows-11-arm' }}
 
     - name: upload tarball
       uses: softprops/action-gh-release@v1
@@ -214,7 +214,7 @@ jobs:
     - name: cmake
       run: |
         source $HOME/emsdk/emsdk_env.sh
-        emcmake cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=out/install -DEMSCRIPTEN_ENABLE_WASM_EH=ON -DEMSCRIPTEN_ENABLE_PTHREADS=ON
+        emcmake cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=out/install -DEMSCRIPTEN_ENABLE_WASM_EH=ON -DEMSCRIPTEN_ENABLE_PTHREADS=ON -DCMAKE_EXE_LINKER_FLAGS="-Wno-error=version-check"
 
     # Build wasm-opt for now TODO add other tools as desired
     - name: build

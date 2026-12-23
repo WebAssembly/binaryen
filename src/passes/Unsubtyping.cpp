@@ -276,9 +276,6 @@ struct TypeTree {
     bool operator==(const SupertypeIterator& other) const {
       return index == other.index;
     }
-    bool operator!=(const SupertypeIterator& other) const {
-      return !(*this == other);
-    }
     const HeapType& operator*() const { return parent->nodes[*index].type; }
     const HeapType* operator->() const { return &*(*this); }
     SupertypeIterator& operator++() {
@@ -318,9 +315,6 @@ struct TypeTree {
 
     bool operator==(const ImmediateSubtypeIterator& other) const {
       return child == other.child;
-    }
-    bool operator!=(const ImmediateSubtypeIterator& other) const {
-      return !(*this == other);
     }
     const HeapType& operator*() const { return parent->nodes[*child].type; }
     const HeapType* operator->() const { return &*(*this); }
@@ -362,10 +356,9 @@ struct TypeTree {
     // DFS stack of (node index, child index) pairs.
     std::vector<std::pair<Index, Index>> stack;
 
-    bool operator==(const SubtypeIterator& other) {
+    bool operator==(const SubtypeIterator& other) const {
       return stack == other.stack;
     }
-    bool operator!=(const SubtypeIterator& other) { return !(*this == other); }
     const HeapType& operator*() const {
       return parent->nodes[stack.back().first].type;
     }
