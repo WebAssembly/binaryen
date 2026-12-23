@@ -886,14 +886,16 @@ void TranslateToFuzzReader::setupTags() {
     wasm.addTag(std::move(jsTag));
   }
 
-  // As in modifyInitialFunctions(), we can't allow arbitrary tag imports, which
-  // would trap when the fuzzing infrastructure doesn't know what to provide.
   for (auto& tag : wasm.tags) {
-    if (tag->imported() && !preserveImportsAndExports) {
-      tag->module = tag->base = Name();
-    }
+    // Add all exception-compatible tags to the list, so they get used.
     if (tag->results() == Type::none) {
       exceptionTags.push_back(tag.get());
+    }
+
+    // As in modifyInitialFunctions(), we can't allow arbitrary tag imports, which
+    // would trap when the fuzzing infrastructure doesn't know what to provide.
+    if (tag->imported() && !preserveImportsAndExports) {
+      tag->module = tag->base = Name();
     }
   }
 
