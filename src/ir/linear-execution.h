@@ -163,8 +163,8 @@ struct LinearExecutionWalker : public PostWalker<SubType, VisitorType> {
         bool refutesThrowEffect = false;
         if (self->getModule()) {
           auto* func = self->getModule()->getFunctionOrNull(call->target);
-          // TODO: `func` might not exist here because of #8753. Fix this
-          // and remove the null check.
+          // `func` might not exist here, as wasm2js's assertion functions call
+          // exports by their export names.
           if (func && func->effects) {
             refutesThrowEffect = !func->effects->throws_;
           }
