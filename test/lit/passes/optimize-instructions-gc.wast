@@ -4456,6 +4456,85 @@
     )
   )
 
+
+  ;; CHECK-NEXT:   (i32.const 10)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-unreachable-if-can-overflow
+    (param $c i32) (param $x i32) (result i32)
+    ;; Before refinalization, ref.test of a non-null bottom ref is replaced by an
+    ;; unnamed (block (result i32) (drop ...) (unreachable)), for which getMaxBits
+    ;; returns 128 (> 32). An i32 `if` with that arm and a live arm then has
+    ;; maxBits 128, so callers must use >= 32 (not == 32).
+    ;;
+    ;; Must not fold (if + 1) <_u 10 into if <_u 9 (which overflows for $x = -1)
+    ;; when canOverflow sees maxBits > 32.
+    (i32.lt_u
+      (i32.add
+        (if (result i32)
+          (local.get $c)
+          (then
+            (ref.test (ref none)
+              (ref.as_non_null
+                (ref.null none)
+              )
+            )
+          )
+          (else
+            (local.get $x)
+          )
+        )
+        (i32.const 1)
+      )
+      (i32.const 10)
+    )
+  )
+
+  ;; CHECK:      (func $get-max-bits-unreachable-if-rem-s (type $30) (param $c i32) (param $x i32) (result i32)
+  ;; CHECK-NEXT:  (i32.and
+  ;; CHECK-NEXT:   (i32.rem_s
+  ;; CHECK-NEXT:    (if (result i32)
+  ;; CHECK-NEXT:     (local.get $c)
+  ;; CHECK-NEXT:     (then
+  ;; CHECK-NEXT:      (drop
+  ;; CHECK-NEXT:       (unreachable)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:      (unreachable)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:     (else
+  ;; CHECK-NEXT:      (local.get $x)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.const 4)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.const 3)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get-max-bits-unreachable-if-rem-s
+    (param $c i32) (param $x i32) (result i32)
+    ;; Must not drop (& 3) on (if %_s 4) (wrong for negative $x like -5) when
+    ;; RemSInt32 sees maxBits > 32.
+    (i32.and
+      (i32.rem_s
+        (if (result i32)
+          (local.get $c)
+          (then
+            (ref.test (ref none)
+              (ref.as_non_null
+                (ref.null none)
+              )
+            )
+          )
+          (else
+            (local.get $x)
+          )
+        )
+        (i32.const 4)
+      )
+      (i32.const 3)
+    )
+  )
+
   ;; CHECK:      (func $get-max-bits-packed-struct-unsigned (type $8) (param $s (ref null $struct))
   ;; CHECK-NEXT:  (drop
   ;; CHECK-NEXT:   (struct.get_u $struct $i8
@@ -4787,79 +4866,6 @@
         (array.get_u $array (ref.null none) (local.get $i))
         (i32.const 255)
       )
-    )
-  )
-
-  ;; CHECK-NEXT:   (i32.const 10)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $get-max-bits-unreachable-if-can-overflow
-    (param $c i32) (param $x i32) (result i32)
-    ;; Must not fold (if + 1) <_u 10 into if <_u 9 (which overflows for $x = -1)
-    ;; when canOverflow sees maxBits > 32.
-    (i32.lt_u
-      (i32.add
-        (if (result i32)
-          (local.get $c)
-          (then
-            (ref.test (ref none)
-              (ref.as_non_null
-                (ref.null none)
-              )
-            )
-          )
-          (else
-            (local.get $x)
-          )
-        )
-        (i32.const 1)
-      )
-      (i32.const 10)
-    )
-  )
-
-  ;; CHECK:      (func $get-max-bits-unreachable-if-rem-s (type $30) (param $c i32) (param $x i32) (result i32)
-  ;; CHECK-NEXT:  (i32.and
-  ;; CHECK-NEXT:   (i32.rem_s
-  ;; CHECK-NEXT:    (if (result i32)
-  ;; CHECK-NEXT:     (local.get $c)
-  ;; CHECK-NEXT:     (then
-  ;; CHECK-NEXT:      (drop
-  ;; CHECK-NEXT:       (unreachable)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (unreachable)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:     (else
-  ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (i32.const 4)
-  ;; CHECK-NEXT:   )
-  ;; CHECK-NEXT:   (i32.const 3)
-  ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT: )
-  (func $get-max-bits-unreachable-if-rem-s
-    (param $c i32) (param $x i32) (result i32)
-    ;; Must not drop (& 3) on (if %_s 4) (wrong for negative $x like -5) when
-    ;; RemSInt32 sees maxBits > 32.
-    (i32.and
-      (i32.rem_s
-        (if (result i32)
-          (local.get $c)
-          (then
-            (ref.test (ref none)
-              (ref.as_non_null
-                (ref.null none)
-              )
-            )
-          )
-          (else
-            (local.get $x)
-          )
-        )
-        (i32.const 4)
-      )
-      (i32.const 3)
     )
   )
 )
