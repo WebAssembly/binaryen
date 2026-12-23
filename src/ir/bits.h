@@ -191,6 +191,10 @@ public:
 
   // If |curr| is known to be sign-extended, returns the number of low bits kept
   // before sign-extending into the upper bits, or 0 otherwise.
+  // TODO: Consider splitting this into a syntactic helper for explicit
+  // sign-extend ops (matching getSignExtValue / getZeroExtKeptBits) and a
+  // semantic value-range helper (like getMaxBits, returning the max signed bit
+  // width needed to represent the value).
   Index getSignExtKeptBits(Expression* curr) const;
 };
 
