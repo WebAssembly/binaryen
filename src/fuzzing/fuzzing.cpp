@@ -892,8 +892,9 @@ void TranslateToFuzzReader::setupTags() {
       exceptionTags.push_back(tag.get());
     }
 
-    // As in modifyInitialFunctions(), we can't allow arbitrary tag imports, which
-    // would trap when the fuzzing infrastructure doesn't know what to provide.
+    // As in modifyInitialFunctions(), we can't allow arbitrary tag imports,
+    // which would trap when the fuzzing infrastructure doesn't know what to
+    // provide.
     if (tag->imported() && !preserveImportsAndExports) {
       tag->module = tag->base = Name();
     }
