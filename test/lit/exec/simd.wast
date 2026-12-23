@@ -16,7 +16,7 @@
  )
 
  ;; CHECK:      [fuzz-exec] export load32x2_u
- ;; CHECK-NEXT: [trap final > memory: 13835058055282163712 > 1048576]
+ ;; CHECK-NEXT: [trap out of bounds memory access]
  (func $load32x2_u (export "load32x2_u") (result v128)
   ;; This large 64-bit address is out of bounds, and this should trap.
   (v128.load32x2_u
@@ -38,7 +38,7 @@
 ;; CHECK-NEXT: [fuzz-exec] note result: load8x8_s => i32x4 0x00620061 0x00640063 0x00660065 0x00000067
 
 ;; CHECK:      [fuzz-exec] export load32x2_u
-;; CHECK-NEXT: [trap final > memory: 13835058055282163712 > 1048576]
+;; CHECK-NEXT: [trap out of bounds memory access]
 
 ;; CHECK:      [fuzz-exec] export i8x16.avgr_u
 ;; CHECK-NEXT: [fuzz-exec] note result: i8x16.avgr_u => i32x4 0x80808080 0x80808080 0x80808080 0x80808080

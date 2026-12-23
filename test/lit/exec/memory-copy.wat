@@ -130,7 +130,7 @@
   )
   ;; Overlap src < dst but size is OOB (but the address does not overflow)
   ;; CHECK:      [fuzz-exec] export test4a
-  ;; CHECK-NEXT: [trap out of bounds segment access in memory.copy]
+  ;; CHECK-NEXT: [trap out of bounds memory access]
   (func $test4a (export "test4a")
     (memory.copy (i32.const 13) (i32.const 11) (i32.const 0x10000))
     (call $print_memory) ;; not reached.
@@ -159,12 +159,12 @@
   )
   ;; copying 0 bytes outside of the limit is not allowed.
   ;; CHECK:      [fuzz-exec] export test7
-  ;; CHECK-NEXT: [trap out of bounds segment access in memory.copy]
+  ;; CHECK-NEXT: [trap out of bounds memory access]
   (func $test7 (export "test7")
     (memory.copy (i32.const 0x10001) (i32.const 0) (i32.const 0x0))
   )
   ;; CHECK:      [fuzz-exec] export test8
-  ;; CHECK-NEXT: [trap out of bounds segment access in memory.copy]
+  ;; CHECK-NEXT: [trap out of bounds memory access]
   (func $test8 (export "test8")
     (memory.copy (i32.const 0x0) (i32.const 0x10001) (i32.const 0))
   )

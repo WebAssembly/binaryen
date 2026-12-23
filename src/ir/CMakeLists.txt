@@ -24,6 +24,7 @@ set(ir_SOURCES
   ReFinalize.cpp
   return-utils.cpp
   runtime-global.cpp
+  runtime-memory.cpp
   runtime-table.cpp
   stack-utils.cpp
   table-utils.cpp

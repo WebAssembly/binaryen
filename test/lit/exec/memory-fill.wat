@@ -109,7 +109,7 @@
   )
   ;; Writing 0 bytes outside of memory is not allowed
   ;; CHECK:      [fuzz-exec] export test5
-  ;; CHECK-NEXT: [trap out of bounds memory access in memory.fill]
+  ;; CHECK-NEXT: [trap out of bounds memory access]
   (func $test5 (export "test5")
     (memory.fill (i32.const 0x10001) (i32.const 0) (i32.const 0))
     ;; should not be reached

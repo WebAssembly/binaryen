@@ -66,6 +66,50 @@ bool isNullableAndMutable(Expression* ref, Index fieldIndex) {
 // the output.
 #define RECOMMENDATION "\n       recommendation: "
 
+// A stub RuntimeMemory used for imported memories during ctor-eval. Any access
+// throws FailToEvalException so ctor-eval gracefully stops instead of crashing.
+class StubRuntimeMemory : public RuntimeMemory {
+public:
+  StubRuntimeMemory(ImportNames importNames, Memory memory)
+    : RuntimeMemory(std::move(memory)), importNames(importNames) {}
+
+  Literal
+  load(Address, Address, uint8_t, MemoryOrder, Type, bool) const override {
+    fail();
+  }
+
+  void store(Address, Address, uint8_t, MemoryOrder, Literal) override {
+    fail();
+  }
+
+  [[nodiscard]] std::optional<Address> grow(Address) override { fail(); }
+
+  Address size() const override { fail(); }
+
+  void init(Address, Address, Address, std::span<const char>) override {
+    fail();
+  }
+
+  void copy(Address, Address, Address, const RuntimeMemory*) override {
+    fail();
+  }
+
+  void fill(Address, uint8_t, Address) override { fail(); }
+
+  void copyTo(char*, Address, Address) const override { fail(); }
+
+  Address validateAddress(Address, Address, Address) const override { fail(); }
+
+private:
+  [[noreturn]] void fail() const {
+    throw FailToEvalException(std::string("access imported memory ") +
+                              importNames.module.toString() + "." +
+                              importNames.name.toString());
+  }
+
+  ImportNames importNames;
+};
+
 class EvallingImportResolver : public ImportResolver {
 public:
   EvallingImportResolver() : stubGlobal(Type::i32, Immutable, {Literal(0)}) {}
@@ -96,9 +140,59 @@ public:
     return &it->second;
   }
 
+  RuntimeMemory* getMemoryOrNull(ImportNames name,
+                                 const Memory& memory) const override {
+    return &importedMemories.emplace_back(name, memory);
+  }
+
 private:
   mutable RuntimeGlobal stubGlobal;
   mutable std::unordered_map<ImportNames, Tag> importedTags;
+  mutable std::deque<StubRuntimeMemory> importedMemories;
+};
+
+// A lazy RuntimeMemory used during ctor-eval. Unlike RealRuntimeMemory, this
+// avoids eagerly allocating the full initial memory size and instead grows the
+// backing buffer on demand up to MaximumMemory. Out-of-bounds accesses and
+// memory.grow report FailToEvalException instead of printing and throwing
+// TrapException.
+class EvallingRuntimeMemory : public RealRuntimeMemory {
+public:
+  explicit EvallingRuntimeMemory(Memory memory)
+    : RealRuntimeMemory(std::move(memory), LazyInit{}) {}
+
+  [[nodiscard]] std::optional<Address> grow(Address delta) override {
+    throw FailToEvalException("grow memory");
+  }
+
+  const std::vector<char>& getData() const { return memory; }
+
+protected:
+  [[noreturn]] void trap(std::string_view reason) const override {
+    throw FailToEvalException(std::string("trap: ") + std::string(reason));
+  }
+
+  [[noreturn]] void hostLimit(std::string_view reason) const override {
+    throw FailToEvalException(std::string("trap: ") + std::string(reason));
+  }
+
+  void ensureCapacity(Address end) const override {
+    if (end > memory.size()) {
+      if (end > MaximumMemory) {
+        throw FailToEvalException("excessively high memory address accessed");
+      }
+      memory.resize(end, 0);
+    }
+  }
+
+private:
+  // We limit the size of memory to some reasonable amount. We handle memory in
+  // a linear/dense manner, so when we see a write to address X we allocate X
+  // memory to represent that, and so very high addresses can lead to OOM. In
+  // practice, ctor-eval should only run on low addresses anyhow, since static
+  // memory tends to be reasonably-sized and mallocs start at the start of the
+  // heap, so it's simpler to add an arbitrary limit here to avoid OOMs for now.
+  static constexpr size_t MaximumMemory = 100 * 1024 * 1024;
 };
 
 // A sparse RuntimeTable used during ctor-eval. Unlike RealRuntimeTable, this
@@ -166,6 +260,9 @@ public:
         [this, &instanceInitialized](Literal initial, Table table) {
           return std::make_unique<EvallingRuntimeTable>(
             initial, table, instanceInitialized, inStart);
+        },
+        [](Memory memory) {
+          return std::make_unique<EvallingRuntimeMemory>(std::move(memory));
         }) {}
 
   Flow visitGlobalGet(GlobalGet* curr) {
@@ -246,17 +343,6 @@ std::unique_ptr<Module> buildEnvModule(Module& wasm) {
     }
   });
 
-  // create an exported memory with the same initial and max size
-  ModuleUtils::iterImportedMemories(wasm, [&](Memory* memory) {
-    if (memory->module == env->name) {
-      auto* copied = ModuleUtils::copyMemory(memory, *env);
-      copied->module = Name();
-      copied->base = Name();
-      env->addExport(Builder(*env).makeExport(
-        memory->base, copied->name, ExternalKind::Memory));
-    }
-  });
-
   return env;
 }
 
@@ -272,9 +358,6 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
   Module* wasm;
   EvallingModuleRunner* instance;
   std::map<Name, std::shared_ptr<EvallingModuleRunner>> linkedInstances;
-
-  // A representation of the contents of wasm memory as we execute.
-  std::unordered_map<Name, std::vector<char>> memories;
 
   // All the names of globals we've seen in the module. We cannot reuse these.
   // We must track these manually as we will be adding more, and as we do so we
@@ -308,23 +391,13 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
       firstApplication = false;
     }
 
-    // If nothing was ever written to memories then there is nothing to update.
-    if (!memories.empty()) {
-      applyMemoryToModule();
-    }
-
+    applyMemoryToModule();
     applyGlobalsToModule();
   }
 
   void init(Module& wasm_, EvallingModuleRunner& instance_) override {
     wasm = &wasm_;
     instance = &instance_;
-    for (auto& memory : wasm->memories) {
-      if (!memory->imported()) {
-        std::vector<char> data;
-        memories[memory->name] = data;
-      }
-    }
 
     for (auto& global : wasm->globals) {
       usedGlobalNames.insert(global->name);
@@ -345,7 +418,12 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
 
             // Write out a count of i32(0) and return __WASI_ERRNO_SUCCESS
             // (0).
-            store32(arguments[0].geti32(), 0, wasm->memories[0]->name);
+            auto* memory = instance->allMemories[wasm->memories[0]->name];
+            memory->store(arguments[0].geti32(),
+                          0,
+                          4,
+                          MemoryOrder::Unordered,
+                          Literal(int32_t(0)));
             return {Literal(int32_t(0))};
           }
 
@@ -367,7 +445,12 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
 
             // Write out an argc of i32(0) and return a __WASI_ERRNO_SUCCESS
             // (0).
-            store32(arguments[0].geti32(), 0, wasm->memories[0]->name);
+            auto* memory = instance->allMemories[wasm->memories[0]->name];
+            memory->store(arguments[0].geti32(),
+                          0,
+                          4,
+                          MemoryOrder::Unordered,
+                          Literal(int32_t(0)));
             return {Literal(int32_t(0))};
           }
 
@@ -404,58 +487,6 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
                    import->type);
   }
 
-  int8_t load8s(Address addr, Name memoryName) override {
-    return doLoad<int8_t>(addr, memoryName);
-  }
-  uint8_t load8u(Address addr, Name memoryName) override {
-    return doLoad<uint8_t>(addr, memoryName);
-  }
-  int16_t load16s(Address addr, Name memoryName) override {
-    return doLoad<int16_t>(addr, memoryName);
-  }
-  uint16_t load16u(Address addr, Name memoryName) override {
-    return doLoad<uint16_t>(addr, memoryName);
-  }
-  int32_t load32s(Address addr, Name memoryName) override {
-    return doLoad<int32_t>(addr, memoryName);
-  }
-  uint32_t load32u(Address addr, Name memoryName) override {
-    return doLoad<uint32_t>(addr, memoryName);
-  }
-  int64_t load64s(Address addr, Name memoryName) override {
-    return doLoad<int64_t>(addr, memoryName);
-  }
-  uint64_t load64u(Address addr, Name memoryName) override {
-    return doLoad<uint64_t>(addr, memoryName);
-  }
-  std::array<uint8_t, 16> load128(Address addr, Name memoryName) override {
-    return doLoad<std::array<uint8_t, 16>>(addr, memoryName);
-  }
-
-  void store8(Address addr, int8_t value, Name memoryName) override {
-    doStore<int8_t>(addr, value, memoryName);
-  }
-  void store16(Address addr, int16_t value, Name memoryName) override {
-    doStore<int16_t>(addr, value, memoryName);
-  }
-  void store32(Address addr, int32_t value, Name memoryName) override {
-    doStore<int32_t>(addr, value, memoryName);
-  }
-  void store64(Address addr, int64_t value, Name memoryName) override {
-    doStore<int64_t>(addr, value, memoryName);
-  }
-  void store128(Address addr,
-                const std::array<uint8_t, 16>& value,
-                Name memoryName) override {
-    doStore<std::array<uint8_t, 16>>(addr, value, memoryName);
-  }
-
-  bool growMemory(Name memoryName,
-                  Address /*oldSize*/,
-                  Address /*newSize*/) override {
-    throw FailToEvalException("grow memory");
-  }
-
   void trap(std::string_view why) override {
     throw FailToEvalException(std::string("trap: ") + std::string(why));
   }
@@ -474,40 +505,6 @@ struct CtorEvalExternalInterface : EvallingModuleRunner::ExternalInterface {
     throw FailToEvalException(ss.str());
   }
 
-private:
-  // We limit the size of memory to some reasonable amount. We handle memory in
-  // a linear/dense manner, so when we see a write to address X we allocate X
-  // memory to represent that, and so very high addresses can lead to OOM. In
-  // practice, ctor-eval should only run on low addresses anyhow, since static
-  // memory tends to be reasonably-sized and mallocs start at the start of the
-  // heap, so it's simpler to add an arbitrary limit here to avoid OOMs for now.
-  const size_t MaximumMemory = 100 * 1024 * 1024;
-
-  // TODO: handle unaligned too, see shell-interface
-  void* getMemory(Address address, Name memoryName, size_t size) {
-    auto it = memories.find(memoryName);
-    assert(it != memories.end());
-    auto& memory = it->second;
-    // resize the memory buffer as needed.
-    auto max = address + size;
-    if (max > memory.size()) {
-      if (max > MaximumMemory) {
-        throw FailToEvalException("excessively high memory address accessed");
-      }
-      memory.resize(max);
-    }
-    return &memory[address];
-  }
-
-  template<typename T> void doStore(Address address, T value, Name memoryName) {
-    Bits::writeLE<T>(value, getMemory(address, memoryName, sizeof(T)));
-  }
-
-  template<typename T> T doLoad(Address address, Name memoryName) {
-    return Bits::readLE<T>(getMemory(address, memoryName, sizeof(T)));
-  }
-
-public:
   // Clear the state of the operation of applying the interpreter's runtime
   // information into the module. This must be done before we start to serialize
   // content (as the serialization uses this state - defining globals must be
@@ -526,6 +523,9 @@ public:
 
 private:
   void applyMemoryToModule() {
+    if (wasm->memories.empty() || wasm->memories[0]->imported()) {
+      return;
+    }
     // Memory must have already been flattened into the standard form: one
     // segment at offset 0, or none.
     auto& memory = wasm->memories[0];
@@ -543,7 +543,9 @@ private:
 
     // Copy the current memory contents after execution into the Module's
     // memory.
-    segment->data = memories[memory->name];
+    auto* runtimeMemory =
+      static_cast<EvallingRuntimeMemory*>(instance->allMemories[memory->name]);
+    segment->data = runtimeMemory->getData();
   }
 
   // Serializing GC data requires more work than linear memory, because

@@ -19,6 +19,7 @@
 
 #include "ir/import-names.h"
 #include "ir/runtime-global.h"
+#include "ir/runtime-memory.h"
 #include "ir/runtime-table.h"
 #include "literal.h"
 #include "wasm-type.h"
@@ -145,6 +146,11 @@ public:
                                        const Table& type) const = 0;
 
   virtual Tag* getTagOrNull(ImportNames name, const Signature& type) const = 0;
+
+  // Returns null if the imported memory does not exist. The returned
+  // RuntimeMemory* lives as long as the ImportResolver instance.
+  virtual RuntimeMemory* getMemoryOrNull(ImportNames name,
+                                         const Memory& type) const = 0;
 };
 
 // Looks up imports from the given `linkedInstances`.
@@ -185,6 +191,17 @@ public:
 
     ModuleRunnerType* instance = it->second.get();
     return instance->getExportedTagOrNull(name.name);
+  }
+
+  RuntimeMemory* getMemoryOrNull(ImportNames name,
+                                 const Memory& type) const override {
+    auto it = linkedInstances.find(name.module);
+    if (it == linkedInstances.end()) {
+      return nullptr;
+    }
+
+    ModuleRunnerType* instance = it->second.get();
+    return instance->getExportedMemoryOrNull(name.name);
   }
 
 private:
