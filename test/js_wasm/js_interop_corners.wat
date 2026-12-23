@@ -76,12 +76,12 @@
   )
 
   ;; \05 (5 protoconfigs)
-  ;; 1. A: \00 (0 constructors) \01 (1 method) \00\04getA \7f (parent -1)
-  ;; 2. B: \01 (1 constructor) \01B \00 (0 static) \01 (1 method) \00\04getB \00 (parent 0)
-  ;; 3. C: \01 (1 constructor) \01C \02 (2 static) \00\02s1 \00\02s2 \01 (1 method) \00\04getC \01 (parent 1)
-  ;; 4. Meta: \01 (1 constructor) \04Meta \00 (0 static) \01 (1 method) \00\04getM \7f (parent -1)
-  ;; 5. MetaDesc: \00 (0 constructors) \01 (1 method) \00\06getVal \7f (parent -1)
-  (data $data "\05\00\01\00\04getA\7f\01\01B\00\01\00\04getB\00\01\01C\02\00\02s1\00\02s2\01\00\04getC\01\01\04Meta\00\01\00\04getM\7f\00\01\00\06getVal\7f")
+  ;; 1. A: \7f (parent -1) \00 (0 constructors) \01 (1 method) \00\04getA
+  ;; 2. B: \00 (parent 0) \01 (1 constructor) \01B \00 (0 static) \01 (1 method) \00\04getB
+  ;; 3. C: \01 (parent 1) \01 (1 constructor) \01C \02 (2 static) \00\02s1 \00\02s2 \01 (1 method) \00\04getC
+  ;; 4. Meta: \7f (parent -1) \01 (1 constructor) \04Meta \00 (0 static) \01 (1 method) \00\04getM
+  ;; 5. MetaDesc: \7f (parent -1) \00 (0 constructors) \01 (1 method) \00\06getVal
+  (data $data "\05\7f\00\01\00\04getA\00\01\01B\00\01\00\04getB\01\01\01C\02\00\02s1\00\02s2\01\00\04getC\7f\01\04Meta\00\01\00\04getM\7f\00\01\00\06getVal")
 
   (global $A.vtable (ref (exact $A.desc))
     (struct.new $A.desc (global.get $A.proto) (ref.func $A.getA))

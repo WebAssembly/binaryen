@@ -107,7 +107,10 @@ void Thread::mainLoop(void* self_) {
     self->parent->notifyThreadIsReady();
     {
       std::unique_lock<std::mutex> lock(self->mutex);
-      if (!self->done && !self->doWork) {
+      // Loop to handle spurious wakeups: exiting the wait with neither done nor
+      // doWork set would call notifyThreadIsReady() again and could let
+      // ThreadPool::work() return while another worker is still running.
+      while (!self->done && !self->doWork) {
         DEBUG_THREAD("thread waiting\n");
         self->condition.wait(lock);
       }

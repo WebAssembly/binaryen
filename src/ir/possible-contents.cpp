@@ -17,7 +17,7 @@
 #include <optional>
 #include <variant>
 
-#include "analysis/cfg.h"
+#include "cfg/cfg.h"
 #include "ir/bits.h"
 #include "ir/branch-utils.h"
 #include "ir/eh-utils.h"
@@ -1669,7 +1669,7 @@ private:
   void optimizeCallCasts(Expression* call,
                          const ExpressionList& operands,
                          const CastParams& targetCastParams,
-                         const analysis::CFGBlockIndexes& blockIndexes,
+                         const CFGBlockIndexes& blockIndexes,
                          TNHInfo& info);
 };
 
@@ -1865,12 +1865,12 @@ void TNHOracle::infer() {
   doAnalysis([&](Function* func, TNHInfo& info) {
     // We will need some CFG information below. Computing this is expensive, so
     // only do it if we find optimization opportunities.
-    std::optional<analysis::CFGBlockIndexes> blockIndexes;
+    std::optional<CFGBlockIndexes> blockIndexes;
 
     auto ensureCFG = [&]() {
       if (!blockIndexes) {
-        auto cfg = analysis::CFG::fromFunction(func, &wasm);
-        blockIndexes = analysis::CFGBlockIndexes(cfg);
+        auto cfg = CFG::fromFunction(func, &wasm);
+        blockIndexes = CFGBlockIndexes(cfg);
       }
     };
 
@@ -2010,7 +2010,7 @@ void TNHOracle::infer() {
 void TNHOracle::optimizeCallCasts(Expression* call,
                                   const ExpressionList& operands,
                                   const CastParams& targetCastParams,
-                                  const analysis::CFGBlockIndexes& blockIndexes,
+                                  const CFGBlockIndexes& blockIndexes,
                                   TNHInfo& info) {
   // Optimize in the same basic block as the call: all instructions still in
   // that block will definitely execute if the call is reached. We will do that
