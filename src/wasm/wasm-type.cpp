@@ -2461,10 +2461,11 @@ validateTypeInfo(HeapTypeInfo& info,
     if (super->isTemp && !seenTypes.contains(HeapType(uintptr_t(super)))) {
       return TypeBuilder::ErrorReasonKind::ForwardSupertypeReference;
     }
-    // The supertype must have a valid structure.
-    if (!isValidSupertype(info, *super)) {
-      return TypeBuilder::ErrorReasonKind::InvalidSupertype;
-    }
+    // Defer isValidSupertype until buildRecGroup validates all types in the rec
+    // group. info's own supertype chain is already acyclic, but
+    // isValidSupertype compares child types via HeapType::isSubType, which
+    // could loop on an unvalidated cyclic supertype chain on a later type in
+    // the group (e.g. (type $c (sub $c (func)))).
   }
   if (auto* desc = info.described) {
     if (!features.hasCustomDescriptors()) {
@@ -2629,6 +2630,18 @@ buildRecGroup(std::unique_ptr<RecGroupInfo>&& groupInfo,
     }
     // Describes clauses were already checked as we validated each type in the
     // group.
+  }
+
+  // Check that declared supertypes are valid only after all supertype and child
+  // references are confirmed non-forward (and thus acyclic), because
+  // isValidSupertype traverses supertype chains via HeapType::isSubType.
+  for (size_t i = 0; i < typeInfos.size(); ++i) {
+    auto& info = typeInfos[i];
+    if (auto* super = info->supertype;
+        super && !isValidSupertype(*info, *super)) {
+      return {
+        TypeBuilder::Error{i, TypeBuilder::ErrorReasonKind::InvalidSupertype}};
+    }
   }
 
   // The rec group is valid, so we can try to move the group into the global rec

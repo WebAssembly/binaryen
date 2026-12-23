@@ -539,7 +539,6 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'simd_store64_lane.wast',     # Malformed memarg/lane ordering accepted
     'table_init.wast',            # Element segments re-evaluated on every table.init
     'table_init64.wast',          # Element segments re-evaluated on every table.init
-    'type-subtyping.wast',        # Hangs on invalid self-referential supertype
 ]
 
 
