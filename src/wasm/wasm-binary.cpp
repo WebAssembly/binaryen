@@ -2371,6 +2371,12 @@ void WasmBinaryReader::read() {
     }
   }
 
+  // All instructions have been read, and refer to segments by name, so we can
+  // now remove the declarative segments that nothing uses.
+  for (auto name : unreferencedDeclarativeElems) {
+    wasm.removeElementSegment(name);
+  }
+
   // Go back and parse annotations we deferred.
   for (auto& [annotationPos, read] : deferredAnnotationSections) {
     // Rewind to the right position, and read.
@@ -3117,7 +3123,9 @@ Name WasmBinaryReader::getElemName(Index index) {
   if (index >= wasm.elementSegments.size()) {
     throwError("invalid element segment index");
   }
-  return wasm.elementSegments[index]->name;
+  auto name = wasm.elementSegments[index]->name;
+  unreferencedDeclarativeElems.erase(name);
+  return name;
 }
 
 Memory* WasmBinaryReader::getMemory(Index index) {
@@ -5429,11 +5437,17 @@ void WasmBinaryReader::readElementSegments() {
       isPassive && ((flags & BinaryConsts::IsDeclarative) != 0);
     bool usesExpressions = (flags & BinaryConsts::UsesExpressions) != 0;
 
+    auto segment = std::make_unique<ElementSegment>();
+    segment->setName(name, isExplicit);
+
     if (isDeclarative) {
       // Declared segments are needed in wasm text and binary, but not in
-      // Binaryen IR; skip over the segment.
+      // Binaryen IR; skip over the segment's contents, but add it because it
+      // may be referred to later, and also we must keep its place in the index
+      // space so later segments are properly-indexed (see
+      // unreferencedDeclarativeElems).
       if (usesExpressions) {
-        [[maybe_unused]] auto type = getType();
+        segment->type = getType();
       } else {
         auto elemKind = getU32LEB();
         if (elemKind != 0x0) {
@@ -5449,11 +5463,10 @@ void WasmBinaryReader::readElementSegments() {
           getU32LEB();
         }
       }
+      unreferencedDeclarativeElems.insert(name);
+      wasm.addElementSegment(std::move(segment));
       continue;
     }
-
-    auto segment = std::make_unique<ElementSegment>();
-    segment->setName(name, isExplicit);
 
     if (!isPassive) {
       Index tableIdx = 0;
