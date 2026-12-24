@@ -4866,7 +4866,7 @@ private:
     auto typeMaxBits = getBitsForType(binary->type);
     auto leftMaxBits = bits.getMaxBits(binary->left);
     auto rightMaxBits = bits.getMaxBits(binary->right);
-    if (std::max(leftMaxBits, rightMaxBits) == typeMaxBits) {
+    if (std::max(leftMaxBits, rightMaxBits) >= typeMaxBits) {
       return true;
     }
 

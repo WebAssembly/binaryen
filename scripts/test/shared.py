@@ -519,7 +519,6 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'custom/name_annot.wast',     # Requires assert_malformed_custom wast command support
     'legacy/no_standard_eh.wast',  # Legacy EH test expects standard EH disabled
     'linking.wast',               # Missing linking validation on re-exported items
-    'memory_copy_mixed.wast',     # Assertion failure in ChildTyper::visitMemoryCopy
     'proposals/compact-import-section/imports-compact.wast',  # Compact import text format not supported
     'proposals/custom-descriptors/binary.wast',               # Missing data count section validation
     'proposals/custom-descriptors/br_on_cast.wast',           # Requires host references to not be externalized i31refs
@@ -539,7 +538,6 @@ SPEC_TESTSUITE_TESTS_TO_SKIP = [
     'simd_store64_lane.wast',     # Malformed memarg/lane ordering accepted
     'table_init.wast',            # Element segments re-evaluated on every table.init
     'table_init64.wast',          # Element segments re-evaluated on every table.init
-    'type-subtyping.wast',        # Hangs on invalid self-referential supertype
 ]
 
 

@@ -595,3 +595,146 @@ TEST(BitsTest, GetMaxBitsUnary) {
   c0.value = Literal(int64_t(-1LL));
   EXPECT_EQ(getMaxBits(&u), 64u);
 }
+
+TEST(BitsTest, GetMaxBitsUnreachableAndOverestimate) {
+  // An unreachable value is overestimated as 128 bits, the max of any wasm
+  // type.
+  Unreachable unreach;
+  EXPECT_EQ(getMaxBits(&unreach), 128u);
+
+  // Unreachable operands must not bypass max-bit checks in binary ops.
+  {
+    Const c1, c2;
+    c1.type = c2.type = Type::i32;
+    c1.value = Literal(int32_t(1));
+    c2.value = Literal(int32_t(2));
+    LocalGet lg;
+    lg.type = Type::i32;
+
+    Binary b;
+    b.type = Type::i32;
+    b.left = &unreach;
+    b.right = &c1;
+
+    b.op = AddInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = MulInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = ShlInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = ShrSInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+
+    b.right = &c2;
+    b.op = DivSInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = DivUInt32;
+    EXPECT_GE(getMaxBits(&b), 32u);
+    b.op = RemSInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+
+    b.right = &lg;
+    b.op = DivUInt32;
+    EXPECT_GE(getMaxBits(&b), 32u);
+
+    // Also test unreachable on the right and on both sides.
+    b.left = &c1;
+    b.right = &unreach;
+    b.op = AddInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = MulInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+
+    b.left = &unreach;
+    b.op = AddInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+    b.op = MulInt32;
+    EXPECT_EQ(getMaxBits(&b), 32u);
+  }
+
+  {
+    Const c1, c2;
+    c1.type = c2.type = Type::i64;
+    c1.value = Literal(int64_t(1));
+    c2.value = Literal(int64_t(2));
+    LocalGet lg;
+    lg.type = Type::i64;
+
+    Binary b;
+    b.type = Type::i64;
+    b.left = &unreach;
+    b.right = &c1;
+
+    b.op = AddInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+    b.op = MulInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+    b.op = ShlInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+    b.op = ShrSInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+
+    b.right = &c2;
+    b.op = DivSInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+    b.op = DivUInt64;
+    EXPECT_GE(getMaxBits(&b), 64u);
+    b.op = RemSInt64;
+    EXPECT_EQ(getMaxBits(&b), 64u);
+
+    b.right = &lg;
+    b.op = DivUInt64;
+    EXPECT_GE(getMaxBits(&b), 64u);
+  }
+
+  // Overestimates slightly above the type width (not just 128) must also
+  // trigger the >= type max guards.
+  struct OverestimateProvider : LocalInfoProvider {
+    Index value;
+    OverestimateProvider(Index value) : value(value) {}
+    Index getMaxBitsForLocal(LocalGet*) const override { return value; }
+    Index getSignExtKeptBitsForLocal(LocalGet*) const override { return 0; }
+  };
+
+  {
+    OverestimateProvider lip(33);
+    Provider provider(&lip);
+    LocalGet lg;
+    lg.type = Type::i32;
+    Const c;
+    c.type = Type::i32;
+    c.value = Literal(int32_t(16));
+    Binary b;
+    b.type = Type::i32;
+    b.left = &lg;
+    b.right = &c;
+
+    b.op = DivSInt32;
+    EXPECT_EQ(provider.getMaxBits(&b), 32u);
+    b.op = RemSInt32;
+    EXPECT_EQ(provider.getMaxBits(&b), 32u);
+    b.op = ShrSInt32;
+    EXPECT_EQ(provider.getMaxBits(&b), 32u);
+  }
+
+  {
+    OverestimateProvider lip(65);
+    Provider provider(&lip);
+    LocalGet lg;
+    lg.type = Type::i64;
+    Const c;
+    c.type = Type::i64;
+    c.value = Literal(int64_t(16));
+    Binary b;
+    b.type = Type::i64;
+    b.left = &lg;
+    b.right = &c;
+
+    b.op = DivSInt64;
+    EXPECT_EQ(provider.getMaxBits(&b), 64u);
+    b.op = RemSInt64;
+    EXPECT_EQ(provider.getMaxBits(&b), 64u);
+    b.op = ShrSInt64;
+    EXPECT_EQ(provider.getMaxBits(&b), 64u);
+  }
+}
