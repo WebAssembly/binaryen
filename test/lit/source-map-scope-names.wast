@@ -6,6 +6,7 @@
 ;; g's call site at line 3.
 ;; CHECK: "names":["g","f","h"]
 ;; CHECK-SAME: "scopes":["BFAAA,CAB,BFBAC,CAB,BFBAD,CAB,BFBAE,CAB,BFBAD,CAB"]
+;; CHECK-SAME: "ranges":["EGxBAA,FB,EGDAC,FB,EGDAC,ECAAC,IACA,FB,FA,EGDAC,FB"]
 
 (module
   (func (export "g1")
