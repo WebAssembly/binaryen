@@ -5437,12 +5437,15 @@ void WasmBinaryReader::readElementSegments() {
       isPassive && ((flags & BinaryConsts::IsDeclarative) != 0);
     bool usesExpressions = (flags & BinaryConsts::UsesExpressions) != 0;
 
+    auto segment = std::make_unique<ElementSegment>();
+    segment->setName(name, isExplicit);
+
     if (isDeclarative) {
       // Declared segments are needed in wasm text and binary, but not in
-      // Binaryen IR; skip over the segment's contents, but keep its place in
-      // the index space (see unreferencedDeclarativeElems).
-      auto segment = std::make_unique<ElementSegment>();
-      segment->setName(name, isExplicit);
+      // Binaryen IR; skip over the segment's contents, but add it because it
+      // may be referred to later, and also we must keep its place in the index
+      // space so later segments are properly-indexed (see
+      // unreferencedDeclarativeElems).
       if (usesExpressions) {
         segment->type = getType();
       } else {
@@ -5464,9 +5467,6 @@ void WasmBinaryReader::readElementSegments() {
       wasm.addElementSegment(std::move(segment));
       continue;
     }
-
-    auto segment = std::make_unique<ElementSegment>();
-    segment->setName(name, isExplicit);
 
     if (!isPassive) {
       Index tableIdx = 0;
