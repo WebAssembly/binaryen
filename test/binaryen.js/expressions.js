@@ -23,6 +23,13 @@ console.log("# Expression");
   assert(typeof theExpression.getName === "function"); // own
   assert((theExpression | 0) === ptr); // via valueOf
 
+  // Ensure that each ExpressionId has a corresponding wrapper
+  for (const [name, id] of Object.entries(binaryen.ExpressionIds)) {
+    if (id !== binaryen.InvalidId) {
+      assert(binaryen[name].prototype instanceof binaryen.Expression);
+    }
+  }
+
   module.dispose();
 })();
 
@@ -2039,7 +2046,22 @@ console.log("# RefAs");
     "(ref.as_non_null\n (local.get $2)\n)\n"
   );
 
-  // TODO: extern.convert_any and any.convert_extern
+  const any = module.any.convert_extern(externref);
+  assertDeepEqual(binaryen.getExpressionInfo(any), {
+    id: binaryen.RefAsId,
+    op: binaryen.Operations.RefAsAnyConvertExtern,
+    type: binaryen.Type.anyref,
+    value: externref,
+  });
+  const external = module.extern.convert_any(any);
+  assertDeepEqual(binaryen.getExpressionInfo(external), {
+    id: binaryen.RefAsId,
+    op: binaryen.Operations.RefAsExternConvertAny,
+    type: binaryen.Type.externref,
+    value: any,
+  });
+  assert(binaryen.Expression(external).toText() ===
+         "(extern.convert_any\n (any.convert_extern\n  (local.get $3)\n )\n)\n");
 
   module.dispose();
 })();
@@ -3586,7 +3608,12 @@ console.log("# RefI31");
   assert(theRefI31 instanceof binaryen.RefI31);
   assert(theRefI31 instanceof binaryen.Expression);
   assert(theRefI31.value === value);
-  // assert(theRefI31.type === binaryen.?); // TODO: (ref i31)
+  assert(theRefI31.type === binaryen.getTypeFromHeapType(binaryen.HeapType.i31, false));
+
+  const shared = binaryen.RefI31(module.ref.i31_shared(value));
+  const sharedI31 = binaryen.getSharedHeapType(binaryen.HeapType.i31);
+  assert(shared.type === binaryen.getTypeFromHeapType(sharedI31, false));
+  assert(shared.value === value);
 
   var info = binaryen.getExpressionInfo(theRefI31);
   assert(info.id === theRefI31.id);
@@ -3741,5 +3768,64 @@ console.log("# CallRef");
     "(call_ref $func.0\n (i32.const 6)\n (i32.const 7)\n (ref.func $tiny)\n)\n"
   );
 
+  module.dispose();
+})();
+
+(function testStrings() {
+  const module = new binaryen.Module();
+  for (const text of ["", "a\0b", "\ufeff🌎", "\ud800x\udc00", "x".repeat(100000)]) {
+    const expr = module.string.const(text);
+    const literal = binaryen.Expression(expr);
+    assert(literal instanceof binaryen.StringConst);
+    assert(literal.string === text);
+    literal.string = "replacement";
+    assert(binaryen.StringConst.getString(expr) === "replacement");
+    binaryen.StringConst.setString(expr, text);
+    assert(binaryen.getExpressionInfo(expr).string === text);
+  }
+
+  const a = module.string.const("a");
+  const b = module.string.const("b");
+  const start = module.i32.const(0);
+  const end = module.i32.const(1);
+  const array = module.local.get(0, binaryen.Type.arrayref);
+  for (const [expr, op] of [
+    [module.string.new_lossy_utf8_array(array, start, end), binaryen.StringNewLossyUTF8Array],
+    [module.string.new_wtf16_array(array, start, end), binaryen.StringNewWTF16Array],
+  ]) {
+    const info = binaryen.getExpressionInfo(expr);
+    assert(info.id === binaryen.StringNewId && info.op === op);
+    assert(info.ref === array && info.start === start && info.end === end);
+  }
+  for (const [expr, op] of [
+    [module.string.measure_utf8(a), binaryen.StringMeasureUTF8],
+    [module.string.measure_wtf16(a), binaryen.StringMeasureWTF16],
+  ]) {
+    const info = binaryen.getExpressionInfo(expr);
+    assert(info.id === binaryen.StringMeasureId && info.op === op && info.ref === a);
+  }
+  for (const [expr, op] of [
+    [module.string.encode_lossy_utf8_array(a, array, start), binaryen.StringEncodeLossyUTF8Array],
+    [module.string.encode_wtf16_array(a, array, start), binaryen.StringEncodeWTF16Array],
+  ]) {
+    const info = binaryen.getExpressionInfo(expr);
+    assert(info.id === binaryen.StringEncodeId && info.op === op);
+    assert(info.str === a && info.array === array && info.start === start);
+  }
+  const concat = binaryen.Expression(module.string.concat(a, b));
+  assert(concat instanceof binaryen.StringConcat && concat.left === a && concat.right === b);
+  concat.right = a;
+  assert(binaryen.getExpressionInfo(concat).right === a);
+  for (const [expr, op] of [
+    [module.string.eq(a, b), binaryen.StringEqEqual],
+    [module.string.compare(a, b), binaryen.StringEqCompare],
+  ]) {
+    const info = binaryen.getExpressionInfo(expr);
+    assert(info.id === binaryen.StringEqId && info.op === op && info.left === a && info.right === b);
+  }
+  const get = binaryen.getExpressionInfo(module.stringview_wtf16.get_codeunit(a, start));
+  assert(get.id === binaryen.StringWTF16GetId && get.ref === a && get.pos === start);
+  const slice = binaryen.getExpressionInfo(module.stringview_wtf16.slice(a, start, end));
+  assert(slice.id === binaryen.StringSliceWTFId && slice.ref === a && slice.start === start && slice.end === end);
   module.dispose();
 })();

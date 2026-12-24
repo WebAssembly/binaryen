@@ -80,6 +80,21 @@ function test_types() {
 
   var f32_pair = binaryen.createType([binaryen.Type.f32, binaryen.Type.f32]);
   console.log("  //", binaryen.expandType(f32_pair).join(","));
+
+  const i32_pair_info = binaryen.getTypeInfo(i32_pair);
+  assert(i32_pair_info.types.length === 2 && i32_pair_info.types.every(type => type === binaryen.Type.i32));
+  assert(!("heapType" in i32_pair_info));
+  assert(!("heapType" in binaryen.getTypeInfo(binaryen.Type.i32)));
+
+  const funcref_info = binaryen.getTypeInfo(binaryen.Type.funcref);
+  assert(funcref_info.heapType === binaryen.HeapType.func && funcref_info.nullable && !funcref_info.exact);
+
+  const func_info = binaryen.getHeapTypeInfo(binaryen.HeapType.func);
+  assert(func_info.kind === binaryen.HeapTypeKind.Basic && !func_info.shared && !func_info.open);
+  assert(!("recGroup" in func_info));
+
+  const shared_any = binaryen.getSharedHeapType(binaryen.HeapType.any);
+  assert(binaryen.getHeapTypeInfo(shared_any).shared);
 }
 
 function test_features() {
@@ -340,6 +355,10 @@ function test_core() {
     module.i64x2.extend_high_i32x4_s(module.v128.const(v128_bytes)),
     module.i64x2.extend_low_i32x4_u(module.v128.const(v128_bytes)),
     module.i64x2.extend_high_i32x4_u(module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_trunc_f32x4_s(module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_trunc_f32x4_u(module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_trunc_f64x2_s_zero(module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_trunc_f64x2_u_zero(module.v128.const(v128_bytes)),
     // Binary
     module.i32.add(module.i32.const(-10), module.i32.const(-11)),
     module.f64.sub(module.f64.const(-9005.841), module.f64.const(-9007.333)),
@@ -501,6 +520,13 @@ function test_core() {
     module.i16x8.narrow_i32x4_s(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
     module.i16x8.narrow_i32x4_u(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
     module.i8x16.swizzle(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i8x16.relaxed_swizzle(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f32x4.relaxed_min(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f32x4.relaxed_max(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f64x2.relaxed_min(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f64x2.relaxed_max(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i16x8.relaxed_q15mulr_s(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i16x8.relaxed_dot_i8x16_i7x16_s(module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
     // SIMD lane manipulation
     module.i8x16.extract_lane_s(module.v128.const(v128_bytes), 1),
     module.i8x16.extract_lane_u(module.v128.const(v128_bytes), 1),
@@ -562,6 +588,15 @@ function test_core() {
     // Other SIMD
     module.i8x16.shuffle(module.v128.const(v128_bytes), module.v128.const(v128_bytes), v128_bytes),
     module.v128.bitselect(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f32x4.relaxed_madd(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f32x4.relaxed_nmadd(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f64x2.relaxed_madd(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.f64x2.relaxed_nmadd(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i8x16.relaxed_laneselect(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i16x8.relaxed_laneselect(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_laneselect(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i64x2.relaxed_laneselect(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
+    module.i32x4.relaxed_dot_i8x16_i7x16_add_s(module.v128.const(v128_bytes), module.v128.const(v128_bytes), module.v128.const(v128_bytes)),
     // Bulk memory
     module.memory.init("x0", makeInt32(1024), makeInt32(0), makeInt32(12)),
     module.data.drop("x0"),
@@ -1177,6 +1212,11 @@ function test_for_each() {
 
   for (i = 0; i < module.getNumExports(); i++) {
     assert(module.getExportByIndex(i) === exps[i]);
+    const exp = binaryen.Export(exps[i]);
+    assert(exp.kind === binaryen.ExternalKinds.Function);
+    assert(exp.name === "export" + i && exp.value === funcNames[i]);
+    const info = binaryen.getExportInfo(exp);
+    assert(info.kind === exp.kind && info.name === exp.name && info.value === exp.value);
   }
 
   var expected_offsets = [10, 125, null];
@@ -1211,7 +1251,7 @@ function test_for_each() {
       name: expected_names[2],
       passive: expected_passive[2],
       offset: expected_offsets[2],
-      data: expected_data[2].split('').map(function(x) { return x.charCodeAt(0) })
+      data: Uint8Array.from(expected_data[2], x => x.charCodeAt(0)).buffer
     }
   ], false);
   assert(module.getDataSegment(expected_names[0]) !== 0);
@@ -1263,6 +1303,253 @@ function test_expression_info() {
   module.dispose();
 }
 
+function test_memory() {
+  const m = new binaryen.Module();
+  const large = 0x100000001n;
+  m.addMemory("a", 1);
+  m.addMemory("b", large, large + 1n, false, true, 0);
+  assert(m.getNumMemories() === 2 && m.getMemoryNameByIndex(1) === "b");
+  assert(m.getMemoryInfo("a").initial === 1);
+  const a = m.getMemoryInfo64("a");
+  assert(a.initial === 1n && !("max" in a));
+  const b = m.getMemoryInfo64("b");
+  assert(b.initial === large && b.max === large + 1n);
+  const offset = m.i32.const(4);
+  m.addDataSegment("a", "active", [0, 255], offset);
+  m.addDataSegment(null, "passive", new Uint8Array([42]), null);
+  const segment = binaryen.DataSegment(m.getDataSegment("active"));
+  assert(segment instanceof binaryen.DataSegment);
+  assert(segment.name === "active" && !segment.passive && segment.byteLength === 2);
+  assert(segment.memory === "a" && segment.offset === offset);
+  const active = m.getDataSegmentInfo(segment);
+  const passive = m.getDataSegmentInfo(m.getDataSegment("passive"));
+  assert(active.memory === "a" && active.offset === 4 && active.offsetExpr === offset);
+  assert(new Uint8Array(active.data)[1] === 255);
+  assert(passive.passive && passive.memory === null);
+  assert(passive.offset === null && passive.offsetExpr === null);
+  assert(new Uint8Array(passive.data)[0] === 42);
+  m.addGlobalImport("base", "env", "base", binaryen.Type.i64, false);
+  const base = m.global.get("base", binaryen.Type.i64);
+  m.addDataSegment("b", "relative", active.data, base);
+  const relative = binaryen.DataSegment(m.getDataSegment("relative"));
+  assert(relative.memory === "b" && relative.offset === base);
+  assert(new Uint8Array(relative.data)[1] === 255);
+  const zero = m.i32.const(0);
+  const ptr = m.i64.const(0);
+  for (const expr of [
+    m.i32.load(0, 4, ptr, "b"),
+    m.i32.store(0, 4, ptr, zero, "b"),
+    m.i32.atomic.rmw.add(0, ptr, zero, "b"),
+    m.i32.atomic.rmw.cmpxchg(0, ptr, zero, zero, "b"),
+    m.memory.atomic.wait32(ptr, zero, ptr, "b"),
+    m.memory.atomic.notify(ptr, zero, "b"),
+    m.v128.load8x8_s(0, 2, ptr, "b"),
+    m.v128.load8_lane(0, 1, 0, ptr, m.v128.const(new Uint8Array(16)), "b"),
+  ]) {
+    const wrapped = binaryen.Expression(expr);
+    assert(wrapped.memory === "b");
+    wrapped.offset64 = large;
+    assert(wrapped.getOffset64() === large);
+    const info = binaryen.getExpressionInfo(expr);
+    assert(info.offset === 1 && !("offset64" in info));
+    wrapped.setOffset(2);
+    assert(wrapped.offset === 2 && wrapped.offset64 === 2n);
+  }
+  assert(binaryen.getExpressionInfo(m.pause()).id === binaryen.PauseId);
+  m.dispose();
+}
+
+function test_tables() {
+  const m = new binaryen.Module();
+  const zero = m.i32.const(0);
+  const init = m.ref.null(binaryen.HeapType.func);
+  m.addTable("tab", 1, 1);
+  m.addElementSegment(null, "seg", binaryen.Type.funcref, [init], null);
+  const global = m.global.get("g", binaryen.Type.externref);
+  const typed = m.addElementSegment(null, "typed", binaryen.Type.externref, [global], null);
+  const info = binaryen.getElementSegmentInfo(typed);
+  assert(info.type === binaryen.Type.externref && info.table === null && info.offset === null);
+  assert(info.expressions[0] === global && info.data[0] === "");
+  assert(binaryen.TableFill.getValue(m.table.fill("tab", zero, init, zero)) === init);
+  const copy = m.table.copy(zero, zero, zero, "dest", "source");
+  assert(binaryen.TableCopy.getDestTable(copy) === "dest");
+  assert(binaryen.TableCopy.getSourceTable(copy) === "source");
+  assert(binaryen.TableInit.getSegment(m.table.init("seg", zero, zero, zero, "tab")) === "seg");
+  assert(binaryen.ElemDrop.getSegment(m.elem.drop("seg")) === "seg");
+  m.dispose();
+}
+
+function test_fp16() {
+  const m = new binaryen.Module();
+  m.setFeatures(binaryen.Features.All);
+  m.addMemory("mem", 1);
+  const load = binaryen.Load(m.f32.load_f16(0, 0, m.i32.const(0), "mem"));
+  assert(load.bytes === 2 && !load.signed && load.type === binaryen.Type.f32);
+  const store = binaryen.Store(m.f32.store_f16(0, 0, m.i32.const(0), load, "mem"));
+  assert(store.bytes === 2 && store.valueType === binaryen.Type.f32);
+  const splat = m.f16x8.splat(m.f32.const(1));
+  assert(binaryen.SIMDExtract.getOp(m.f16x8.extract_lane(splat, 7)) === binaryen.ExtractLaneVecF16x8);
+  assert(binaryen.SIMDTernary.getOp(m.f16x8.madd(splat, splat, splat)) === binaryen.MaddVecF16x8);
+  m.dispose();
+}
+
+function test_custom_descriptors() {
+  const invalid = new binaryen.TypeBuilder(2, binaryen.Features.All);
+  invalid.setStructType(0);
+  invalid.setStructType(1);
+  invalid.createRecGroup(0, 2);
+  invalid.setDescriptor(0, invalid.getTempHeapType(1));
+  try {
+    invalid.buildAndDispose();
+    assert(false);
+  } catch (e) {
+    assert(e.index === 0 && e.reason === binaryen.TypeBuilderErrorReason.MismatchedDescriptor);
+  }
+  const features = binaryen.Features.ReferenceTypes | binaryen.Features.GC | binaryen.Features.CustomDescriptors;
+  const builder = new binaryen.TypeBuilder(2, features);
+  builder.setStructType(0);
+  builder.setStructType(1);
+  builder.createRecGroup(0, 2);
+  builder.setDescriptor(0, builder.getTempHeapType(1));
+  const temp = builder.getTempHeapType(0);
+  builder.setDescribed(1, temp);
+  assert(!binaryen.getTypeInfo(builder.getTempRefType(temp, true)).exact);
+  const tempInfo = binaryen.getTypeInfo(builder.getTempRefTypeExact(temp, true));
+  assert(tempInfo.heapType === temp && tempInfo.nullable && tempInfo.exact);
+  const [object, descriptor] = builder.buildAndDispose();
+  const objectInfo = binaryen.getHeapTypeInfo(object);
+  const descriptorInfo = binaryen.getHeapTypeInfo(descriptor);
+  assert(objectInfo.descriptor === descriptor && descriptorInfo.described === object);
+  assert(objectInfo.recGroupIndex === 0 && descriptorInfo.recGroupIndex === 1);
+  assert(objectInfo.recGroup.length === 2 && objectInfo.recGroup[1] === descriptor);
+  assert(!binaryen.getTypeInfo(binaryen.getTypeFromHeapType(object, false)).exact);
+  const exact = binaryen.getTypeFromHeapTypeExact(object, false);
+  const info = binaryen.getTypeInfo(exact);
+  assert(info.heapType === object && !info.nullable && info.exact);
+  const m = new binaryen.Module();
+  m.setFeatures(features);
+  const desc = m.struct.new_default(descriptor);
+  const value = m.struct.new_default_desc(object, desc);
+  assert(binaryen.StructNew.getDesc(value) === desc);
+  const get = m.ref.get_desc(value);
+  assert(binaryen.getExpressionInfo(get).ref === value);
+  const cast = m.ref.cast_desc_eq(value, desc, exact);
+  assert(binaryen.RefCast.getDesc(cast) === desc);
+  const branch = m.br_on_cast_desc_eq("ok", value, desc, exact);
+  assert(binaryen.BrOn.getDesc(branch) === desc);
+  assert(binaryen.BrOn.getOp(branch) === binaryen.BrOnCastDescEq);
+  m.addFunction("get", binaryen.Type.none, binaryen.getTypeFromHeapType(descriptor, false), [], get);
+  assert(m.validate());
+  const copy = binaryen.readBinary(m.emitBinary(), features);
+  assert(copy.validate());
+  copy.dispose();
+  m.dispose();
+}
+
+function test_gc() {
+  const m = new binaryen.Module();
+  m.setFeatures(binaryen.Features.All);
+  const builder = new binaryen.TypeBuilder(2, binaryen.Features.All);
+  builder.setStructType(0, [{ type: binaryen.Type.i32, packedType: binaryen.PackedType.notPacked, mutable: true }]);
+  builder.setArrayType(1, binaryen.Type.i32, binaryen.PackedType.notPacked, true);
+  builder.setShared(0);
+  builder.setShared(1);
+  const [structType, arrayType] = builder.buildAndDispose();
+  assert(binaryen.getHeapTypeInfo(arrayType).shared);
+  const object = m.struct.new_default(structType);
+  const index = m.i32.const(0);
+  const value = m.i32.const(1);
+  const add = binaryen.AtomicRMWAdd;
+  const field = m.struct.atomic.rmw(add, 0, object, value);
+  assert(binaryen.StructRMW.getOp(field) === add);
+  assert(binaryen.StructCmpxchg.getExpected(m.struct.atomic.cmpxchg(0, object, index, value)) === index);
+
+  const array = m.array.new_default(arrayType, value);
+  const load = m.array.load(2, true, 1, 0, array, index, binaryen.Type.i32);
+  assert(binaryen.ArrayLoad.isSigned(load) && binaryen.ArrayLoad.getAlign(load) === 2);
+  const store = m.array.store(4, 0, 4, array, index, value);
+  assert(binaryen.ArrayStore.getValue(store) === value);
+  const element = m.array.atomic.rmw(add, array, index, value);
+  assert(binaryen.ArrayRMW.getMemoryOrder(element) === binaryen.MemoryOrder.seqcst);
+  assert(binaryen.ArrayCmpxchg.getReplacement(m.array.atomic.cmpxchg(array, index, index, value)) === value);
+  m.dispose();
+}
+
+function test_strings() {
+  const m = new binaryen.Module();
+  m.setFeatures(binaryen.Features.All);
+  const ext = m.ref.null(binaryen.HeapType.extern);
+  assert(binaryen.StringTest.getRef(m.string.test(ext)) === ext);
+  assert(binaryen.StringNew.getOp(m.string.from_char_code(m.i32.const(1))) === binaryen.StringNewFromCharCode);
+  const literal = "\0\ud800x\udc00🌎";
+  m.addFunction("literal", binaryen.Type.none, binaryen.Type.stringref, [], m.string.const(literal));
+  assert(m.validate());
+  const copy = binaryen.readBinary(m.emitBinary(), m.getFeatures());
+  assert(copy.validate());
+  const body = binaryen.Function.getBody(copy.getFunctionByIndex(0));
+  assert(binaryen.StringConst.getString(body) === literal);
+  copy.dispose();
+  m.dispose();
+}
+
+function test_stack_switching() {
+  const none = binaryen.Type.none;
+  const builder = new binaryen.TypeBuilder(4, binaryen.Features.All);
+  builder.setSignatureType(0, none, none);
+  builder.setContinuationType(1, builder.getTempHeapType(0));
+  builder.setSignatureType(2, builder.getTempRefType(builder.getTempHeapType(1), false), none);
+  builder.setContinuationType(3, builder.getTempHeapType(2));
+  const [funcType, type, , targetType] = builder.buildAndDispose();
+  const contInfo = binaryen.getHeapTypeInfo(type);
+  assert(contInfo.kind === binaryen.HeapTypeKind.Cont && contInfo.funcType === funcType);
+  const m = new binaryen.Module();
+  m.setFeatures(binaryen.Features.All);
+  m.addTag("t", none, none);
+  m.addFunction("f", funcType, [], m.suspend("t", []));
+  const cont = m.cont.new(type, m.ref.func("f", funcType));
+  const target = m.ref.null(targetType);
+  assert(binaryen.ContBind.getOperandAt(m.cont.bind(type, target, [cont]), 0) === cont);
+  const suspend = binaryen.Suspend(m.suspend("t", []));
+  m.addTag("result", none, binaryen.Type.i32);
+  suspend.tag = "result";
+  assert(suspend.tag === "result" && suspend.type === none);
+  suspend.type = binaryen.Type.i32;
+  suspend.finalize();
+  assert(suspend.type === binaryen.Type.i32);
+  suspend.setTag("t");
+  assert(suspend.tag === "t" && suspend.type === binaryen.Type.i32);
+  const handler = { tag: "t", block: null, sentType: none };
+  const resume = m.resume(type, cont, [], [handler]);
+  assert(binaryen.Resume.getHandlerAt(resume, 0).block === null);
+  binaryen.Resume.insertHandlerAt(resume, 0, { tag: "u", block: "b", sentType: binaryen.Type.i32 });
+  assert(binaryen.Resume.getHandlerAt(resume, 0).block === "b");
+  binaryen.Resume.removeHandlerAt(resume, 0);
+  assert(binaryen.Resume.getHandlerAt(resume, 0).tag === "t");
+  assert(binaryen.getExpressionInfo(resume).handlers[0].sentType === none);
+  binaryen.Resume.setHandlers(resume, []);
+  assert(binaryen.Resume.getNumHandlers(resume) === 0);
+  const thrown = m.resume_throw_ref(type, cont, m.ref.null(binaryen.HeapType.exn));
+  assert(binaryen.ResumeThrow.getTag(thrown) === null);
+  assert(binaryen.StackSwitch.getCont(m.stack_switch("t", targetType, target, [])) === target);
+
+  const sentType = binaryen.getTypeFromHeapType(type, false);
+  binaryen.Resume.setHandlers(resume, [{ tag: "t", block: "h", sentType }]);
+  const block = m.block("h", [resume, m.unreachable()], sentType);
+  m.addFunction("run", none, none, [], m.drop(block));
+  assert(m.validate());
+  const copy = binaryen.readBinary(m.emitBinary(), m.getFeatures());
+  assert(copy.validate());
+  const body = binaryen.Function.getBody(copy.getFunctionByIndex(1));
+  const readBlock = binaryen.Drop.getValue(body);
+  const readResume = binaryen.Block.getChildAt(readBlock, 0);
+  const readHandler = binaryen.Resume.getHandlerAt(readResume, 0);
+  assert(readHandler.tag === binaryen.Tag.getName(copy.getTagByIndex(0)));
+  assert(readHandler.block === binaryen.Block.getName(readBlock));
+  assert(readHandler.sentType === sentType);
+  copy.dispose();
+  m.dispose();
+}
+
 function test_acquire_release_atomics() {
   module = new binaryen.Module();
   module.setFeatures(binaryen.Features.All);
@@ -1272,6 +1559,9 @@ function test_acquire_release_atomics() {
   var load = module.i32.load(0, 0, makeInt32(0), "0");
   binaryen.Load.setMemoryOrder(load, binaryen.MemoryOrder.acqrel);
   console.log("Load memory order: " + binaryen.Load.getMemoryOrder(load));
+
+  var load16 = module.i32.atomic.load16_u(0, makeInt32(0), "0", binaryen.MemoryOrder.acqrel);
+  assert(binaryen.Load.getMemoryOrder(load16) === binaryen.MemoryOrder.acqrel);
 
   var store = module.i32.store(0, 0, makeInt32(0), makeInt32(1), "0");
   binaryen.Store.setMemoryOrder(store, binaryen.MemoryOrder.acqrel);
@@ -1317,4 +1607,11 @@ test_parsing_with_features();
 test_internals();
 test_for_each();
 test_expression_info();
+test_memory();
+test_tables();
+test_fp16();
+test_custom_descriptors();
+test_gc();
+test_strings();
+test_stack_switching();
 test_acquire_release_atomics();

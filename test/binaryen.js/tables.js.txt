@@ -1,6 +1,13 @@
 GetTable is equal: true
-getTableInfo={"name":"a-table","module":"","base":"","initial":5,"max":15}
+getTableInfo={"name":"a-table","module":"","base":"","initial":5,"type":18,"init":0,"is64":false,"max":15}
 (module
+ (type $0 (func))
  (table $a-table 5 15 funcref)
+ (table $other 1 1 funcref)
+ (elem $renamed (table $other) (i32.const 0) func $f)
+ (elem $passive funcref (item (ref.null nofunc)))
+ (func $f
+  (nop)
+ )
 )
 

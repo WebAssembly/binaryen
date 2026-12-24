@@ -342,8 +342,12 @@ void test_types() {
   assert(BinaryenHeapTypeGetBottom(BinaryenHeapTypeExt()) ==
          BinaryenHeapTypeNoext());
 
+  assert(!BinaryenTypeIsRef(BinaryenTypeInt32()));
+  assert(!BinaryenTypeIsRef(i32_pair));
+  assert(BinaryenTypeIsRef(eqref));
   BinaryenHeapType eq = BinaryenTypeGetHeapType(eqref);
   assert(eq == BinaryenHeapTypeEq());
+  assert(BinaryenHeapTypeGetKind(eq) == BinaryenHeapTypeKindBasic());
   BinaryenType ref_null_eq = BinaryenTypeFromHeapType(eq, true);
   assert(BinaryenTypeGetHeapType(ref_null_eq) == eq);
   assert(BinaryenTypeIsNullable(ref_null_eq));
@@ -578,6 +582,9 @@ void test_core() {
                     0,
                     "0");
   BinaryenAddDataSegment(module, NULL, NULL, true, NULL, "data segment 2", 14);
+  BinaryenDataSegmentRef passive = BinaryenGetDataSegmentByIndex(module, 2);
+  assert(!BinaryenDataSegmentGetMemory(passive));
+  assert(!BinaryenDataSegmentGetOffset(passive));
   BinaryenAddDataSegment(module,
                          "seg",
                          "0",
@@ -2068,6 +2075,8 @@ void test_for_each() {
       BinaryenDataSegmentRef segment = BinaryenGetDataSegmentByIndex(module, i);
       assert(segment != NULL);
       assert(BinaryenDataSegmentGetName(segment) != NULL);
+      assert(!strcmp(BinaryenDataSegmentGetMemory(segment), "0"));
+      assert(BinaryenDataSegmentGetOffset(segment) == segmentOffsets[i]);
       assert(BinaryenGetDataSegmentByteOffset(module, segment) ==
              expected_offsets[i]);
       assert(BinaryenGetDataSegmentByteLength(segment) == segmentSizes[i]);
@@ -2217,6 +2226,7 @@ void test_typebuilder() {
   assert(!BinaryenHeapTypeIsSignature(arrayHeapType));
   assert(!BinaryenHeapTypeIsStruct(arrayHeapType));
   assert(BinaryenHeapTypeIsArray(arrayHeapType));
+  assert(BinaryenHeapTypeGetKind(arrayHeapType) == BinaryenHeapTypeKindArray());
   assert(!BinaryenHeapTypeIsBottom(arrayHeapType));
   assert(BinaryenHeapTypeIsSubType(arrayHeapType, BinaryenHeapTypeArray()));
   BinaryenType arrayType = BinaryenTypeFromHeapType(arrayHeapType, true);
@@ -2228,6 +2238,8 @@ void test_typebuilder() {
   BinaryenHeapType structHeapType = heapTypes[tempStructIndex];
   assert(!BinaryenHeapTypeIsSignature(structHeapType));
   assert(BinaryenHeapTypeIsStruct(structHeapType));
+  assert(BinaryenHeapTypeGetKind(structHeapType) ==
+         BinaryenHeapTypeKindStruct());
   assert(!BinaryenHeapTypeIsArray(structHeapType));
   assert(!BinaryenHeapTypeIsBottom(structHeapType));
   assert(BinaryenHeapTypeIsSubType(structHeapType, BinaryenHeapTypeStruct()));
@@ -2240,6 +2252,8 @@ void test_typebuilder() {
 
   BinaryenHeapType signatureHeapType = heapTypes[tempSignatureIndex];
   assert(BinaryenHeapTypeIsSignature(signatureHeapType));
+  assert(BinaryenHeapTypeGetKind(signatureHeapType) ==
+         BinaryenHeapTypeKindFunc());
   assert(!BinaryenHeapTypeIsStruct(signatureHeapType));
   assert(!BinaryenHeapTypeIsArray(signatureHeapType));
   assert(!BinaryenHeapTypeIsBottom(signatureHeapType));
@@ -2343,6 +2357,330 @@ void test_callref_and_types() {
   assert(didValidate);
   printf("module with a call_ref:\n");
   BinaryenModulePrint(module);
+  BinaryenModuleDispose(module);
+}
+
+void test_memory() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  uint64_t large = (UINT64_C(1) << 32) + 1;
+  BinaryenAddMemory(module, "a", 1, UINT64_MAX, false, false, 16);
+  BinaryenAddMemory(module, "b", large, large + 1, false, true, 0);
+  assert(BinaryenGetNumMemories(module) == 2);
+  assert(!strcmp(BinaryenGetMemoryNameByIndex(module, 1), "b"));
+  assert(!BinaryenMemoryHasMax(module, "a"));
+  assert(BinaryenMemoryGetInitial64(module, "b") == large);
+  assert(BinaryenMemoryGetMax64(module, "b") == large + 1);
+  assert(BinaryenMemoryGetPageSizeLog2(module, "b") == 0);
+  BinaryenExpressionRef zero = makeInt32(module, 0);
+  BinaryenExpressionRef load =
+    BinaryenLoad(module, 4, false, 0, 4, BinaryenTypeInt32(), zero, "a");
+  BinaryenLoadSetMemory(load, "b");
+  BinaryenLoadSetOffset64(load, large);
+  assert(!strcmp(BinaryenLoadGetMemory(load), "b"));
+  assert(BinaryenLoadGetOffset64(load) == large);
+  BinaryenExpressionRef timeout = makeInt64(module, 0);
+  BinaryenExpressionRef wait =
+    BinaryenAtomicWait(module, zero, zero, timeout, BinaryenTypeInt32(), "a");
+  BinaryenAtomicWaitSetOffset(wait, 4);
+  assert(BinaryenAtomicWaitGetOffset(wait) == 4);
+  BinaryenExpressionRef notify = BinaryenAtomicNotify(module, zero, zero, "a");
+  BinaryenAtomicNotifySetOffset64(notify, large);
+  assert(BinaryenAtomicNotifyGetOffset64(notify) == large);
+  BinaryenExpressionRef pause = BinaryenPause(module);
+  assert(BinaryenExpressionGetId(pause) == BinaryenPauseId());
+  BinaryenModuleDispose(module);
+}
+
+void test_tables() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenExpressionRef zero = makeInt32(module, 0);
+  BinaryenType type = BinaryenTypeFuncref();
+  BinaryenExpressionRef init = BinaryenRefNull(module, BinaryenHeapTypeFunc());
+  BinaryenTableRef table = BinaryenAddTable(module, "tab", 1, 1, type, NULL);
+  BinaryenTableSetInit(table, init);
+  assert(BinaryenTableGetInit(table) == init);
+  BinaryenTableSet64(table, true);
+  assert(BinaryenTableIs64(table));
+  BinaryenTableSet64(table, false);
+  BinaryenElementSegmentRef elem =
+    BinaryenAddElementSegment(module, NULL, "seg", type, &init, 1, NULL);
+  assert(BinaryenElementSegmentIsPassive(elem));
+  assert(BinaryenElementSegmentGetExpressionAt(elem, 0) == init);
+  assert(BinaryenElementSegmentGetType(elem) == type);
+  assert(BinaryenElementSegmentGetData(elem, 0) == NULL);
+  BinaryenType none = BinaryenTypeNone();
+  TypeBuilderRef builder = TypeBuilderCreate(1);
+  TypeBuilderSetSignatureType(builder, 0, none, BinaryenTypeInt32());
+  TypeBuilderSetOpen(builder, 0);
+  BinaryenHeapType signature;
+  bool ok = TypeBuilderBuildAndDispose(builder, &signature, NULL, NULL);
+  assert(ok && BinaryenHeapTypeIsOpen(signature));
+  BinaryenExpressionRef call =
+    BinaryenCallIndirect(module, "tab", zero, NULL, 0, none, none);
+  BinaryenCallIndirectSetHeapType(call, signature);
+  assert(BinaryenCallIndirectGetHeapType(call) == signature);
+  assert(BinaryenExpressionGetType(call) == BinaryenTypeInt32());
+  BinaryenExpressionRef fill =
+    BinaryenTableFill(module, "tab", zero, init, zero);
+  assert(BinaryenTableFillGetValue(fill) == init);
+  BinaryenExpressionRef copy =
+    BinaryenTableCopy(module, zero, zero, zero, "dest", "source");
+  assert(!strcmp(BinaryenTableCopyGetDestTable(copy), "dest"));
+  assert(!strcmp(BinaryenTableCopyGetSourceTable(copy), "source"));
+  BinaryenExpressionRef set =
+    BinaryenTableInit(module, "seg", zero, zero, zero, "tab");
+  assert(!strcmp(BinaryenTableInitGetSegment(set), "seg"));
+  BinaryenExpressionRef drop = BinaryenElemDrop(module, "seg");
+  assert(!strcmp(BinaryenElemDropGetSegment(drop), "seg"));
+  BinaryenModuleDispose(module);
+}
+
+void test_fp16() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenModuleSetFeatures(module, BinaryenFeatureAll());
+  BinaryenExpressionRef scalar = makeFloat32(module, 1);
+  BinaryenExpressionRef splat =
+    BinaryenUnary(module, BinaryenSplatVecF16x8(), scalar);
+  BinaryenExpressionRef lane =
+    BinaryenSIMDExtract(module, BinaryenExtractLaneVecF16x8(), splat, 7);
+  assert(BinaryenExpressionGetType(lane) == BinaryenTypeFloat32());
+  BinaryenModuleDispose(module);
+}
+
+TypeBuilderRef makeDescriptorPair(BinaryenFeatures features,
+                                  bool setDescribed) {
+  TypeBuilderRef builder = TypeBuilderCreateWithFeatures(2, features);
+  TypeBuilderSetStructType(builder, 0, NULL, NULL, NULL, 0);
+  TypeBuilderSetStructType(builder, 1, NULL, NULL, NULL, 0);
+  TypeBuilderCreateRecGroup(builder, 0, 2);
+  TypeBuilderSetDescriptor(builder, 0, TypeBuilderGetTempHeapType(builder, 1));
+  if (setDescribed) {
+    TypeBuilderSetDescribed(builder, 1, TypeBuilderGetTempHeapType(builder, 0));
+  }
+  return builder;
+}
+
+void test_custom_descriptors() {
+  BinaryenFeatures gc = BinaryenFeatureReferenceTypes() | BinaryenFeatureGC();
+  BinaryenFeatures features = gc | BinaryenFeatureCustomDescriptors();
+  BinaryenHeapType types[2];
+  BinaryenIndex index;
+  TypeBuilderErrorReason reason;
+  bool ok = TypeBuilderBuildAndDispose(
+    makeDescriptorPair(gc, true), types, &index, &reason);
+  assert(!ok && index == 0 &&
+         reason == TypeBuilderErrorReasonRequiresCustomDescriptors());
+  ok = TypeBuilderBuildAndDispose(
+    makeDescriptorPair(features, false), types, &index, &reason);
+  assert(!ok && index == 0 &&
+         reason == TypeBuilderErrorReasonMismatchedDescriptor());
+
+  TypeBuilderRef builder = makeDescriptorPair(features, true);
+  BinaryenType temp = TypeBuilderGetTempRefTypeExact(
+    builder, TypeBuilderGetTempHeapType(builder, 0), true);
+  assert(BinaryenTypeIsExact(temp) && BinaryenTypeIsNullable(temp));
+  ok = TypeBuilderBuildAndDispose(builder, types, &index, &reason);
+  assert(ok);
+  BinaryenHeapType object = types[0], descriptor = types[1];
+  assert(BinaryenHeapTypeGetDescriptor(object) == descriptor);
+  assert(BinaryenHeapTypeGetDescribed(descriptor) == object);
+  assert(!BinaryenHeapTypeGetDescriptor(descriptor));
+  assert(BinaryenHeapTypeGetRecGroupSize(object) == 2);
+  assert(BinaryenHeapTypeGetRecGroupIndex(descriptor) == 1);
+  assert(BinaryenHeapTypeGetRecGroupMember(descriptor, 0) == object);
+  BinaryenType exact = BinaryenTypeFromHeapTypeExact(object, false);
+  assert(BinaryenTypeIsExact(exact));
+  assert(!BinaryenTypeIsExact(BinaryenTypeFromHeapType(object, false)));
+
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenModuleSetFeatures(module, features);
+  BinaryenExpressionRef desc = BinaryenStructNew(module, NULL, 0, descriptor);
+  BinaryenExpressionRef value =
+    BinaryenStructNewDesc(module, NULL, 0, object, desc);
+  assert(BinaryenStructNewGetDesc(value) == desc);
+  assert(BinaryenExpressionGetType(value) == exact);
+  BinaryenExpressionRef get = BinaryenRefGetDesc(module, value);
+  assert(BinaryenRefGetDescGetRef(get) == value);
+  BinaryenAddFunction(module,
+                      "get",
+                      BinaryenTypeNone(),
+                      BinaryenTypeFromHeapType(descriptor, false),
+                      NULL,
+                      0,
+                      get);
+  BinaryenExpressionRef nullable = BinaryenRefNull(module, descriptor);
+  BinaryenExpressionRef cast =
+    BinaryenRefCastDesc(module, value, nullable, exact);
+  assert(BinaryenRefCastGetDesc(cast) == nullable);
+  BinaryenRefCastSetDesc(cast, NULL);
+  assert(!BinaryenRefCastGetDesc(cast));
+  BinaryenExpressionRef branch = BinaryenBrOnWithDesc(
+    module, BinaryenBrOnCastDescEqFail(), "fail", value, desc, exact);
+  assert(BinaryenBrOnGetDesc(branch) == desc);
+  assert(BinaryenBrOnGetOp(branch) == BinaryenBrOnCastDescEqFail());
+  assert(BinaryenModuleValidate(module));
+  char* text = BinaryenModuleAllocateAndWriteText(module);
+  assert(strstr(text, "ref.get_desc"));
+  free(text);
+  BinaryenModuleAllocateAndWriteResult bytes =
+    BinaryenModuleAllocateAndWrite(module, NULL);
+  BinaryenModuleRef copy =
+    BinaryenModuleReadWithFeatures(bytes.binary, bytes.binaryBytes, features);
+  assert(BinaryenModuleValidate(copy));
+  free(bytes.binary);
+  BinaryenModuleDispose(copy);
+  BinaryenModuleDispose(module);
+}
+
+void test_gc() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenModuleSetFeatures(module, BinaryenFeatureAll());
+  BinaryenType i32 = BinaryenTypeInt32();
+  BinaryenPackedType packed = BinaryenPackedTypeNotPacked();
+  bool mutable_ = true;
+  TypeBuilderRef builder =
+    TypeBuilderCreateWithFeatures(2, BinaryenFeatureAll());
+  TypeBuilderSetStructType(builder, 0, &i32, &packed, &mutable_, 1);
+  TypeBuilderSetArrayType(builder, 1, i32, packed, true);
+  TypeBuilderSetShared(builder, 0);
+  TypeBuilderSetShared(builder, 1);
+  BinaryenHeapType types[2];
+  bool ok = TypeBuilderBuildAndDispose(builder, types, NULL, NULL);
+  assert(ok && BinaryenHeapTypeIsShared(types[0]) &&
+         BinaryenHeapTypeIsShared(types[1]));
+  BinaryenExpressionRef zero = makeInt32(module, 0);
+  BinaryenExpressionRef one = makeInt32(module, 1);
+  BinaryenExpressionRef i31 = BinaryenRefI31Shared(module, one);
+  assert(BinaryenExpressionGetType(i31) ==
+         BinaryenTypeFromHeapType(
+           BinaryenHeapTypeGetShared(BinaryenHeapTypeI31()), false));
+  BinaryenExpressionRef object = BinaryenStructNew(module, NULL, 0, types[0]);
+  BinaryenMemoryOrder order = BinaryenMemoryOrderSeqCst();
+  BinaryenExpressionRef field =
+    BinaryenStructGet(module, 0, object, i32, false);
+  BinaryenStructGetSetMemoryOrder(field, order);
+  assert(BinaryenStructGetGetMemoryOrder(field) == order);
+  BinaryenOp add = BinaryenAtomicRMWAdd();
+  BinaryenExpressionRef rmw =
+    BinaryenStructRMW(module, add, 0, object, one, order);
+  assert(BinaryenStructRMWGetOp(rmw) == add);
+  BinaryenExpressionRef cmp =
+    BinaryenStructCmpxchg(module, 0, object, zero, one, order);
+  assert(BinaryenStructCmpxchgGetReplacement(cmp) == one);
+
+  BinaryenExpressionRef array = BinaryenArrayNew(module, types[1], one, NULL);
+  BinaryenExpressionRef load =
+    BinaryenArrayLoad(module, 2, true, 1, 0, array, zero, i32);
+  assert(BinaryenArrayLoadIsSigned(load) &&
+         BinaryenArrayLoadGetAlign(load) == 2);
+  assert(BinaryenArrayLoadGetOffset(load) == 1);
+  BinaryenExpressionRef store =
+    BinaryenArrayStore(module, 4, 0, 4, array, zero, one);
+  assert(BinaryenArrayStoreGetValue(store) == one);
+  BinaryenExpressionRef element = BinaryenArraySet(module, array, zero, one);
+  BinaryenArraySetSetMemoryOrder(element, order);
+  assert(BinaryenArraySetGetMemoryOrder(element) == order);
+  rmw = BinaryenArrayRMW(module, add, array, zero, one, order);
+  assert(BinaryenArrayRMWGetMemoryOrder(rmw) == order);
+  cmp = BinaryenArrayCmpxchg(module, array, zero, zero, one, order);
+  assert(BinaryenArrayCmpxchgGetExpected(cmp) == zero);
+  BinaryenModuleDispose(module);
+}
+
+void test_strings() {
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenExpressionRef one = makeInt32(module, 1);
+  BinaryenExpressionRef string =
+    BinaryenStringNew(module, BinaryenStringNewFromCharCode(), one, NULL, NULL);
+  assert(BinaryenStringNewGetOp(string) == BinaryenStringNewFromCharCode());
+  BinaryenExpressionRef ext = BinaryenRefNull(module, BinaryenHeapTypeExt());
+  BinaryenExpressionRef test = BinaryenStringTest(module, ext);
+  assert(BinaryenStringTestGetRef(test) == ext);
+
+  BinaryenExpressionRef str = BinaryenStringConst(module, "");
+  assert(!strcmp(BinaryenStringConstGetString(str), ""));
+
+  // WTF-8 with U+1F30E and a lone high surrogate
+  const char* text = "hello \xf0\x9f\x8c\x8e\xed\xa0\x80";
+  BinaryenStringConstSetString(str, text);
+  const char* result = BinaryenStringConstGetString(str);
+  assert(!strcmp(result, text));
+  BinaryenExpressionRef other = BinaryenStringConst(module, text);
+  assert(!strcmp(BinaryenStringConstGetString(other), text));
+
+  // WTF-16 with an embedded null and a lone high surrogate
+  const char data[] = {'a', 0, 0, 0, 'b', 0, 0, (char)0xd8};
+  BinaryenIndex length;
+  BinaryenStringConstSetWTF16(str, data, sizeof(data));
+  const char* bytes = BinaryenStringConstGetWTF16(str, &length);
+  assert(length == sizeof(data) && !memcmp(bytes, data, length));
+  other = BinaryenStringConstWTF16(module, data, sizeof(data));
+  bytes = BinaryenStringConstGetWTF16(other, &length);
+  assert(length == sizeof(data) && !memcmp(bytes, data, length));
+  BinaryenStringConstSetWTF16(other, NULL, 0);
+  assert(!strcmp(BinaryenStringConstGetString(other), ""));
+  assert(!strcmp(result, text));
+  BinaryenModuleDispose(module);
+}
+
+void test_stack_switching() {
+  BinaryenType none = BinaryenTypeNone();
+  TypeBuilderRef builder =
+    TypeBuilderCreateWithFeatures(4, BinaryenFeatureAll());
+  TypeBuilderSetSignatureType(builder, 0, none, none);
+  TypeBuilderSetContinuationType(
+    builder, 1, TypeBuilderGetTempHeapType(builder, 0));
+  BinaryenType param = TypeBuilderGetTempRefType(
+    builder, TypeBuilderGetTempHeapType(builder, 1), false);
+  TypeBuilderSetSignatureType(builder, 2, param, none);
+  TypeBuilderSetContinuationType(
+    builder, 3, TypeBuilderGetTempHeapType(builder, 2));
+  BinaryenHeapType types[4];
+  bool ok = TypeBuilderBuildAndDispose(builder, types, NULL, NULL);
+  assert(ok && BinaryenHeapTypeIsContinuation(types[1]));
+  assert(BinaryenHeapTypeGetKind(types[1]) == BinaryenHeapTypeKindCont());
+  assert(BinaryenContinuationTypeGetType(types[1]) == types[0]);
+  BinaryenModuleRef module = BinaryenModuleCreate();
+  BinaryenTagRef tag = BinaryenAddTag(module, "t", none, none);
+  assert(BinaryenGetNumTags(module) == 1 &&
+         BinaryenGetTagByIndex(module, 0) == tag);
+  BinaryenExpressionRef func = BinaryenRefNull(module, types[0]);
+  BinaryenExpressionRef cont = BinaryenContNew(module, types[1], func);
+  assert(BinaryenContNewGetFunc(cont) == func);
+  BinaryenExpressionRef target = BinaryenRefNull(module, types[3]);
+  BinaryenExpressionRef bind =
+    BinaryenContBind(module, types[1], target, &cont, 1);
+  assert(BinaryenContBindGetOperandAt(bind, 0) == cont);
+  BinaryenExpressionRef suspend = BinaryenSuspend(module, "t", NULL, 0);
+  assert(!strcmp(BinaryenSuspendGetTag(suspend), "t"));
+  BinaryenAddTag(module, "result", none, BinaryenTypeInt32());
+  BinaryenSuspendSetTag(suspend, "result");
+  assert(!strcmp(BinaryenSuspendGetTag(suspend), "result"));
+  assert(BinaryenExpressionGetType(suspend) == none);
+  BinaryenExpressionSetType(suspend, BinaryenTypeInt32());
+  BinaryenExpressionFinalize(suspend);
+  assert(BinaryenExpressionGetType(suspend) == BinaryenTypeInt32());
+  const char* tags[] = {"t"};
+  const char* blocks[] = {NULL};
+  BinaryenExpressionRef resume =
+    BinaryenResume(module, types[1], cont, NULL, 0, tags, blocks, &none, 1);
+  assert(!BinaryenResumeGetHandlerBlockAt(resume, 0));
+  BinaryenResumeInsertHandlerAt(
+    resume, 0, "other", "block", BinaryenTypeInt32());
+  assert(BinaryenResumeGetNumHandlers(resume) == 2);
+  assert(!strcmp(BinaryenResumeGetHandlerBlockAt(resume, 0), "block"));
+  assert(BinaryenResumeGetSentTypeAt(resume, 0) == BinaryenTypeInt32());
+  BinaryenResumeRemoveHandlerAt(resume, 0);
+  assert(!strcmp(BinaryenResumeGetHandlerTagAt(resume, 0), "t"));
+  assert(BinaryenResumeGetSentTypeAt(resume, 0) == none);
+  BinaryenExpressionRef exn = BinaryenRefNull(module, BinaryenHeapTypeExn());
+  BinaryenExpressionRef thrown = BinaryenResumeThrow(
+    module, NULL, types[1], cont, &exn, 1, NULL, NULL, NULL, 0);
+  assert(!BinaryenResumeThrowGetTag(thrown));
+  assert(BinaryenResumeThrowGetOperandAt(thrown, 0) == exn);
+  BinaryenExpressionRef switch_ =
+    BinaryenStackSwitch(module, "t", types[3], target, NULL, 0);
+  assert(BinaryenStackSwitchGetCont(switch_) == target);
   BinaryenModuleDispose(module);
 }
 
@@ -2557,6 +2895,13 @@ int main() {
   test_func_opt();
   test_typebuilder();
   test_callref_and_types();
+  test_memory();
+  test_tables();
+  test_fp16();
+  test_custom_descriptors();
+  test_gc();
+  test_strings();
+  test_stack_switching();
   test_acquire_release_atomics();
   test_relaxed_atomics();
   test_wide_arithmetic();

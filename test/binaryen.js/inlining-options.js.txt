@@ -1,4 +1,5 @@
 // alwaysInlineMaxSize=2
 // flexibleInlineMaxSize=20
+// maxCombinedBinarySize=409600
 // oneCallerInlineMaxSize=-1
 // allowInliningFunctionsWithLoops=false
