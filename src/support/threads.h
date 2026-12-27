@@ -54,8 +54,6 @@ class Thread {
   std::condition_variable condition;
   bool done = false;
   std::function<ThreadWorkState()> doWork = nullptr;
-  // An exception thrown by doWork, if any, to be rethrown by the pool.
-  std::exception_ptr exception;
 
 public:
   Thread(ThreadPool* parent);
@@ -64,9 +62,6 @@ public:
   // Start to do work, calling doWork() until
   // it returns false.
   void work(std::function<ThreadWorkState()> doWork);
-
-  // Get and clear an exception thrown by doWork, if any.
-  std::exception_ptr takeException();
 
 private:
   static void mainLoop(void* self);
@@ -79,10 +74,18 @@ private:
 //
 
 class ThreadPool {
+  friend class Thread;
+
   std::vector<std::unique_ptr<Thread>> threads;
   bool running = false;
   std::condition_variable condition;
   std::atomic<size_t> ready;
+
+#ifdef THROW_ON_FATAL
+  // The first exception thrown by a worker, to be rethrown by work().
+  std::mutex exceptionMutex;
+  std::exception_ptr exception;
+#endif
 
   // A mutex for creating the pool safely
   static std::mutex creationMutex;
@@ -94,6 +97,11 @@ class ThreadPool {
 
 private:
   void initialize(size_t num);
+
+#ifdef THROW_ON_FATAL
+  void notifyException(std::exception_ptr exception);
+  std::exception_ptr takeException();
+#endif
 
 public:
   // Get the number of cores we can use.

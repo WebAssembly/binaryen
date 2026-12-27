@@ -25,6 +25,24 @@
 
 using namespace wasm;
 
+TEST(ThreadPoolTest, BasicWork) {
+  auto* pool = ThreadPool::get();
+  size_t num = pool->size();
+
+  std::atomic<size_t> finished(0);
+  std::vector<std::function<ThreadWorkState()>> workers;
+  for (size_t i = 0; i < num; i++) {
+    workers.push_back([&finished]() -> ThreadWorkState {
+      finished.fetch_add(1);
+      return ThreadWorkState::Finished;
+    });
+  }
+  pool->work(workers);
+  EXPECT_EQ(finished.load(), num);
+}
+
+#ifdef THROW_ON_FATAL
+
 TEST(ThreadPoolTest, ExceptionPropagates) {
   auto* pool = ThreadPool::get();
   size_t num = pool->size();
@@ -71,7 +89,6 @@ TEST(ThreadPoolTest, OtherWorkersFinishBeforeRethrow) {
   EXPECT_EQ(finished.load(), num - 1);
 }
 
-#ifdef THROW_ON_FATAL
 TEST(ThreadPoolTest, FatalPropagates) {
   auto* pool = ThreadPool::get();
   size_t num = pool->size();
@@ -93,7 +110,6 @@ TEST(ThreadPoolTest, FatalPropagates) {
     EXPECT_EQ(std::string(e.what()), "Fatal: worker fatal");
   }
 }
-#endif
 
 TEST(ThreadPoolTest, UsableAfterException) {
   auto* pool = ThreadPool::get();
@@ -122,3 +138,5 @@ TEST(ThreadPoolTest, UsableAfterException) {
   pool->work(workers);
   EXPECT_EQ(finished.load(), num);
 }
+
+#endif // THROW_ON_FATAL
