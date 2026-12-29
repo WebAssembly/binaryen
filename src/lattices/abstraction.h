@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 
+#ifndef wasm_lattices_abstraction_h
+#define wasm_lattices_abstraction_h
+
 #include <array>
 #include <tuple>
 #include <utility>
@@ -22,9 +25,6 @@
 #include "bool.h"
 #include "lattice.h"
 #include "support/utilities.h"
-
-#ifndef wasm_lattices_abstraction_h
-#define wasm_lattices_abstraction_h
 
 namespace wasm::lattices {
 

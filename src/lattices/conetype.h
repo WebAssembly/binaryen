@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-#include "lattice.h"
-#include "wasm-type.h"
-
 #ifndef wasm_lattices_conetype_h
 #define wasm_lattices_conetype_h
+
+#include "lattice.h"
+#include "wasm-type.h"
 
 namespace wasm::lattices {
 
