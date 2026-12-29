@@ -13,16 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef wasm_analysis_lattices_stack_h
-#define wasm_analysis_lattices_stack_h
+#ifndef wasm_lattices_stack_h
+#define wasm_lattices_stack_h
 
 #include <optional>
 #include <vector>
 
-#include "../lattice.h"
 #include "bool.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // Note that in comments, bottom is left and top is right.
 
@@ -187,6 +187,6 @@ template<typename L> Stack(L&&) -> Stack<L>;
 
 static_assert(Lattice<Stack<Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_stack_h
+#endif // wasm_lattices_stack_h

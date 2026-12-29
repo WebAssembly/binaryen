@@ -45,7 +45,6 @@
 #include <utility>
 #include <vector>
 
-#include "analysis/lattices/flat.h"
 #include "ir/abstract.h"
 #include "ir/bits.h"
 #include "ir/branch-utils.h"
@@ -53,6 +52,7 @@
 #include "ir/local-graph.h"
 #include "ir/type-updating.h"
 #include "ir/utils.h"
+#include "lattices/flat.h"
 #include "pass.h"
 #include "support/small_vector.h"
 #include "wasm-builder.h"
@@ -76,7 +76,7 @@ using NodeId = uint32_t;
 constexpr NodeId TopNode = 0;
 
 // Lattice of origins used in Phase 2 origin analysis.
-using OriginLattice = analysis::Flat<AllocId>;
+using OriginLattice = lattices::Flat<AllocId>;
 using Origin = OriginLattice::Element;
 
 // Metadata and lowered local variable assignments for a candidate allocation

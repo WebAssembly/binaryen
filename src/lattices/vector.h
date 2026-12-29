@@ -14,16 +14,16 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_vector_h
-#define wasm_analysis_lattices_vector_h
+#ifndef wasm_lattices_vector_h
+#define wasm_lattices_vector_h
 
 #include <vector>
 
-#include "../lattice.h"
 #include "bool.h"
 #include "flat.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // A lattice whose elements are N-tuples of elements of L. Also written as L^N.
 // N is supplied at run time rather than compile time like it is for Array.
@@ -157,6 +157,6 @@ template<typename L> Vector(L&&, size_t) -> Vector<L>;
 static_assert(FullLattice<Vector<Bool>>);
 static_assert(Lattice<Vector<Flat<bool>>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_vector_h
+#endif // wasm_lattices_vector_h

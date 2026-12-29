@@ -14,19 +14,19 @@
  * limitations under the License.
  */
 
+#ifndef wasm_lattices_abstraction_h
+#define wasm_lattices_abstraction_h
+
 #include <array>
 #include <tuple>
 #include <utility>
 #include <variant>
 
-#include "../lattice.h"
-#include "analysis/lattices/bool.h"
+#include "bool.h"
+#include "lattice.h"
 #include "support/utilities.h"
 
-#ifndef wasm_analysis_lattices_abstraction_h
-#define wasm_analysis_lattices_abstraction_h
-
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // CRTP lattice composed of increasingly abstract sub-lattices. The subclass is
 // responsible for providing two method templates. The first abstracts an
@@ -217,6 +217,6 @@ private:
 
 static_assert(Lattice<Abstraction<Bool, Bool, Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_abstraction_h
+#endif // wasm_lattices_abstraction_h

@@ -14,16 +14,16 @@
  * limitations under the License.
  */
 
-#ifndef wasm_analysis_lattices_lift_h
-#define wasm_analysis_lattices_lift_h
+#ifndef wasm_lattices_lift_h
+#define wasm_lattices_lift_h
 
 #include <optional>
 #include <utility>
 
-#include "../lattice.h"
 #include "bool.h"
+#include "lattice.h"
 
-namespace wasm::analysis {
+namespace wasm::lattices {
 
 // A lattice created by "lifting" another lattice by inserting a new bottom
 // element that is less than all elements in the lifted lattice.
@@ -79,6 +79,6 @@ template<typename L> Lift(L&&) -> Lift<L>;
 
 static_assert(Lattice<Lift<Bool>>);
 
-} // namespace wasm::analysis
+} // namespace wasm::lattices
 
-#endif // wasm_analysis_lattices_lift_h
+#endif // wasm_lattices_lift_h

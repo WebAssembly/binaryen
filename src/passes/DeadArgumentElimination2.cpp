@@ -41,7 +41,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "analysis/lattices/bool.h"
 #include "ir/effects.h"
 #include "ir/gc-type-utils.h"
 #include "ir/intrinsics.h"
@@ -50,6 +49,7 @@
 #include "ir/module-utils.h"
 #include "ir/type-updating.h"
 #include "ir/utils.h"
+#include "lattices/bool.h"
 #include "pass.h"
 #include "passes/opt-utils.h"
 #include "passes/pass-utils.h"
@@ -109,7 +109,7 @@ HeapType getRootType(HeapType type) {
 }
 
 // Analysis lattice: top/true = used, bot/false = unused.
-using Used = analysis::Bool;
+using Used = lattices::Bool;
 
 // Analysis results for each parameter of a function.
 using Params = std::vector<Used::Element>;

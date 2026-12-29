@@ -22,25 +22,25 @@
 #include <type_traits>
 #include <variant>
 
-#include "analysis/lattice.h"
-#include "analysis/lattices/array.h"
-#include "analysis/lattices/bool.h"
-#include "analysis/lattices/flat.h"
-#include "analysis/lattices/int.h"
-#include "analysis/lattices/inverted.h"
-#include "analysis/lattices/lift.h"
-#include "analysis/lattices/shared.h"
-#include "analysis/lattices/tuple.h"
-#include "analysis/lattices/valtype.h"
-#include "analysis/lattices/vector.h"
 #include "fuzzing/random.h"
+#include "lattices/array.h"
+#include "lattices/bool.h"
+#include "lattices/flat.h"
+#include "lattices/int.h"
+#include "lattices/inverted.h"
+#include "lattices/lattice.h"
+#include "lattices/lift.h"
+#include "lattices/shared.h"
+#include "lattices/tuple.h"
+#include "lattices/valtype.h"
+#include "lattices/vector.h"
 #include "support/bits.h"
 #include "support/command-line.h"
 #include "support/utilities.h"
 
 namespace wasm {
 using RandEngine = std::mt19937_64;
-using namespace analysis;
+using namespace lattices;
 
 // Helps printing error messages.
 std::string LatticeComparisonNames[4] = {
@@ -148,11 +148,11 @@ struct RandomLattice {
 static_assert(FullLattice<RandomFullLattice>);
 static_assert(Lattice<RandomLattice>);
 
-using ArrayFullLattice = analysis::Array<RandomFullLattice, 2>;
-using ArrayLattice = analysis::Array<RandomLattice, 2>;
+using ArrayFullLattice = lattices::Array<RandomFullLattice, 2>;
+using ArrayLattice = lattices::Array<RandomLattice, 2>;
 
-using TupleFullLattice = analysis::Tuple<RandomFullLattice, RandomFullLattice>;
-using TupleLattice = analysis::Tuple<RandomLattice, RandomLattice>;
+using TupleFullLattice = lattices::Tuple<RandomFullLattice, RandomFullLattice>;
+using TupleLattice = lattices::Tuple<RandomLattice, RandomLattice>;
 
 using FullLatticeVariant = std::variant<Bool,
                                         UInt32,
