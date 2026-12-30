@@ -1490,6 +1490,14 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(nullNone, nullFunc, Type(Type::none), unreachable);
   assertLUB(nullNone, i32, Type(Type::none), unreachable);
   assertLUB(nullNone, unreachable, nullNone, unreachable);
+
+  auto assertMultiLUB = [](std::initializer_list<Type> types, Type lub) {
+    EXPECT_EQ(lub, Type::getLeastUpperBound(types));
+    EXPECT_EQ(lub != Type::none, Type::hasLeastUpperBound(types));
+  };
+  assertMultiLUB({}, Type::none);
+  assertMultiLUB({i32, unreachable, i32}, i32);
+  assertMultiLUB({i32, unreachable, Type::f32}, Type::none);
 }
 
 TEST_F(TypeTest, TestSubtypeErrors) {

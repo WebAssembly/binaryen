@@ -513,16 +513,7 @@ public:
   static bool hasLeastUpperBound(Type a, Type b);
   static Type getLeastUpperBound(Type a, Type b);
   template<typename T> static bool hasLeastUpperBound(const T& types) {
-    auto first = types.begin(), end = types.end();
-    if (first == end) {
-      return false;
-    }
-    for (auto second = std::next(first); second != end;) {
-      if (!hasLeastUpperBound(*first++, *second++)) {
-        return false;
-      }
-    }
-    return true;
+    return getLeastUpperBound(types) != Type::none;
   }
   template<typename T> static Type getLeastUpperBound(const T& types) {
     auto it = types.begin(), end = types.end();
