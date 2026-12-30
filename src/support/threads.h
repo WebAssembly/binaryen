@@ -24,6 +24,7 @@
 #include <atomic>
 #include <cassert>
 #include <condition_variable>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -73,10 +74,18 @@ private:
 //
 
 class ThreadPool {
+  friend class Thread;
+
   std::vector<std::unique_ptr<Thread>> threads;
   bool running = false;
   std::condition_variable condition;
   std::atomic<size_t> ready;
+
+#ifdef THROW_ON_FATAL
+  // The first exception thrown by a worker, to be rethrown by work().
+  std::mutex exceptionMutex;
+  std::exception_ptr exception;
+#endif
 
   // A mutex for creating the pool safely
   static std::mutex creationMutex;
@@ -88,6 +97,11 @@ class ThreadPool {
 
 private:
   void initialize(size_t num);
+
+#ifdef THROW_ON_FATAL
+  void notifyException(std::exception_ptr exception);
+  std::exception_ptr takeException();
+#endif
 
 public:
   // Get the number of cores we can use.

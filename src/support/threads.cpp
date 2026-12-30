@@ -96,8 +96,19 @@ void Thread::mainLoop(void* self_) {
       if (self->doWork) {
         DEBUG_THREAD("doing work\n");
         // run tasks until they are all done
-        while (self->doWork() == ThreadWorkState::More) {
+#ifdef THROW_ON_FATAL
+        try {
+#endif
+          while (self->doWork() == ThreadWorkState::More) {
+          }
+#ifdef THROW_ON_FATAL
+        } catch (...) {
+          // Do not let an exception escape a worker thread, which would call
+          // std::terminate(). Save it on the pool so that ThreadPool::work can
+          // rethrow it on the thread that called work().
+          self->parent->notifyException(std::current_exception());
         }
+#endif
         self->doWork = nullptr;
       } else if (self->done) {
         DEBUG_THREAD("done\n");
@@ -128,6 +139,22 @@ static std::unique_ptr<ThreadPool> pool;
 std::mutex ThreadPool::creationMutex;
 std::mutex ThreadPool::workMutex;
 std::mutex ThreadPool::threadMutex;
+
+#ifdef THROW_ON_FATAL
+void ThreadPool::notifyException(std::exception_ptr exception_) {
+  std::lock_guard<std::mutex> lock(exceptionMutex);
+  if (!exception) {
+    exception = exception_;
+  }
+}
+
+std::exception_ptr ThreadPool::takeException() {
+  std::lock_guard<std::mutex> lock(exceptionMutex);
+  auto ret = exception;
+  exception = nullptr;
+  return ret;
+}
+#endif
 
 void ThreadPool::initialize(size_t num) {
   if (num == 1) {
@@ -230,6 +257,14 @@ void ThreadPool::work(
   DEBUG_POOL("main thread done waiting\n");
   DEBUG_POOL("running = false\n");
   running = false;
+#ifdef THROW_ON_FATAL
+  // Rethrow any exception thrown by a worker on the calling thread, so that
+  // callers can catch fatal errors and other exceptions.
+  auto e = takeException();
+  if (e) {
+    std::rethrow_exception(e);
+  }
+#endif
   DEBUG_POOL("work() is done\n");
 }
 
