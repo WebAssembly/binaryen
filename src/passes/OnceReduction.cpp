@@ -320,7 +320,13 @@ struct Optimizer
             //
             // Note that assertions below verify that there are no children that
             // we need to keep around, and so we can just nop the entire node.
-            ExpressionManipulator::nop(expr);
+            // A return_call must still return, so it becomes a return instead.
+            auto* call = expr->dynCast<Call>();
+            if (call && call->isReturn) {
+              ExpressionManipulator::convert<Call, Return>(call);
+            } else {
+              ExpressionManipulator::nop(expr);
+            }
           } else {
             // From here on, this global is set, hopefully allowing us to
             // optimize away others.
