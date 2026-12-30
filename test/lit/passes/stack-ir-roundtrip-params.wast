@@ -716,22 +716,20 @@
   ;; RTRIP-IR-NEXT:    )
   ;; RTRIP-IR-NEXT:   )
   ;; RTRIP-IR-NEXT:   (block $b2 (result i32)
+  ;; RTRIP-IR-NEXT:    (if
+  ;; RTRIP-IR-NEXT:     (i32.wrap_i64
+  ;; RTRIP-IR-NEXT:      (local.get $scratch_4)
+  ;; RTRIP-IR-NEXT:     )
+  ;; RTRIP-IR-NEXT:     (then
+  ;; RTRIP-IR-NEXT:      (br $b2
+  ;; RTRIP-IR-NEXT:       (i32.const 10)
+  ;; RTRIP-IR-NEXT:      )
+  ;; RTRIP-IR-NEXT:     )
+  ;; RTRIP-IR-NEXT:    )
   ;; RTRIP-IR-NEXT:    (local.set $scratch_5
-  ;; RTRIP-IR-NEXT:     (block (result f32)
-  ;; RTRIP-IR-NEXT:      (if
-  ;; RTRIP-IR-NEXT:       (i32.wrap_i64
-  ;; RTRIP-IR-NEXT:        (local.get $scratch_4)
-  ;; RTRIP-IR-NEXT:       )
-  ;; RTRIP-IR-NEXT:       (then
-  ;; RTRIP-IR-NEXT:        (br $b2
-  ;; RTRIP-IR-NEXT:         (i32.const 10)
-  ;; RTRIP-IR-NEXT:        )
-  ;; RTRIP-IR-NEXT:       )
-  ;; RTRIP-IR-NEXT:      )
-  ;; RTRIP-IR-NEXT:      (f32.add
-  ;; RTRIP-IR-NEXT:       (local.get $c)
-  ;; RTRIP-IR-NEXT:       (f32.const 3)
-  ;; RTRIP-IR-NEXT:      )
+  ;; RTRIP-IR-NEXT:     (f32.add
+  ;; RTRIP-IR-NEXT:      (local.get $c)
+  ;; RTRIP-IR-NEXT:      (f32.const 3)
   ;; RTRIP-IR-NEXT:     )
   ;; RTRIP-IR-NEXT:    )
   ;; RTRIP-IR-NEXT:    (block $b3 (result i32)
