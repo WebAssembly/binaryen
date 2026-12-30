@@ -1,0 +1,7 @@
+(module
+  (func $other.x (export "x")
+    (drop
+      (i32.const 2)
+    )
+  )
+)

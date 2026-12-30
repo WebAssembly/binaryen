@@ -176,6 +176,10 @@ struct ExportInfo {
 };
 std::unordered_map<Export*, ExportInfo> exportModuleMap;
 
+// Exports skipped by SkipExportConflicts. They are not in the merged module,
+// but imports of them must still be fused.
+std::vector<std::unique_ptr<Export>> skippedExports;
+
 // A map of [kind of thing in the module] to [old name => new name] for things
 // of that kind. For example, the NameUpdates for functions is a map of old
 // function names to new function names.
@@ -391,7 +395,8 @@ void copyModuleContents(Module& input, Name inputName) {
                 << " --rename-export-conflicts or"
                 << " --skip-export-conflicts)\n";
       } else if (exportMergeMode == SkipExportConflicts) {
-        // Skip the addExport below us.
+        // Skip the addExport below us, but keep the export for fusing.
+        skippedExports.push_back(std::move(copy));
         continue;
       }
     }
@@ -465,14 +470,20 @@ void fuseImportsAndExports(const PassOptions& options) {
     std::unordered_map<ExternalKind, ModuleExportMap>;
   KindModuleExportMaps kindModuleExportMaps;
 
-  for (auto& ex : merged.exports) {
+  auto noteExport = [&](Export* ex) {
     // skip type exports
     if (auto* name = ex->getInternalName()) {
-      assert(exportModuleMap.contains(ex.get()));
-      ExportInfo& exportInfo = exportModuleMap[ex.get()];
+      assert(exportModuleMap.contains(ex));
+      ExportInfo& exportInfo = exportModuleMap[ex];
       kindModuleExportMaps[ex->kind][exportInfo.moduleName]
                           [exportInfo.baseName] = *name;
     }
+  };
+  for (auto& ex : merged.exports) {
+    noteExport(ex.get());
+  }
+  for (auto& ex : skippedExports) {
+    noteExport(ex.get());
   }
 
   // Find all the imports and see which have corresponding exports, which means
