@@ -1764,6 +1764,13 @@ public:
   std::unordered_set<Name> usedFunctionNames, usedTableNames, usedMemoryNames,
     usedGlobalNames, usedTagNames;
 
+  // Declarative element segments are read as empty passive segments, which
+  // behave the same at runtime, so that later segments keep their indices.
+  // These are the ones no instruction has referred to yet. We remove them after
+  // reading the code, as Binaryen IR does not otherwise model declarative
+  // segments.
+  std::unordered_set<Name> unreferencedDeclarativeElems;
+
   Function* currFunction = nullptr;
   // The label names of the function we are currently reading, if it has any,
   // and the index of the next label in it.

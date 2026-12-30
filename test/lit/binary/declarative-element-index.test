@@ -1,0 +1,48 @@
+;; Verify that a declarative element segment keeps its place in the element
+;; segment index space, so instructions that refer to it or to later segments
+;; point at the right segment. The declarative-element-index file contains
+;; this (the text parser does not accept elem.drop of a declarative segment, so
+;; the binary was assembled by hand):
+;;
+;; (module
+;;  (table 1 funcref)
+;;  (elem $d declare func $f)
+;;  (elem $p func $f)
+;;  (elem $q func)
+;;  (func $f)
+;;  (func $run (export "run") (result i32)
+;;   (elem.drop $d)
+;;   (table.init $p (i32.const 0) (i32.const 0) (i32.const 1))
+;;   (i32.const 7)
+;;  )
+;; )
+;;
+;; The declarative segment is read as an empty passive segment, which behaves
+;; the same at runtime.
+
+;; RUN: wasm-opt -all %s.wasm -S -o - | filecheck %s
+
+;; Also check that writing the binary out again keeps the right indices.
+;; RUN: wasm-opt -all %s.wasm -g -o %t.wasm
+;; RUN: wasm-opt -all %t.wasm -S -o - | filecheck %s
+
+;; CHECK:      (module
+;; CHECK-NEXT:  (type $0 (func))
+;; CHECK-NEXT:  (type $1 (func (result i32)))
+;; CHECK-NEXT:  (table $0 1 funcref)
+;; CHECK-NEXT:  (elem $d func)
+;; CHECK-NEXT:  (elem $p func $f)
+;; CHECK-NEXT:  (elem $q func)
+;; CHECK-NEXT:  (export "run" (func $run))
+;; CHECK-NEXT:  (func $f (type $0)
+;; CHECK-NEXT:  )
+;; CHECK-NEXT:  (func $run (type $1) (result i32)
+;; CHECK-NEXT:   (elem.drop $d)
+;; CHECK-NEXT:   (table.init $0 $p
+;; CHECK-NEXT:    (i32.const 0)
+;; CHECK-NEXT:    (i32.const 0)
+;; CHECK-NEXT:    (i32.const 1)
+;; CHECK-NEXT:   )
+;; CHECK-NEXT:   (i32.const 7)
+;; CHECK-NEXT:  )
+;; CHECK-NEXT: )
