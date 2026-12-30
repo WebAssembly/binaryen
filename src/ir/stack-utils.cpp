@@ -178,7 +178,7 @@ bool StackSignature::haveLeastUpperBound(StackSignature a, StackSignature b) {
     return true;
   });
   bool resultsOk = valsCompatible(a.results, b.results, [](Type a, Type b) {
-    return Type::getLeastUpperBound(a, b) != Type::none;
+    return Type::hasLeastUpperBound(a, b);
   });
   return paramsOk && resultsOk;
 }
@@ -208,7 +208,7 @@ StackSignature StackSignature::getLeastUpperBound(StackSignature a,
   });
 
   auto results = combineVals(a.results, b.results, [&](Type a, Type b) {
-    return Type::getLeastUpperBound(a, b);
+    return *Type::getLeastUpperBound(a, b);
   });
 
   Kind kind =

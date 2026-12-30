@@ -508,24 +508,21 @@ public:
   HeapTypeChildren getHeapTypeChildren();
 
   // Computes the least upper bound from the type lattice.
-  // If one of the type is unreachable, the other type becomes the result. If
-  // the common supertype does not exist, returns none, a poison value.
+  // If one of the type is unreachable, the other type becomes the result.
   static bool hasLeastUpperBound(Type a, Type b);
-  static Type getLeastUpperBound(Type a, Type b);
+  static std::optional<Type> getLeastUpperBound(Type a, Type b);
   template<typename T> static bool hasLeastUpperBound(const T& types) {
-    return getLeastUpperBound(types) != Type::none;
+    return bool(getLeastUpperBound(types));
   }
-  template<typename T> static Type getLeastUpperBound(const T& types) {
+  template<typename T>
+  static std::optional<Type> getLeastUpperBound(const T& types) {
     auto it = types.begin(), end = types.end();
     if (it == end) {
-      return Type::none;
+      return std::nullopt;
     }
-    Type lub = *it++;
-    for (; it != end; ++it) {
-      lub = getLeastUpperBound(lub, *it);
-      if (lub == Type::none) {
-        return Type::none;
-      }
+    std::optional<Type> lub = *it++;
+    for (; it != end && lub; ++it) {
+      lub = getLeastUpperBound(*lub, *it);
     }
     return lub;
   }

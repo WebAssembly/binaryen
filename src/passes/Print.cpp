@@ -456,7 +456,9 @@ struct PrintExpressionContents
     // valid wat.
     auto type = curr->type;
     if (curr->condition->type == Type::unreachable && curr->ifFalse) {
-      type = Type::getLeastUpperBound(curr->ifTrue->type, curr->ifFalse->type);
+      // Fall back to none so invalid IR with no LUB can still be printed.
+      type = Type::getLeastUpperBound(curr->ifTrue->type, curr->ifFalse->type)
+               .value_or(Type::none);
     }
     printBlockType(type, params);
   }

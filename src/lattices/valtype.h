@@ -47,8 +47,7 @@ struct ValType {
   }
 
   bool join(Element& joinee, Element joiner) const noexcept {
-    // `getLeastUpperBound` already treats `Type::none` as top.
-    auto lub = Type::getLeastUpperBound(joinee, joiner);
+    auto lub = Type::getLeastUpperBound(joinee, joiner).value_or(Type::none);
     if (lub != joinee) {
       joinee = lub;
       return true;

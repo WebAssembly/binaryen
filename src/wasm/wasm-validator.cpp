@@ -903,11 +903,7 @@ void FunctionValidator::visitIf(If* curr) {
     } else {
       if (curr->condition->type == Type::unreachable) {
         shouldBeTrue(
-          curr->ifTrue->type == Type::unreachable ||
-            curr->ifFalse->type == Type::unreachable ||
-            (curr->ifTrue->type == Type::none &&
-             curr->ifFalse->type == Type::none) ||
-            Type::hasLeastUpperBound(curr->ifTrue->type, curr->ifFalse->type),
+          Type::hasLeastUpperBound(curr->ifTrue->type, curr->ifFalse->type),
           curr,
           "arms of unreachable if-else must have compatible types");
       } else {

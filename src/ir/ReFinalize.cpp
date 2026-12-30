@@ -30,12 +30,11 @@ void ReFinalize::visitBlock(Block* curr) {
   if (curr->name.is()) {
     auto iter = breakTypes.find(curr->name);
     if (iter != breakTypes.end()) {
-      // Set the type to be a supertype of the branch types and the flowed-out
-      // type. TODO: calculate proper LUBs to compute a new correct type in this
-      // situation.
+      // Set the type to the LUB of the branch types and the flowed-out type,
+      // falling back to none on invalid IR (no LUB) for the validator to catch.
       auto& types = iter->second;
       types.insert(curr->list.back()->type);
-      curr->type = Type::getLeastUpperBound(types);
+      curr->type = Type::getLeastUpperBound(types).value_or(Type::none);
       return;
     }
   }

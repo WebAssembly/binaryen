@@ -705,10 +705,10 @@ HeapTypeChildren Type::getHeapTypeChildren() {
 }
 
 bool Type::hasLeastUpperBound(Type a, Type b) {
-  return getLeastUpperBound(a, b) != Type::none;
+  return bool(getLeastUpperBound(a, b));
 }
 
-Type Type::getLeastUpperBound(Type a, Type b) {
+std::optional<Type> Type::getLeastUpperBound(Type a, Type b) {
   if (a == b) {
     return a;
   }
@@ -721,16 +721,16 @@ Type Type::getLeastUpperBound(Type a, Type b) {
   if (a.isTuple() && b.isTuple()) {
     auto size = a.size();
     if (size != b.size()) {
-      return Type::none;
+      return std::nullopt;
     }
     std::vector<Type> elems;
     elems.reserve(size);
     for (size_t i = 0; i < size; ++i) {
       auto lub = Type::getLeastUpperBound(a[i], b[i]);
-      if (lub == Type::none) {
-        return Type::none;
+      if (!lub) {
+        return std::nullopt;
       }
-      elems.push_back(lub);
+      elems.push_back(*lub);
     }
     return Type(elems);
   }
@@ -751,8 +751,7 @@ Type Type::getLeastUpperBound(Type a, Type b) {
       return Type(*heapType, nullability, exactness);
     }
   }
-  return Type::none;
-  WASM_UNREACHABLE("unexpected type");
+  return std::nullopt;
 }
 
 Type Type::getGreatestLowerBound(Type a, Type b) {

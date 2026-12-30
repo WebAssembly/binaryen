@@ -238,7 +238,8 @@ void Block::finalize(std::optional<Type> type_, Breakability breakability) {
   if (seeker.found) {
     // Calculate the LUB of the branch types and the flowed-out type.
     seeker.types.insert(type);
-    type = Type::getLeastUpperBound(seeker.types);
+    // Fall back to none on invalid IR (no LUB) for the validator to catch.
+    type = Type::getLeastUpperBound(seeker.types).value_or(Type::none);
   } else {
     // There are no branches, so this block may be unreachable.
     handleUnreachable(this, NoBreak);
@@ -258,7 +259,9 @@ void If::finalize(std::optional<Type> type_) {
   if (type_) {
     type = *type_;
   } else {
+    // Fall back to none on invalid IR (no LUB) for the validator to catch.
     type = ifFalse ? Type::getLeastUpperBound(ifTrue->type, ifFalse->type)
+                       .value_or(Type::none)
                    : Type::none;
   }
 }
@@ -826,7 +829,9 @@ void Select::finalize() {
       condition->type == Type::unreachable) {
     type = Type::unreachable;
   } else {
-    type = Type::getLeastUpperBound(ifTrue->type, ifFalse->type);
+    // Fall back to none on invalid IR (no LUB) for the validator to catch.
+    type = Type::getLeastUpperBound(ifTrue->type, ifFalse->type)
+             .value_or(Type::none);
   }
 }
 
@@ -949,7 +954,8 @@ void Try::finalize(std::optional<Type> type_) {
     for (auto catchBody : catchBodies) {
       types.insert(catchBody->type);
     }
-    type = Type::getLeastUpperBound(types);
+    // Fall back to none on invalid IR (no LUB) for the validator to catch.
+    type = Type::getLeastUpperBound(types).value_or(Type::none);
   }
 }
 
