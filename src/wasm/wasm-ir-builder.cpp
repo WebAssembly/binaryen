@@ -128,6 +128,15 @@ MaybeResult<IRBuilder::HoistedVal> IRBuilder::hoistLastValue(bool greedy) {
     while (hoistIndex > 0 && stack[hoistIndex - 1]->type == Type::none) {
       --hoistIndex;
     }
+    // If the value beneath those none-typed expressions is an input local, it
+    // can be hoisted across them without a scratch local or block, so leave
+    // them on the stack instead of packaging them into a synthetic block.
+    if (hoistIndex < valIndex && hoistIndex > 0) {
+      if (auto* get = stack[hoistIndex - 1]->dynCast<LocalGet>();
+          get && scope.isInputLocal(get->index)) {
+        hoistIndex = valIndex;
+      }
+    }
   }
 
   if (unsigned(valIndex) == stack.size() - 1) {
@@ -792,12 +801,19 @@ public:
     return popConstrainedChildren(children);
   }
 
-  Result<std::vector<Expression*>> popInputs(Type inputType) {
+  // Pop the input parameters for a control flow instruction. Pop the condition
+  // as well for Ifs. Popping the condition along with other parameters ensures
+  // correct handling of unexpected types buried under unreachable conditions.
+  Result<std::vector<Expression*>> popInputs(Type inputType,
+                                             If* iff = nullptr) {
     std::vector<Expression*> inputs(inputType.size());
     std::vector<Child> children;
-    children.reserve(inputType.size());
+    children.reserve(inputType.size() + (iff ? 1 : 0));
     for (size_t i = 0; i < inputType.size(); ++i) {
       children.push_back({&inputs[i], {inputType[i]}});
+    }
+    if (iff) {
+      children.push_back({&iff->condition, {Type(Type::i32)}});
     }
     CHECK_ERR(popConstrainedChildren(children));
     return inputs;
@@ -881,7 +897,6 @@ Result<> IRBuilder::visitBlockStart(Block* curr, Type inputType) {
 
 Result<> IRBuilder::visitIfStart(If* iff, Name label, Type inputType) {
   applyDebugLoc(iff);
-  CHECK_ERR(visitIf(iff));
   return pushScope(ScopeCtx::makeIf(iff, label, inputType));
 }
 
@@ -915,30 +930,33 @@ Result<> IRBuilder::pushScope(ScopeCtx&& scope) {
     lastBinaryPos = *binaryPos;
   }
   bool hasInput = scope.inputType != Type::none;
-  if (hasInput && !scope.isDelimiter()) {
-    auto inputs = ChildPopper{*this}.popInputs(scope.inputType);
+  auto* iff = scope.getIf();
+  if ((hasInput || iff) && !scope.isDelimiter()) {
+    auto inputs = ChildPopper{*this}.popInputs(scope.inputType, iff);
     CHECK_ERR(inputs);
-    scope.inputLocals.reserve(inputs->size());
-    for (size_t i = 0; i < inputs->size(); ++i) {
-      // Reuse the enclosing scope's scratch local rather than allocating a new
-      // one when an input comes directly from an enclosing scope's input. This
-      // is safe even when other inputs for the new scope are copied into new
-      // scratch locals via `local.set`s emitted before the start of this scope
-      // (e.g. due to type widening or newly pushed expressions), because an
-      // enclosing scope's input scratch local is never modified while its
-      // initial `local.get` remains on the stack.
-      auto* input = (*inputs)[i];
-      auto* get = input->dynCast<LocalGet>();
-      bool isInputGet = get && get->type == scope.inputType[i] &&
-                        getScope().isInputLocal(get->index);
-      if (isInputGet) {
-        assert(!scope.isInputLocal(get->index));
-        scope.inputLocals.push_back(get->index);
-      } else {
-        auto scratch = addScratchLocal(scope.inputType[i]);
-        CHECK_ERR(scratch);
-        scope.inputLocals.push_back(*scratch);
-        pushSynthetic(builder.makeLocalSet(*scratch, input));
+    if (hasInput) {
+      scope.inputLocals.reserve(inputs->size());
+      for (size_t i = 0; i < inputs->size(); ++i) {
+        // Reuse the enclosing scope's scratch local rather than allocating a
+        // new one when an input comes directly from an enclosing scope's input.
+        // This is safe even when other inputs for the new scope are copied into
+        // new scratch locals via `local.set`s emitted before the start of this
+        // scope (e.g. due to type widening or newly pushed expressions),
+        // because an enclosing scope's input scratch local is never modified
+        // while its initial `local.get` remains on the stack.
+        auto* input = (*inputs)[i];
+        auto* get = input->dynCast<LocalGet>();
+        bool isInputGet = get && get->type == scope.inputType[i] &&
+                          getScope().isInputLocal(get->index);
+        if (isInputGet) {
+          assert(!scope.isInputLocal(get->index));
+          scope.inputLocals.push_back(get->index);
+        } else {
+          auto scratch = addScratchLocal(scope.inputType[i]);
+          CHECK_ERR(scratch);
+          scope.inputLocals.push_back(*scratch);
+          pushSynthetic(builder.makeLocalSet(*scratch, input));
+        }
       }
     }
   }
@@ -980,6 +998,7 @@ Result<Expression*> IRBuilder::finishScope(Block* block) {
         sawUnreachable = true;
       }
     }
+    assert(sawUnreachable);
   }
 
   if (type.isConcrete()) {
@@ -1259,6 +1278,20 @@ Result<> IRBuilder::visitEnd() {
     return block;
   };
 
+  auto pushIf = [&](If* iff) {
+    iff->finalize(iff->type);
+    auto* wrapped = maybeWrapForLabel(iff);
+    push(wrapped);
+    if (iff->condition->type == Type::unreachable &&
+        wrapped->type != Type::unreachable) {
+      // The condition consumed an unreachable expression from the enclosing
+      // scope, but wrapping the `if` in a labeled block produced a
+      // non-unreachable type. Push an `unreachable` after the wrapper so the
+      // enclosing scope still has an unreachable expression on its stack.
+      pushSynthetic(builder.makeUnreachable());
+    }
+  };
+
   // The binary position we record for the block instruction should start at the
   // beginning of the block, not at the beginning of the `end`.
   lastBinaryPos = scope.startPos;
@@ -1315,12 +1348,10 @@ Result<> IRBuilder::visitEnd() {
     } else {
       iff->ifFalse = nullptr;
     }
-    iff->finalize(iff->type);
-    push(maybeWrapForLabel(iff));
+    pushIf(iff);
   } else if (auto* iff = scope.getElse()) {
     iff->ifFalse = *expr;
-    iff->finalize(iff->type);
-    push(maybeWrapForLabel(iff));
+    pushIf(iff);
   } else if (auto* tryy = scope.getTry()) {
     tryy->body = *expr;
     tryy->name = scope.label;

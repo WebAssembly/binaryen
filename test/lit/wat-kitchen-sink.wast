@@ -5160,44 +5160,47 @@
  ;; CHECK-NEXT:  (local $scratch_2 i32)
  ;; CHECK-NEXT:  (local $scratch_3 (ref none))
  ;; CHECK-NEXT:  (local $scratch_4 i32)
- ;; CHECK-NEXT:  (block $l (result i32)
- ;; CHECK-NEXT:   (block $l0
- ;; CHECK-NEXT:    (br $l
- ;; CHECK-NEXT:     (if (result i32)
- ;; CHECK-NEXT:      (unreachable)
- ;; CHECK-NEXT:      (then
- ;; CHECK-NEXT:       (local.set $scratch_1
- ;; CHECK-NEXT:        (block (result i32)
- ;; CHECK-NEXT:         (local.set $scratch_2
- ;; CHECK-NEXT:          (i32.const 42)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block $l (result i32)
+ ;; CHECK-NEXT:    (block $l0
+ ;; CHECK-NEXT:     (br $l
+ ;; CHECK-NEXT:      (if (result i32)
+ ;; CHECK-NEXT:       (unreachable)
+ ;; CHECK-NEXT:       (then
+ ;; CHECK-NEXT:        (local.set $scratch_1
+ ;; CHECK-NEXT:         (block (result i32)
+ ;; CHECK-NEXT:          (local.set $scratch_2
+ ;; CHECK-NEXT:           (i32.const 42)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (local.set $scratch
+ ;; CHECK-NEXT:           (ref.null none)
+ ;; CHECK-NEXT:          )
+ ;; CHECK-NEXT:          (local.get $scratch_2)
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:         (local.set $scratch
- ;; CHECK-NEXT:          (ref.null none)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (local.set $scratch_3
+ ;; CHECK-NEXT:         (br_on_null $l0
+ ;; CHECK-NEXT:          (local.get $scratch)
  ;; CHECK-NEXT:         )
- ;; CHECK-NEXT:         (local.get $scratch_2)
  ;; CHECK-NEXT:        )
- ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (local.set $scratch_3
- ;; CHECK-NEXT:        (br_on_null $l0
- ;; CHECK-NEXT:         (local.get $scratch)
+ ;; CHECK-NEXT:        (local.set $scratch_4
+ ;; CHECK-NEXT:         (local.get $scratch_1)
  ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (drop
+ ;; CHECK-NEXT:         (local.get $scratch_3)
+ ;; CHECK-NEXT:        )
+ ;; CHECK-NEXT:        (local.get $scratch_4)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (local.set $scratch_4
- ;; CHECK-NEXT:        (local.get $scratch_1)
+ ;; CHECK-NEXT:       (else
+ ;; CHECK-NEXT:        (i32.const 1337)
  ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (drop
- ;; CHECK-NEXT:        (local.get $scratch_3)
- ;; CHECK-NEXT:       )
- ;; CHECK-NEXT:       (local.get $scratch_4)
- ;; CHECK-NEXT:      )
- ;; CHECK-NEXT:      (else
- ;; CHECK-NEXT:       (i32.const 1337)
  ;; CHECK-NEXT:      )
  ;; CHECK-NEXT:     )
  ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:    (local.get $scratch_1)
  ;; CHECK-NEXT:   )
- ;; CHECK-NEXT:   (local.get $scratch_1)
  ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (unreachable)
  ;; CHECK-NEXT: )
  (func $if-else-unreachable-br-extra (result i32)
   ;; The condition is unreachable, making the if unreachable.
@@ -5320,6 +5323,227 @@
    return
    i32.const 0
    tuple.drop 3
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-labeled-if-br (type $1) (result i32)
+ ;; CHECK-NEXT:  (block $label (result i32)
+ ;; CHECK-NEXT:   (drop
+ ;; CHECK-NEXT:    (i32.const 0)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (block $label1
+ ;; CHECK-NEXT:    (if
+ ;; CHECK-NEXT:     (loop
+ ;; CHECK-NEXT:      (br $label
+ ;; CHECK-NEXT:       (i32.const 1)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (then
+ ;; CHECK-NEXT:      (br $label1)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:   (i32.const 2)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-labeled-if-br (result i32)
+   ;; The loop is unreachable and consumed as the `if` condition, while the `br`
+   ;; forces a wrapper block around the `if` with type `none`. Pushing an
+   ;; `unreachable` after the wrapper keeps an unreachable expression on the
+   ;; stack so the preceding `i32.const 0` is dropped.
+   i32.const 0
+   loop
+     i32.const 1
+     br 1
+   end
+   if
+     br 0
+   end
+   i32.const 2
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-labeled-if-result (type $1) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (f32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.add
+ ;; CHECK-NEXT:   (block $l (result i32)
+ ;; CHECK-NEXT:    (if (result i32)
+ ;; CHECK-NEXT:     (unreachable)
+ ;; CHECK-NEXT:     (then
+ ;; CHECK-NEXT:      (br $l
+ ;; CHECK-NEXT:       (i32.const 2)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (else
+ ;; CHECK-NEXT:      (i32.const 3)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-labeled-if-result (result i32)
+   ;; Pushing an `unreachable` after the labeled `if` wrapper also prevents
+   ;; `i32.add` from popping the mismatched `f32.const 0` from before the
+   ;; `unreachable`.
+   f32.const 0
+   unreachable
+   if $l (result i32)
+     i32.const 2
+     br $l
+   else
+     i32.const 3
+   end
+   i32.add
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-labeled-if-no-br (type $1) (result i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (i32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block $l (result i32)
+ ;; CHECK-NEXT:    (if (result i32)
+ ;; CHECK-NEXT:     (unreachable)
+ ;; CHECK-NEXT:     (then
+ ;; CHECK-NEXT:      (i32.const 2)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (else
+ ;; CHECK-NEXT:      (i32.const 3)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (i32.const 1)
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-labeled-if-no-br (result i32)
+   ;; An explicit label on a result-typed `if` wraps it in a non-unreachable
+   ;; block even without a branch to it. The enclosing scope still needs an
+   ;; unreachable expression so `i32.const 0` is dropped.
+   i32.const 0
+   unreachable
+   if $l (result i32)
+     i32.const 2
+   else
+     i32.const 3
+   end
+   drop
+   i32.const 1
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-labeled-if-empty-return (type $1) (result i32)
+ ;; CHECK-NEXT:  (block $l
+ ;; CHECK-NEXT:   (if
+ ;; CHECK-NEXT:    (unreachable)
+ ;; CHECK-NEXT:    (then
+ ;; CHECK-NEXT:     (br $l)
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (unreachable)
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-labeled-if-empty-return (result i32)
+   ;; When a function ends after a wrapped `if` with an unreachable condition,
+   ;; keeping the unreachable on the stack lets an unreachable be synthesized
+   ;; for the missing `i32` result instead of failing to pop from an empty
+   ;; stack.
+   unreachable
+   if $l
+     br $l
+   end
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-if-param-type-mismatch (type $1) (result i32)
+ ;; CHECK-NEXT:  (local $scratch i32)
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (f32.const 0)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (local.set $scratch
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (if (result i32)
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:   (then
+ ;; CHECK-NEXT:    (local.get $scratch)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (else
+ ;; CHECK-NEXT:    (local.get $scratch)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-if-param-type-mismatch (result i32)
+   ;; Popping `if` parameters and condition together keeps `unreachable` active
+   ;; so the `i32` parameter does not pop the mismatched `f32.const 0`.
+   f32.const 0
+   unreachable
+   if (param i32) (result i32)
+   end
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-if-param-order (type $1) (result i32)
+ ;; CHECK-NEXT:  (local $scratch i32)
+ ;; CHECK-NEXT:  (local.set $scratch
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (i32.const 42)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (if (result i32)
+ ;; CHECK-NEXT:   (unreachable)
+ ;; CHECK-NEXT:   (then
+ ;; CHECK-NEXT:    (local.get $scratch)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:   (else
+ ;; CHECK-NEXT:    (local.get $scratch)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-if-param-order (result i32)
+   ;; Popping `if` parameters and condition together places the returning
+   ;; expression in the parameter local before the synthesized `unreachable`
+   ;; condition.
+   i32.const 42
+   return
+   if (param i32) (result i32)
+   end
+ )
+
+ ;; CHECK:      (func $stacky-unreachable-labeled-if-param-order (type $1) (result i32)
+ ;; CHECK-NEXT:  (local $scratch i32)
+ ;; CHECK-NEXT:  (local.set $scratch
+ ;; CHECK-NEXT:   (return
+ ;; CHECK-NEXT:    (i32.const 42)
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (drop
+ ;; CHECK-NEXT:   (block $l (result i32)
+ ;; CHECK-NEXT:    (if (result i32)
+ ;; CHECK-NEXT:     (unreachable)
+ ;; CHECK-NEXT:     (then
+ ;; CHECK-NEXT:      (br $l
+ ;; CHECK-NEXT:       (local.get $scratch)
+ ;; CHECK-NEXT:      )
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:     (else
+ ;; CHECK-NEXT:      (local.get $scratch)
+ ;; CHECK-NEXT:     )
+ ;; CHECK-NEXT:    )
+ ;; CHECK-NEXT:   )
+ ;; CHECK-NEXT:  )
+ ;; CHECK-NEXT:  (unreachable)
+ ;; CHECK-NEXT: )
+ (func $stacky-unreachable-labeled-if-param-order (result i32)
+   ;; When an `if` has both parameters and a label, popping them together places
+   ;; the returning expression in the parameter local before the wrapped `if`
+   ;; and its trailing `unreachable`.
+   i32.const 42
+   return
+   if $l (param i32) (result i32)
+     br $l
+   end
  )
 
  ;; CHECK:      (func $paren-in-string (type $0)
