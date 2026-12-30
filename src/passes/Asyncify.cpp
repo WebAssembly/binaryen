@@ -824,9 +824,13 @@ public:
           isBottomMostRuntime = true;
           return;
         }
-        // The target may not exist if it is one of our temporary intrinsics.
-        auto* target = module->getFunctionOrNull(curr->target);
-        if (target && (*map)[target].canChangeState) {
+        if (curr->target == ASYNCIFY_UNWIND) {
+          // A fake intrinsic, added after |map| was computed. It does not
+          // change the state.
+          return;
+        }
+        auto* target = module->getFunction(curr->target);
+        if ((*map)[target].canChangeState) {
           canChangeState = true;
         }
       }
@@ -1852,6 +1856,11 @@ struct Asyncify : public Pass {
       }
     }
 
+    // The passes below emit calls to fake intrinsics, which are replaced later.
+    // Add them as imports in the meantime, so that the IR the passes see is
+    // valid.
+    addFakeIntrinsics(module);
+
     // Instrument the flow of code, adding code instrumentation and
     // skips for when rewinding. We do this on flat IR so that it is
     // practical to add code around each call, without affecting
@@ -1913,12 +1922,32 @@ struct Asyncify : public Pass {
       runner.setValidateGlobally(false);
       runner.run();
     }
+    // AsyncifyLocals replaced all the calls to the fake intrinsics.
+    removeFakeIntrinsics(module);
     // Finally, add function support (that should not have been seen by
     // the previous passes).
     addFunctions(module);
   }
 
 private:
+  void addFakeIntrinsics(Module* module) {
+    auto add = [&](Name name, Type params, Type results) {
+      auto func = Builder::makeFunction(name, Signature(params, results), {});
+      func->module = ASYNCIFY;
+      func->base = name;
+      module->addFunction(std::move(func));
+    };
+    add(ASYNCIFY_UNWIND, Type::i32, Type::none);
+    add(ASYNCIFY_GET_CALL_INDEX, Type::none, Type::none);
+    add(ASYNCIFY_CHECK_CALL_INDEX, Type::i32, Type::i32);
+  }
+
+  void removeFakeIntrinsics(Module* module) {
+    module->removeFunction(ASYNCIFY_UNWIND);
+    module->removeFunction(ASYNCIFY_GET_CALL_INDEX);
+    module->removeFunction(ASYNCIFY_CHECK_CALL_INDEX);
+  }
+
   void addGlobals(Module* module, bool imported, bool exported) {
     Builder builder(*module);
     // It doesn't make sense to both import and export these globals at the
