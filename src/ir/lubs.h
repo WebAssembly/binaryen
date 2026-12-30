@@ -33,7 +33,9 @@ struct LUBFinder {
   LUBFinder(Type initialType) { note(initialType); }
 
   // Note another type to take into account in the lub.
-  void note(Type type) { lub = Type::getLeastUpperBound(lub, type); }
+  void note(Type type) {
+    lub = Type::getLeastUpperBound(lub, type).value_or(Type::none);
+  }
 
   // Returns whether we noted any (reachable) value.
   bool noted() { return lub != Type::unreachable; }

@@ -238,8 +238,11 @@ bool join(VarRef& value, const VarRef& other) {
 }
 
 bool join(Type& value, const Type& other) {
-  value = Type::getLeastUpperBound(value, other);
-  return value != Type::none;
+  if (auto lub = Type::getLeastUpperBound(value, other)) {
+    value = *lub;
+    return true;
+  }
+  return false;
 }
 
 bool join(VarRef& value, const Type& other) {

@@ -146,8 +146,10 @@ struct Flatten
         // arm preludes go in the arms. we must also remove an if value
         auto* originalIfTrue = iff->ifTrue;
         auto* originalIfFalse = iff->ifFalse;
+        // Fall back to none if the arms have no LUB (invalid IR).
         auto type = iff->ifFalse ? Type::getLeastUpperBound(iff->ifTrue->type,
                                                             iff->ifFalse->type)
+                                     .value_or(Type::none)
                                  : Type::none;
         Expression* prelude = nullptr;
         if (type.isConcrete()) {

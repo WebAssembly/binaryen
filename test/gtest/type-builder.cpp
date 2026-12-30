@@ -1301,14 +1301,16 @@ TEST_F(TypeTest, TestTypeRelations) {
   Type i32 = Type::i32;
   Type unreachable = Type::unreachable;
 
-  auto assertLUB = [](Type a, Type b, Type lub, Type glb) {
+  auto assertLUB = [](Type a, Type b, std::optional<Type> lub, Type glb) {
     auto lub1 = Type::getLeastUpperBound(a, b);
     auto lub2 = Type::getLeastUpperBound(b, a);
     EXPECT_EQ(lub, lub1);
     EXPECT_EQ(lub1, lub2);
-    if (lub != Type::none) {
-      EXPECT_TRUE(Type::isSubType(a, lub));
-      EXPECT_TRUE(Type::isSubType(b, lub));
+    EXPECT_EQ(lub.has_value(), Type::hasLeastUpperBound(a, b));
+    EXPECT_EQ(lub.has_value(), Type::hasLeastUpperBound(b, a));
+    if (lub) {
+      EXPECT_TRUE(Type::isSubType(a, *lub));
+      EXPECT_TRUE(Type::isSubType(b, *lub));
     }
     auto glb1 = Type::getGreatestLowerBound(a, b);
     auto glb2 = Type::getGreatestLowerBound(b, a);
@@ -1329,7 +1331,7 @@ TEST_F(TypeTest, TestTypeRelations) {
       EXPECT_FALSE(Type::isSubType(a, b));
       EXPECT_TRUE(Type::isSubType(b, a));
       EXPECT_EQ(glb, b);
-    } else if (lub != Type::none) {
+    } else if (lub) {
       EXPECT_FALSE(Type::isSubType(a, b));
       EXPECT_FALSE(Type::isSubType(b, a));
       EXPECT_NE(glb, a);
@@ -1343,7 +1345,7 @@ TEST_F(TypeTest, TestTypeRelations) {
       auto htA = a.getHeapType();
       auto htB = b.getHeapType();
 
-      if (lub == Type::none) {
+      if (!lub) {
         EXPECT_NE(htA.getTop(), htB.getTop());
         EXPECT_NE(htA.getBottom(), htB.getBottom());
       } else {
@@ -1365,9 +1367,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(any, nullExactSub, nullAny, exactSub);
   assertLUB(any, none, any, none);
   assertLUB(any, nullNone, nullAny, none);
-  assertLUB(any, func, Type(Type::none), unreachable);
-  assertLUB(any, nullFunc, Type(Type::none), unreachable);
-  assertLUB(any, i32, Type(Type::none), unreachable);
+  assertLUB(any, func, std::nullopt, unreachable);
+  assertLUB(any, nullFunc, std::nullopt, unreachable);
+  assertLUB(any, i32, std::nullopt, unreachable);
   assertLUB(any, unreachable, any, unreachable);
 
   assertLUB(nullAny, nullAny, nullAny, nullAny);
@@ -1381,9 +1383,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(nullAny, nullExactSub, nullAny, nullExactSub);
   assertLUB(nullAny, none, nullAny, none);
   assertLUB(nullAny, nullNone, nullAny, nullNone);
-  assertLUB(nullAny, func, Type(Type::none), unreachable);
-  assertLUB(nullAny, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullAny, i32, Type(Type::none), unreachable);
+  assertLUB(nullAny, func, std::nullopt, unreachable);
+  assertLUB(nullAny, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullAny, i32, std::nullopt, unreachable);
   assertLUB(nullAny, unreachable, nullAny, unreachable);
 
   assertLUB(sup, sup, sup, sup);
@@ -1396,9 +1398,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(sup, nullExactSub, nullSup, exactSub);
   assertLUB(sup, none, sup, none);
   assertLUB(sup, nullNone, nullSup, none);
-  assertLUB(sup, func, Type(Type::none), unreachable);
-  assertLUB(sup, nullFunc, Type(Type::none), unreachable);
-  assertLUB(sup, i32, Type(Type::none), unreachable);
+  assertLUB(sup, func, std::nullopt, unreachable);
+  assertLUB(sup, nullFunc, std::nullopt, unreachable);
+  assertLUB(sup, i32, std::nullopt, unreachable);
   assertLUB(sup, unreachable, sup, unreachable);
 
   assertLUB(nullSup, nullSup, nullSup, nullSup);
@@ -1410,9 +1412,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(nullSup, nullExactSub, nullSup, nullExactSub);
   assertLUB(nullSup, none, nullSup, none);
   assertLUB(nullSup, nullNone, nullSup, nullNone);
-  assertLUB(nullSup, func, Type(Type::none), unreachable);
-  assertLUB(nullSup, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullSup, i32, Type(Type::none), unreachable);
+  assertLUB(nullSup, func, std::nullopt, unreachable);
+  assertLUB(nullSup, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullSup, i32, std::nullopt, unreachable);
   assertLUB(nullSup, unreachable, nullSup, unreachable);
 
   assertLUB(exactSup, exactSup, exactSup, exactSup);
@@ -1423,9 +1425,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(exactSup, nullExactSub, nullSup, none);
   assertLUB(exactSup, none, exactSup, none);
   assertLUB(exactSup, nullNone, nullExactSup, none);
-  assertLUB(exactSup, func, Type(Type::none), unreachable);
-  assertLUB(exactSup, nullFunc, Type(Type::none), unreachable);
-  assertLUB(exactSup, i32, Type(Type::none), unreachable);
+  assertLUB(exactSup, func, std::nullopt, unreachable);
+  assertLUB(exactSup, nullFunc, std::nullopt, unreachable);
+  assertLUB(exactSup, i32, std::nullopt, unreachable);
   assertLUB(exactSup, unreachable, exactSup, unreachable);
 
   assertLUB(nullExactSup, nullExactSup, nullExactSup, nullExactSup);
@@ -1435,9 +1437,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(nullExactSup, nullExactSub, nullSup, nullNone);
   assertLUB(nullExactSup, none, nullExactSup, none);
   assertLUB(nullExactSup, nullNone, nullExactSup, nullNone);
-  assertLUB(nullExactSup, func, Type(Type::none), unreachable);
-  assertLUB(nullExactSup, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullExactSup, i32, Type(Type::none), unreachable);
+  assertLUB(nullExactSup, func, std::nullopt, unreachable);
+  assertLUB(nullExactSup, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullExactSup, i32, std::nullopt, unreachable);
   assertLUB(nullExactSup, unreachable, nullExactSup, unreachable);
 
   assertLUB(sub, sub, sub, sub);
@@ -1446,9 +1448,9 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(sub, nullExactSub, nullSub, exactSub);
   assertLUB(sub, none, sub, none);
   assertLUB(sub, nullNone, nullSub, none);
-  assertLUB(sub, func, Type(Type::none), unreachable);
-  assertLUB(sub, nullFunc, Type(Type::none), unreachable);
-  assertLUB(sub, i32, Type(Type::none), unreachable);
+  assertLUB(sub, func, std::nullopt, unreachable);
+  assertLUB(sub, nullFunc, std::nullopt, unreachable);
+  assertLUB(sub, i32, std::nullopt, unreachable);
   assertLUB(sub, unreachable, sub, unreachable);
 
   assertLUB(nullSub, nullSub, nullSub, nullSub);
@@ -1456,48 +1458,55 @@ TEST_F(TypeTest, TestTypeRelations) {
   assertLUB(nullSub, nullExactSub, nullSub, nullExactSub);
   assertLUB(nullSub, none, nullSub, none);
   assertLUB(nullSub, nullNone, nullSub, nullNone);
-  assertLUB(nullSub, func, Type(Type::none), unreachable);
-  assertLUB(nullSub, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullSub, i32, Type(Type::none), unreachable);
+  assertLUB(nullSub, func, std::nullopt, unreachable);
+  assertLUB(nullSub, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullSub, i32, std::nullopt, unreachable);
   assertLUB(nullSub, unreachable, nullSub, unreachable);
 
   assertLUB(exactSub, exactSub, exactSub, exactSub);
   assertLUB(exactSub, nullExactSub, nullExactSub, exactSub);
   assertLUB(exactSub, none, exactSub, none);
   assertLUB(exactSub, nullNone, nullExactSub, none);
-  assertLUB(exactSub, func, Type(Type::none), unreachable);
-  assertLUB(exactSub, nullFunc, Type(Type::none), unreachable);
-  assertLUB(exactSub, i32, Type(Type::none), unreachable);
+  assertLUB(exactSub, func, std::nullopt, unreachable);
+  assertLUB(exactSub, nullFunc, std::nullopt, unreachable);
+  assertLUB(exactSub, i32, std::nullopt, unreachable);
   assertLUB(exactSub, unreachable, exactSub, unreachable);
 
   assertLUB(nullExactSub, nullExactSub, nullExactSub, nullExactSub);
   assertLUB(nullExactSub, none, nullExactSub, none);
   assertLUB(nullExactSub, nullNone, nullExactSub, nullNone);
-  assertLUB(nullExactSub, func, Type(Type::none), unreachable);
-  assertLUB(nullExactSub, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullExactSub, i32, Type(Type::none), unreachable);
+  assertLUB(nullExactSub, func, std::nullopt, unreachable);
+  assertLUB(nullExactSub, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullExactSub, i32, std::nullopt, unreachable);
   assertLUB(nullExactSub, unreachable, nullExactSub, unreachable);
 
   assertLUB(none, none, none, none);
   assertLUB(none, nullNone, nullNone, none);
-  assertLUB(none, func, Type(Type::none), unreachable);
-  assertLUB(none, nullFunc, Type(Type::none), unreachable);
-  assertLUB(none, i32, Type(Type::none), unreachable);
+  assertLUB(none, func, std::nullopt, unreachable);
+  assertLUB(none, nullFunc, std::nullopt, unreachable);
+  assertLUB(none, i32, std::nullopt, unreachable);
   assertLUB(none, unreachable, none, unreachable);
 
   assertLUB(nullNone, nullNone, nullNone, nullNone);
-  assertLUB(nullNone, func, Type(Type::none), unreachable);
-  assertLUB(nullNone, nullFunc, Type(Type::none), unreachable);
-  assertLUB(nullNone, i32, Type(Type::none), unreachable);
+  assertLUB(nullNone, func, std::nullopt, unreachable);
+  assertLUB(nullNone, nullFunc, std::nullopt, unreachable);
+  assertLUB(nullNone, i32, std::nullopt, unreachable);
   assertLUB(nullNone, unreachable, nullNone, unreachable);
 
-  auto assertMultiLUB = [](std::initializer_list<Type> types, Type lub) {
+  assertLUB(Type::none, Type::none, Type(Type::none), Type::none);
+  assertLUB(Type::none, unreachable, Type(Type::none), unreachable);
+  assertLUB(Type::none, i32, std::nullopt, unreachable);
+
+  auto assertMultiLUB = [](std::initializer_list<Type> types,
+                           std::optional<Type> lub) {
     EXPECT_EQ(lub, Type::getLeastUpperBound(types));
-    EXPECT_EQ(lub != Type::none, Type::hasLeastUpperBound(types));
+    EXPECT_EQ(lub.has_value(), Type::hasLeastUpperBound(types));
   };
-  assertMultiLUB({}, Type::none);
+  assertMultiLUB({}, std::nullopt);
+  assertMultiLUB({Type::none, unreachable, Type::none}, Type(Type::none));
   assertMultiLUB({i32, unreachable, i32}, i32);
-  assertMultiLUB({i32, unreachable, Type::f32}, Type::none);
+  assertMultiLUB({i32, unreachable, Type::f32}, std::nullopt);
+  assertMultiLUB({Type::none, unreachable, i32}, std::nullopt);
 }
 
 TEST_F(TypeTest, TestSubtypeErrors) {

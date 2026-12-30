@@ -95,7 +95,7 @@ PossibleContents PossibleContents::combine(const PossibleContents& a,
   }
 
   auto lub = Type::getLeastUpperBound(aType, bType);
-  if (lub == Type::none) {
+  if (!lub) {
     // The types are not in the same hierarchy.
     return Many();
   }
@@ -138,7 +138,7 @@ PossibleContents PossibleContents::combine(const PossibleContents& a,
     // time, and also avoids calling getDepth() which loops once more?
     auto aDepthFromRoot = aType.getHeapType().getDepth();
     auto bDepthFromRoot = bType.getHeapType().getDepth();
-    auto lubDepthFromRoot = lub.getHeapType().getDepth();
+    auto lubDepthFromRoot = lub->getHeapType().getDepth();
     assert(lubDepthFromRoot <= aDepthFromRoot);
     assert(lubDepthFromRoot <= bDepthFromRoot);
     Index aDepthUnderLub = aDepthFromRoot - lubDepthFromRoot + aDepth;
@@ -148,7 +148,7 @@ PossibleContents PossibleContents::combine(const PossibleContents& a,
     newDepth = std::max(aDepthUnderLub, bDepthUnderLub);
   }
 
-  return ConeType{lub, newDepth};
+  return ConeType{*lub, newDepth};
 }
 
 void PossibleContents::intersect(const PossibleContents& other) {
@@ -1977,7 +1977,8 @@ void TNHOracle::infer() {
           // This function casts this param. Combine this with existing info.
           auto castType = iter->second;
           sharedCastParamsVec[i] =
-            Type::getLeastUpperBound(sharedCastParamsVec[i], castType);
+            Type::getLeastUpperBound(sharedCastParamsVec[i], castType)
+              .value_or(Type::none);
         }
       }
 

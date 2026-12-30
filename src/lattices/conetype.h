@@ -58,7 +58,8 @@ struct ConeType {
   Element getTop() const noexcept { return Element{Type::none, 0}; }
 
   bool join(Element& joinee, const Element& joiner) const noexcept {
-    auto lub = Type::getLeastUpperBound(joinee.type, joiner.type);
+    auto lub =
+      Type::getLeastUpperBound(joinee.type, joiner.type).value_or(Type::none);
     bool changed = lub != joinee.type;
     if (!lub.isRef()) {
       joinee.type = lub;
