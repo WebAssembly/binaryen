@@ -5775,7 +5775,7 @@
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:     (i32.ge_s
   ;; CHECK-NEXT:      (local.get $x)
-  ;; CHECK-NEXT:      (i32.const 0)
+  ;; CHECK-NEXT:      (i32.const -2)
   ;; CHECK-NEXT:     )
   ;; CHECK-NEXT:    )
   ;; CHECK-NEXT:   )
@@ -5802,7 +5802,7 @@
   ;; OPTIN-NEXT:     )
   ;; OPTIN-NEXT:     (i32.ge_s
   ;; OPTIN-NEXT:      (local.get $x)
-  ;; OPTIN-NEXT:      (i32.const 0)
+  ;; OPTIN-NEXT:      (i32.const -2)
   ;; OPTIN-NEXT:     )
   ;; OPTIN-NEXT:    )
   ;; OPTIN-NEXT:   )
@@ -5817,9 +5817,11 @@
   ;; OPTIN-NEXT:  )
   ;; OPTIN-NEXT: )
   (func $three.contradiction.middle (param $x i32)
-    ;; First we set x == 0, then x < 0, then x >= 0. The first two are a
+    ;; First we set x == 0, then x < 0, then x >= -2. The first two are a
     ;; contradiction. We should not error (after a contradiction, we should not
-    ;; apply further constraints), and can optimize away the if body.
+    ;; apply further constraints), and can optimize away the if body. (The last
+    ;; two are not a contradiction by themselves, so optimize-instructions
+    ;; leaves them for us in the OPTIN run.)
     (if
       (i32.and
         (i32.eqz
@@ -5832,7 +5834,7 @@
           )
           (i32.ge_s
             (local.get $x)
-            (i32.const 0)
+            (i32.const -2)
           )
         )
       )
@@ -8355,6 +8357,156 @@
       (then
         (drop
           (i32.eq
+            (local.get $x)
+            (i32.const 0)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $max-bits-range-check (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.and
+  ;; CHECK-NEXT:      (local.get $y)
+  ;; CHECK-NEXT:      (i32.const 255)
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $max-bits-range-check (type $2) (param $x i32) (param $y i32)
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.lt_u
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (i32.and
+  ;; OPTIN-NEXT:     (local.get $y)
+  ;; OPTIN-NEXT:     (i32.const 255)
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (drop
+  ;; OPTIN-NEXT:     (i32.const 0)
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $max-bits-range-check (param $x i32) (param $y i32)
+    ;; A signed range check, x >=s 0 and x <s (y & 255). In the OPTIN run
+    ;; optimize-instructions folds it into x <u (y & 255), which still shows
+    ;; that x is not negative.
+    (if
+      (i32.and
+        (i32.ge_s
+          (local.get $x)
+          (i32.const 0)
+        )
+        (i32.lt_s
+          (local.get $x)
+          (i32.and
+            (local.get $y)
+            (i32.const 255)
+          )
+        )
+      )
+      (then
+        (drop
+          (i32.lt_s
+            (local.get $x)
+            (i32.const 0)
+          )
+        )
+      )
+    )
+  )
+
+  ;; CHECK:      (func $max-bits-range-check-local (type $2) (param $x i32) (param $y i32)
+  ;; CHECK-NEXT:  (local $n i32)
+  ;; CHECK-NEXT:  (local.set $n
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (local.get $y)
+  ;; CHECK-NEXT:    (i32.const 255)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (if
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (i32.ge_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (i32.lt_s
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:     (local.get $n)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (then
+  ;; CHECK-NEXT:    (drop
+  ;; CHECK-NEXT:     (i32.const 0)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  ;; OPTIN:      (func $max-bits-range-check-local (type $2) (param $x i32) (param $y i32)
+  ;; OPTIN-NEXT:  (local $n i32)
+  ;; OPTIN-NEXT:  (local.set $n
+  ;; OPTIN-NEXT:   (i32.and
+  ;; OPTIN-NEXT:    (local.get $y)
+  ;; OPTIN-NEXT:    (i32.const 255)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT:  (if
+  ;; OPTIN-NEXT:   (i32.lt_u
+  ;; OPTIN-NEXT:    (local.get $x)
+  ;; OPTIN-NEXT:    (local.get $n)
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:   (then
+  ;; OPTIN-NEXT:    (drop
+  ;; OPTIN-NEXT:     (i32.lt_s
+  ;; OPTIN-NEXT:      (local.get $x)
+  ;; OPTIN-NEXT:      (i32.const 0)
+  ;; OPTIN-NEXT:     )
+  ;; OPTIN-NEXT:    )
+  ;; OPTIN-NEXT:   )
+  ;; OPTIN-NEXT:  )
+  ;; OPTIN-NEXT: )
+  (func $max-bits-range-check-local (param $x i32) (param $y i32)
+    (local $n i32)
+    ;; As above, with the bound in a local. optimize-instructions sees from the
+    ;; set that the local is not negative, and folds the check in the OPTIN run.
+    ;; TODO: after the fold we no longer know that x is not negative, as we do
+    ;;       not know that about the local.
+    (local.set $n
+      (i32.and
+        (local.get $y)
+        (i32.const 255)
+      )
+    )
+    (if
+      (i32.and
+        (i32.ge_s
+          (local.get $x)
+          (i32.const 0)
+        )
+        (i32.lt_s
+          (local.get $x)
+          (local.get $n)
+        )
+      )
+      (then
+        (drop
+          (i32.lt_s
             (local.get $x)
             (i32.const 0)
           )
