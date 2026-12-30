@@ -2473,3 +2473,125 @@
     )
   )
 )
+
+;; Test packed fields whose values are not constant, so they are un-nested
+;; into globals. The reads must still be truncated / sign-extended, as the
+;; un-nested globals hold the values in full width.
+(module
+  ;; CHECK:      (type $struct (struct (field i16)))
+  (type $struct (struct (field i16)))
+
+  ;; CHECK:      (type $1 (func (param (ref $struct)) (result i32)))
+
+  ;; CHECK:      (type $2 (func (result i32)))
+
+  ;; CHECK:      (global $B.unnested.0 i32 (i32.sub
+  ;; CHECK-NEXT:  (i32.const 0)
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: ))
+
+  ;; CHECK:      (global $A (ref $struct) (struct.new $struct
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: ))
+  (global $A (ref $struct) (struct.new $struct
+    (i32.const 1)
+  ))
+
+  ;; CHECK:      (global $B (ref $struct) (struct.new $struct
+  ;; CHECK-NEXT:  (global.get $B.unnested.0)
+  ;; CHECK-NEXT: ))
+  (global $B (ref $struct) (struct.new $struct
+    (i32.sub
+      (i32.const 0)
+      (i32.const 1)
+    )
+  ))
+
+  ;; CHECK:      (func $get_u (type $1) (param $x (ref $struct)) (result i32)
+  ;; CHECK-NEXT:  (select
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.and
+  ;; CHECK-NEXT:    (global.get $B.unnested.0)
+  ;; CHECK-NEXT:    (i32.const 65535)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.eq
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (global.get $A)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get_u (param $x (ref $struct)) (result i32)
+    (struct.get_u $struct 0
+      (local.get $x)
+    )
+  )
+
+  ;; CHECK:      (func $get_u_single (type $2) (result i32)
+  ;; CHECK-NEXT:  (i32.and
+  ;; CHECK-NEXT:   (global.get $B.unnested.0)
+  ;; CHECK-NEXT:   (i32.const 65535)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get_u_single (result i32)
+    (struct.get_u $struct 0
+      (global.get $B)
+    )
+  )
+)
+
+;; The same, for a signed read: the un-nested value must be sign-extended.
+(module
+  ;; CHECK:      (type $struct (struct (field i16)))
+  (type $struct (struct (field i16)))
+
+  ;; CHECK:      (type $1 (func (param (ref $struct)) (result i32)))
+
+  ;; CHECK:      (global $C.unnested.0 i32 (i32.sub
+  ;; CHECK-NEXT:  (i32.const 65536)
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: ))
+
+  ;; CHECK:      (global $A (ref $struct) (struct.new $struct
+  ;; CHECK-NEXT:  (i32.const 1)
+  ;; CHECK-NEXT: ))
+  (global $A (ref $struct) (struct.new $struct
+    (i32.const 1)
+  ))
+
+  ;; CHECK:      (global $C (ref $struct) (struct.new $struct
+  ;; CHECK-NEXT:  (global.get $C.unnested.0)
+  ;; CHECK-NEXT: ))
+  (global $C (ref $struct) (struct.new $struct
+    (i32.sub
+      (i32.const 65536)
+      (i32.const 1)
+    )
+  ))
+
+  ;; CHECK:      (func $get_s (type $1) (param $x (ref $struct)) (result i32)
+  ;; CHECK-NEXT:  (select
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (i32.const 1)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (i32.extend16_s
+  ;; CHECK-NEXT:    (global.get $C.unnested.0)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (ref.eq
+  ;; CHECK-NEXT:    (ref.as_non_null
+  ;; CHECK-NEXT:     (local.get $x)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (global.get $A)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $get_s (param $x (ref $struct)) (result i32)
+    (struct.get_s $struct 0
+      (local.get $x)
+    )
+  )
+)

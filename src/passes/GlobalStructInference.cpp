@@ -686,6 +686,12 @@ struct GlobalStructInference : public Pass {
           unnestingGlobalGets.insert(get);
 
           ret = get;
+          if (field) {
+            // The un-nested global holds the field value in full width, so
+            // apply the same packed-field fixup as the constant case above.
+            ret = Bits::makePackedFieldGet(
+              ret, *field, curr->cast<StructGet>()->signed_, wasm);
+          }
         }
 
         // We must add a cast to non-null in some cases: A read of a null
