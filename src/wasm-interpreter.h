@@ -3869,7 +3869,16 @@ private:
     Export* memoryExport = nullptr;
     for (auto* memory = instance->wasm.getMemory(name); memory->imported();
          memory = instance->wasm.getMemory(*memoryExport->getInternalName())) {
-      instance = instance->linkedInstances.at(memory->module).get();
+      auto it = instance->linkedInstances.find(memory->module);
+      if (it == instance->linkedInstances.end()) {
+        // This can happen when imports were not validated, as in
+        // wasm-ctor-eval, which only links an "env" module.
+        trap((std::stringstream()
+              << "Import module " << std::quoted(memory->module.toString())
+              << " doesn't exist.")
+               .str());
+      }
+      instance = it->second.get();
       memoryExport = instance->wasm.getExport(memory->base);
     }
 
