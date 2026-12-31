@@ -19,6 +19,7 @@
 //===============================
 
 #include <mutex>
+#include <span>
 
 #include "binaryen-c.h"
 #include "cfg/Relooper.h"
@@ -200,6 +201,9 @@ BinaryenType BinaryenTypeFuncref(void) {
 BinaryenType BinaryenTypeExternref(void) {
   return Type(HeapType::ext, Nullable).getID();
 }
+BinaryenType BinaryenTypeContref(void) {
+  return Type(HeapTypes::cont, Nullable).getID();
+}
 BinaryenType BinaryenTypeAnyref(void) {
   return Type(HeapType::any, Nullable).getID();
 }
@@ -227,11 +231,20 @@ BinaryenType BinaryenTypeNullExternref(void) {
 BinaryenType BinaryenTypeNullFuncref(void) {
   return Type(HeapType::nofunc, Nullable).getID();
 }
+BinaryenType BinaryenTypeNullContref(void) {
+  return Type(HeapTypes::nocont, Nullable).getID();
+}
 BinaryenType BinaryenTypeExnref(void) {
   return Type(HeapType::exn, Nullable).getID();
 }
 BinaryenType BinaryenTypeNullExnref(void) {
   return Type(HeapType::noexn, Nullable).getID();
+}
+BinaryenType BinaryenTypeWaitqueueref(void) {
+  return Type(HeapTypes::sharedWaitqueue, Nullable).getID();
+}
+BinaryenType BinaryenTypeNullWaitqueueref(void) {
+  return Type(HeapTypes::sharedNowaitqueue, Nullable).getID();
 }
 BinaryenType BinaryenTypeUnreachable(void) { return Type::unreachable; }
 BinaryenType BinaryenTypeAuto(void) { return uintptr_t(-1); }
@@ -274,6 +287,24 @@ BinaryenPackedType BinaryenPackedTypeInt16(void) {
   return Field::PackedType::i16;
 }
 
+// Heap type kinds
+
+BinaryenHeapTypeKind BinaryenHeapTypeKindBasic(void) {
+  return static_cast<BinaryenHeapTypeKind>(HeapTypeKind::Basic);
+}
+BinaryenHeapTypeKind BinaryenHeapTypeKindFunc(void) {
+  return static_cast<BinaryenHeapTypeKind>(HeapTypeKind::Func);
+}
+BinaryenHeapTypeKind BinaryenHeapTypeKindStruct(void) {
+  return static_cast<BinaryenHeapTypeKind>(HeapTypeKind::Struct);
+}
+BinaryenHeapTypeKind BinaryenHeapTypeKindArray(void) {
+  return static_cast<BinaryenHeapTypeKind>(HeapTypeKind::Array);
+}
+BinaryenHeapTypeKind BinaryenHeapTypeKindCont(void) {
+  return static_cast<BinaryenHeapTypeKind>(HeapTypeKind::Cont);
+}
+
 // Heap types
 
 BinaryenHeapType BinaryenHeapTypeExt() {
@@ -282,6 +313,7 @@ BinaryenHeapType BinaryenHeapTypeExt() {
 BinaryenHeapType BinaryenHeapTypeFunc() {
   return static_cast<BinaryenHeapType>(HeapType::BasicHeapType::func);
 }
+BinaryenHeapType BinaryenHeapTypeCont(void) { return HeapTypes::cont.getID(); }
 BinaryenHeapType BinaryenHeapTypeAny() {
   return static_cast<BinaryenHeapType>(HeapType::BasicHeapType::any);
 }
@@ -309,18 +341,33 @@ BinaryenHeapType BinaryenHeapTypeNoext() {
 BinaryenHeapType BinaryenHeapTypeNofunc() {
   return static_cast<BinaryenHeapType>(HeapType::BasicHeapType::nofunc);
 }
+BinaryenHeapType BinaryenHeapTypeNocont(void) {
+  return HeapTypes::nocont.getID();
+}
 BinaryenHeapType BinaryenHeapTypeExn() {
   return static_cast<BinaryenHeapType>(HeapType::BasicHeapType::exn);
 }
 BinaryenHeapType BinaryenHeapTypeNoexn() {
   return static_cast<BinaryenHeapType>(HeapType::BasicHeapType::noexn);
 }
+BinaryenHeapType BinaryenHeapTypeWaitqueue(void) {
+  return HeapTypes::sharedWaitqueue.getID();
+}
+BinaryenHeapType BinaryenHeapTypeNowaitqueue(void) {
+  return HeapTypes::sharedNowaitqueue.getID();
+}
 
+BinaryenHeapTypeKind BinaryenHeapTypeGetKind(BinaryenHeapType heapType) {
+  return static_cast<BinaryenHeapTypeKind>(HeapType(heapType).getKind());
+}
 bool BinaryenHeapTypeIsBasic(BinaryenHeapType heapType) {
   return HeapType(heapType).isBasic();
 }
 bool BinaryenHeapTypeIsSignature(BinaryenHeapType heapType) {
   return HeapType(heapType).isSignature();
+}
+bool BinaryenHeapTypeIsContinuation(BinaryenHeapType heapType) {
+  return HeapType(heapType).isContinuation();
 }
 bool BinaryenHeapTypeIsStruct(BinaryenHeapType heapType) {
   return HeapType(heapType).isStruct();
@@ -334,8 +381,41 @@ bool BinaryenHeapTypeIsBottom(BinaryenHeapType heapType) {
 BinaryenHeapType BinaryenHeapTypeGetBottom(BinaryenHeapType heapType) {
   return static_cast<BinaryenHeapType>(HeapType(heapType).getBottom());
 }
+bool BinaryenHeapTypeIsOpen(BinaryenHeapType heapType) {
+  return HeapType(heapType).isOpen();
+}
+bool BinaryenHeapTypeIsShared(BinaryenHeapType heapType) {
+  return HeapType(heapType).isShared();
+}
+BinaryenHeapType BinaryenHeapTypeGetShared(BinaryenHeapType heapType) {
+  return HeapType(heapType).getBasic(Shared);
+}
 bool BinaryenHeapTypeIsSubType(BinaryenHeapType left, BinaryenHeapType right) {
   return HeapType::isSubType(HeapType(left), HeapType(right));
+}
+BinaryenHeapType BinaryenHeapTypeGetSuperType(BinaryenHeapType heapType) {
+  auto type = HeapType(heapType).getDeclaredSuperType();
+  return type ? type->getID() : 0;
+}
+BinaryenHeapType BinaryenHeapTypeGetDescriptor(BinaryenHeapType heapType) {
+  auto type = HeapType(heapType).getDescriptorType();
+  return type ? type->getID() : 0;
+}
+BinaryenHeapType BinaryenHeapTypeGetDescribed(BinaryenHeapType heapType) {
+  auto type = HeapType(heapType).getDescribedType();
+  return type ? type->getID() : 0;
+}
+BinaryenIndex BinaryenHeapTypeGetRecGroupSize(BinaryenHeapType heapType) {
+  return HeapType(heapType).getRecGroup().size();
+}
+BinaryenIndex BinaryenHeapTypeGetRecGroupIndex(BinaryenHeapType heapType) {
+  return HeapType(heapType).getRecGroupIndex();
+}
+BinaryenHeapType BinaryenHeapTypeGetRecGroupMember(BinaryenHeapType heapType,
+                                                   BinaryenIndex index) {
+  auto group = HeapType(heapType).getRecGroup();
+  assert(index < group.size());
+  return group[index].getID();
 }
 BinaryenIndex BinaryenStructTypeGetNumFields(BinaryenHeapType heapType) {
   auto ht = HeapType(heapType);
@@ -394,16 +474,27 @@ BinaryenType BinaryenSignatureTypeGetResults(BinaryenHeapType heapType) {
   return ht.getSignature().results.getID();
 }
 
+BinaryenHeapType BinaryenContinuationTypeGetType(BinaryenHeapType heapType) {
+  return HeapType(heapType).getContinuation().type.getID();
+}
+
+bool BinaryenTypeIsRef(BinaryenType type) { return Type(type).isRef(); }
 BinaryenHeapType BinaryenTypeGetHeapType(BinaryenType type) {
   return Type(type).getHeapType().getID();
 }
 bool BinaryenTypeIsNullable(BinaryenType type) {
   return Type(type).isNullableRef();
 }
+bool BinaryenTypeIsExact(BinaryenType type) { return Type(type).isExact(); }
 BinaryenType BinaryenTypeFromHeapType(BinaryenHeapType heapType,
                                       bool nullable) {
   return Type(HeapType(heapType),
               nullable ? Nullability::Nullable : Nullability::NonNullable)
+    .getID();
+}
+BinaryenType BinaryenTypeFromHeapTypeExact(BinaryenHeapType heapType,
+                                           bool nullable) {
+  return Type(HeapType(heapType), nullable ? Nullable : NonNullable, Exact)
     .getID();
 }
 
@@ -520,6 +611,9 @@ BinaryenFeatures BinaryenFeatureBulkMemoryOpt(void) {
 }
 BinaryenFeatures BinaryenFeatureCallIndirectOverlong(void) {
   return static_cast<BinaryenFeatures>(FeatureSet::CallIndirectOverlong);
+}
+BinaryenFeatures BinaryenFeatureCustomDescriptors(void) {
+  return static_cast<BinaryenFeatures>(FeatureSet::CustomDescriptors);
 }
 BinaryenFeatures BinaryenFeatureAcquireReleaseAtomics(void) {
   return static_cast<BinaryenFeatures>(FeatureSet::AcquireReleaseAtomics);
@@ -766,6 +860,9 @@ BinaryenOp BinaryenReplaceLaneVecI32x4(void) { return ReplaceLaneVecI32x4; }
 BinaryenOp BinaryenSplatVecI64x2(void) { return SplatVecI64x2; }
 BinaryenOp BinaryenExtractLaneVecI64x2(void) { return ExtractLaneVecI64x2; }
 BinaryenOp BinaryenReplaceLaneVecI64x2(void) { return ReplaceLaneVecI64x2; }
+BinaryenOp BinaryenSplatVecF16x8(void) { return SplatVecF16x8; }
+BinaryenOp BinaryenExtractLaneVecF16x8(void) { return ExtractLaneVecF16x8; }
+BinaryenOp BinaryenReplaceLaneVecF16x8(void) { return ReplaceLaneVecF16x8; }
 BinaryenOp BinaryenSplatVecF32x4(void) { return SplatVecF32x4; }
 BinaryenOp BinaryenExtractLaneVecF32x4(void) { return ExtractLaneVecF32x4; }
 BinaryenOp BinaryenReplaceLaneVecF32x4(void) { return ReplaceLaneVecF32x4; }
@@ -808,6 +905,12 @@ BinaryenOp BinaryenLtSVecI64x2(void) { return LtSVecI64x2; }
 BinaryenOp BinaryenGtSVecI64x2(void) { return GtSVecI64x2; }
 BinaryenOp BinaryenLeSVecI64x2(void) { return LeSVecI64x2; }
 BinaryenOp BinaryenGeSVecI64x2(void) { return GeSVecI64x2; }
+BinaryenOp BinaryenEqVecF16x8(void) { return EqVecF16x8; }
+BinaryenOp BinaryenNeVecF16x8(void) { return NeVecF16x8; }
+BinaryenOp BinaryenLtVecF16x8(void) { return LtVecF16x8; }
+BinaryenOp BinaryenGtVecF16x8(void) { return GtVecF16x8; }
+BinaryenOp BinaryenLeVecF16x8(void) { return LeVecF16x8; }
+BinaryenOp BinaryenGeVecF16x8(void) { return GeVecF16x8; }
 BinaryenOp BinaryenEqVecF32x4(void) { return EqVecF32x4; }
 BinaryenOp BinaryenNeVecF32x4(void) { return NeVecF32x4; }
 BinaryenOp BinaryenLtVecF32x4(void) { return LtVecF32x4; }
@@ -845,6 +948,8 @@ BinaryenOp BinaryenRelaxedLaneselectI64x2(void) {
 BinaryenOp BinaryenRelaxedDotI8x16I7x16AddSToVecI32x4(void) {
   return RelaxedDotI8x16I7x16AddSToVecI32x4;
 }
+BinaryenOp BinaryenMaddVecF16x8(void) { return MaddVecF16x8; }
+BinaryenOp BinaryenNmaddVecF16x8(void) { return NmaddVecF16x8; }
 BinaryenOp BinaryenAnyTrueVec128(void) { return AnyTrueVec128; }
 BinaryenOp BinaryenAbsVecI8x16(void) { return AbsVecI8x16; }
 BinaryenOp BinaryenNegVecI8x16(void) { return NegVecI8x16; }
@@ -924,6 +1029,21 @@ BinaryenOp BinaryenExtMulLowSVecI64x2(void) { return ExtMulLowSVecI64x2; }
 BinaryenOp BinaryenExtMulHighSVecI64x2(void) { return ExtMulHighSVecI64x2; }
 BinaryenOp BinaryenExtMulLowUVecI64x2(void) { return ExtMulLowUVecI64x2; }
 BinaryenOp BinaryenExtMulHighUVecI64x2(void) { return ExtMulHighUVecI64x2; }
+BinaryenOp BinaryenAbsVecF16x8(void) { return AbsVecF16x8; }
+BinaryenOp BinaryenNegVecF16x8(void) { return NegVecF16x8; }
+BinaryenOp BinaryenSqrtVecF16x8(void) { return SqrtVecF16x8; }
+BinaryenOp BinaryenAddVecF16x8(void) { return AddVecF16x8; }
+BinaryenOp BinaryenSubVecF16x8(void) { return SubVecF16x8; }
+BinaryenOp BinaryenMulVecF16x8(void) { return MulVecF16x8; }
+BinaryenOp BinaryenDivVecF16x8(void) { return DivVecF16x8; }
+BinaryenOp BinaryenMinVecF16x8(void) { return MinVecF16x8; }
+BinaryenOp BinaryenMaxVecF16x8(void) { return MaxVecF16x8; }
+BinaryenOp BinaryenPMinVecF16x8(void) { return PMinVecF16x8; }
+BinaryenOp BinaryenPMaxVecF16x8(void) { return PMaxVecF16x8; }
+BinaryenOp BinaryenCeilVecF16x8(void) { return CeilVecF16x8; }
+BinaryenOp BinaryenFloorVecF16x8(void) { return FloorVecF16x8; }
+BinaryenOp BinaryenTruncVecF16x8(void) { return TruncVecF16x8; }
+BinaryenOp BinaryenNearestVecF16x8(void) { return NearestVecF16x8; }
 BinaryenOp BinaryenAbsVecF32x4(void) { return AbsVecF32x4; }
 BinaryenOp BinaryenNegVecF32x4(void) { return NegVecF32x4; }
 BinaryenOp BinaryenSqrtVecF32x4(void) { return SqrtVecF32x4; }
@@ -965,6 +1085,18 @@ BinaryenOp BinaryenExtAddPairwiseSVecI16x8ToI32x4(void) {
 }
 BinaryenOp BinaryenExtAddPairwiseUVecI16x8ToI32x4(void) {
   return ExtAddPairwiseUVecI16x8ToI32x4;
+}
+BinaryenOp BinaryenTruncSatSVecF16x8ToVecI16x8(void) {
+  return TruncSatSVecF16x8ToVecI16x8;
+}
+BinaryenOp BinaryenTruncSatUVecF16x8ToVecI16x8(void) {
+  return TruncSatUVecF16x8ToVecI16x8;
+}
+BinaryenOp BinaryenConvertSVecI16x8ToVecF16x8(void) {
+  return ConvertSVecI16x8ToVecF16x8;
+}
+BinaryenOp BinaryenConvertUVecI16x8ToVecF16x8(void) {
+  return ConvertUVecI16x8ToVecF16x8;
 }
 BinaryenOp BinaryenTruncSatSVecF32x4ToVecI32x4(void) {
   return TruncSatSVecF32x4ToVecI32x4;
@@ -1067,6 +1199,12 @@ BinaryenOp BinaryenPromoteLowVecF32x4ToVecF64x2(void) {
 BinaryenOp BinaryenPromoteLowVecF16x8ToVecF32x4(void) {
   return PromoteLowVecF16x8ToVecF32x4;
 }
+BinaryenOp BinaryenDemoteZeroVecF32x4ToVecF16x8(void) {
+  return DemoteZeroVecF32x4ToVecF16x8;
+}
+BinaryenOp BinaryenDemoteZeroVecF64x2ToVecF16x8(void) {
+  return DemoteZeroVecF64x2ToVecF16x8;
+}
 BinaryenOp BinaryenRelaxedTruncSVecF32x4ToVecI32x4(void) {
   return RelaxedTruncSVecF32x4ToVecI32x4;
 }
@@ -1102,6 +1240,8 @@ BinaryenOp BinaryenBrOnNull(void) { return BrOnNull; }
 BinaryenOp BinaryenBrOnNonNull(void) { return BrOnNonNull; }
 BinaryenOp BinaryenBrOnCast(void) { return BrOnCast; }
 BinaryenOp BinaryenBrOnCastFail(void) { return BrOnCastFail; };
+BinaryenOp BinaryenBrOnCastDescEq(void) { return BrOnCastDescEq; }
+BinaryenOp BinaryenBrOnCastDescEqFail(void) { return BrOnCastDescEqFail; }
 BinaryenOp BinaryenStringNewLossyUTF8Array(void) {
   return StringNewLossyUTF8Array;
 }
@@ -1109,6 +1249,7 @@ BinaryenOp BinaryenStringNewWTF16Array(void) { return StringNewWTF16Array; }
 BinaryenOp BinaryenStringNewFromCodePoint(void) {
   return StringNewFromCodePoint;
 }
+BinaryenOp BinaryenStringNewFromCharCode(void) { return StringNewFromCharCode; }
 BinaryenOp BinaryenStringMeasureUTF8(void) { return StringMeasureUTF8; }
 BinaryenOp BinaryenStringMeasureWTF16(void) { return StringMeasureWTF16; }
 BinaryenOp BinaryenStringEncodeLossyUTF8Array(void) {
@@ -1530,6 +1671,9 @@ BinaryenExpressionRef BinaryenAtomicFence(BinaryenModuleRef module,
   return Builder(*(Module*)module)
     .makeAtomicFence(static_cast<MemoryOrder>(order));
 }
+BinaryenExpressionRef BinaryenPause(BinaryenModuleRef module) {
+  return Builder(*module).makePause();
+}
 BinaryenExpressionRef BinaryenSIMDExtract(BinaryenModuleRef module,
                                           BinaryenOp op,
                                           BinaryenExpressionRef vec,
@@ -1767,6 +1911,34 @@ BinaryenExpressionRef BinaryenTableGrow(BinaryenModuleRef module,
       .makeTableGrow(name, (Expression*)value, (Expression*)delta));
 }
 
+BinaryenExpressionRef BinaryenTableFill(BinaryenModuleRef module,
+                                        const char* table,
+                                        BinaryenExpressionRef dest,
+                                        BinaryenExpressionRef value,
+                                        BinaryenExpressionRef size) {
+  return Builder(*module).makeTableFill(table, dest, value, size);
+}
+BinaryenExpressionRef BinaryenTableCopy(BinaryenModuleRef module,
+                                        BinaryenExpressionRef dest,
+                                        BinaryenExpressionRef source,
+                                        BinaryenExpressionRef size,
+                                        const char* destTable,
+                                        const char* sourceTable) {
+  return Builder(*module).makeTableCopy(
+    dest, source, size, destTable, sourceTable);
+}
+BinaryenExpressionRef BinaryenTableInit(BinaryenModuleRef module,
+                                        const char* segment,
+                                        BinaryenExpressionRef dest,
+                                        BinaryenExpressionRef offset,
+                                        BinaryenExpressionRef size,
+                                        const char* table) {
+  return Builder(*module).makeTableInit(segment, dest, offset, size, table);
+}
+BinaryenExpressionRef BinaryenElemDrop(BinaryenModuleRef module,
+                                       const char* segment) {
+  return Builder(*module).makeElemDrop(segment);
+}
 BinaryenExpressionRef BinaryenTry(BinaryenModuleRef module,
                                   const char* name,
                                   BinaryenExpressionRef body,
@@ -1845,6 +2017,11 @@ BinaryenExpressionRef BinaryenRefI31(BinaryenModuleRef module,
     Builder(*(Module*)module).makeRefI31((Expression*)value));
 }
 
+BinaryenExpressionRef BinaryenRefI31Shared(BinaryenModuleRef module,
+                                           BinaryenExpressionRef value) {
+  return Builder(*module).makeRefI31(value, Shared);
+}
+
 BinaryenExpressionRef BinaryenI31Get(BinaryenModuleRef module,
                                      BinaryenExpressionRef i31,
                                      bool signed_) {
@@ -1889,6 +2066,16 @@ BinaryenExpressionRef BinaryenRefCast(BinaryenModuleRef module,
   return static_cast<Expression*>(
     Builder(*(Module*)module).makeRefCast((Expression*)ref, Type(type)));
 }
+BinaryenExpressionRef BinaryenRefCastDesc(BinaryenModuleRef module,
+                                          BinaryenExpressionRef ref,
+                                          BinaryenExpressionRef desc,
+                                          BinaryenType type) {
+  return Builder(*module).makeRefCast(ref, desc, Type(type));
+}
+BinaryenExpressionRef BinaryenRefGetDesc(BinaryenModuleRef module,
+                                         BinaryenExpressionRef ref) {
+  return Builder(*module).makeRefGetDesc(ref);
+}
 BinaryenExpressionRef BinaryenBrOn(BinaryenModuleRef module,
                                    BinaryenOp op,
                                    const char* name,
@@ -1898,16 +2085,27 @@ BinaryenExpressionRef BinaryenBrOn(BinaryenModuleRef module,
     Builder(*(Module*)module)
       .makeBrOn(BrOnOp(op), name, (Expression*)ref, Type(castType)));
 }
+BinaryenExpressionRef BinaryenBrOnWithDesc(BinaryenModuleRef module,
+                                           BinaryenOp op,
+                                           const char* name,
+                                           BinaryenExpressionRef ref,
+                                           BinaryenExpressionRef desc,
+                                           BinaryenType castType) {
+  return Builder(*module).makeBrOn(BrOnOp(op), name, ref, Type(castType), desc);
+}
 BinaryenExpressionRef BinaryenStructNew(BinaryenModuleRef module,
                                         BinaryenExpressionRef* operands,
                                         BinaryenIndex numOperands,
                                         BinaryenHeapType type) {
-  std::vector<Expression*> args;
-  for (BinaryenIndex i = 0; i < numOperands; i++) {
-    args.push_back((Expression*)operands[i]);
-  }
-  return static_cast<Expression*>(
-    Builder(*(Module*)module).makeStructNew(HeapType(type), args));
+  return BinaryenStructNewDesc(module, operands, numOperands, type, nullptr);
+}
+BinaryenExpressionRef BinaryenStructNewDesc(BinaryenModuleRef module,
+                                            BinaryenExpressionRef* operands,
+                                            BinaryenIndex numOperands,
+                                            BinaryenHeapType type,
+                                            BinaryenExpressionRef desc) {
+  return Builder(*module).makeStructNew(
+    HeapType(type), std::span(operands, numOperands), desc);
 }
 BinaryenExpressionRef BinaryenStructGet(BinaryenModuleRef module,
                                         BinaryenIndex index,
@@ -1927,6 +2125,24 @@ BinaryenExpressionRef BinaryenStructSet(BinaryenModuleRef module,
     Builder(*(Module*)module)
       .makeStructSet(
         index, (Expression*)ref, (Expression*)value, MemoryOrder::Unordered));
+}
+BinaryenExpressionRef BinaryenStructRMW(BinaryenModuleRef module,
+                                        BinaryenOp op,
+                                        BinaryenIndex index,
+                                        BinaryenExpressionRef ref,
+                                        BinaryenExpressionRef value,
+                                        BinaryenMemoryOrder order) {
+  return Builder(*module).makeStructRMW(
+    AtomicRMWOp(op), index, ref, value, MemoryOrder(order));
+}
+BinaryenExpressionRef BinaryenStructCmpxchg(BinaryenModuleRef module,
+                                            BinaryenIndex index,
+                                            BinaryenExpressionRef ref,
+                                            BinaryenExpressionRef expected,
+                                            BinaryenExpressionRef replacement,
+                                            BinaryenMemoryOrder order) {
+  return Builder(*module).makeStructCmpxchg(
+    index, ref, expected, replacement, MemoryOrder(order));
 }
 BinaryenExpressionRef BinaryenStructWait(BinaryenModuleRef module,
                                          BinaryenExpressionRef ref,
@@ -2015,6 +2231,27 @@ BinaryenExpressionRef BinaryenArraySet(BinaryenModuleRef module,
                                                   (Expression*)value,
                                                   MemoryOrder::Unordered));
 }
+BinaryenExpressionRef BinaryenArrayLoad(BinaryenModuleRef module,
+                                        uint32_t bytes,
+                                        bool signed_,
+                                        uint32_t offset,
+                                        uint32_t align,
+                                        BinaryenExpressionRef ref,
+                                        BinaryenExpressionRef index,
+                                        BinaryenType type) {
+  return Builder(*module).makeArrayLoad(
+    bytes, signed_, offset, align, ref, index, Type(type));
+}
+BinaryenExpressionRef BinaryenArrayStore(BinaryenModuleRef module,
+                                         uint32_t bytes,
+                                         uint32_t offset,
+                                         uint32_t align,
+                                         BinaryenExpressionRef ref,
+                                         BinaryenExpressionRef index,
+                                         BinaryenExpressionRef value) {
+  return Builder(*module).makeArrayStore(
+    bytes, offset, align, ref, index, value);
+}
 BinaryenExpressionRef BinaryenArrayLen(BinaryenModuleRef module,
                                        BinaryenExpressionRef ref) {
   return static_cast<Expression*>(
@@ -2070,6 +2307,24 @@ BinaryenExpressionRef BinaryenArrayInitElem(BinaryenModuleRef module,
                                                        (Expression*)offset,
                                                        (Expression*)size));
 }
+BinaryenExpressionRef BinaryenArrayRMW(BinaryenModuleRef module,
+                                       BinaryenOp op,
+                                       BinaryenExpressionRef ref,
+                                       BinaryenExpressionRef index,
+                                       BinaryenExpressionRef value,
+                                       BinaryenMemoryOrder order) {
+  return Builder(*module).makeArrayRMW(
+    AtomicRMWOp(op), ref, index, value, MemoryOrder(order));
+}
+BinaryenExpressionRef BinaryenArrayCmpxchg(BinaryenModuleRef module,
+                                           BinaryenExpressionRef ref,
+                                           BinaryenExpressionRef index,
+                                           BinaryenExpressionRef expected,
+                                           BinaryenExpressionRef replacement,
+                                           BinaryenMemoryOrder order) {
+  return Builder(*module).makeArrayCmpxchg(
+    ref, index, expected, replacement, MemoryOrder(order));
+}
 BinaryenExpressionRef BinaryenStringNew(BinaryenModuleRef module,
                                         BinaryenOp op,
                                         BinaryenExpressionRef ptr,
@@ -2079,14 +2334,28 @@ BinaryenExpressionRef BinaryenStringNew(BinaryenModuleRef module,
   return static_cast<Expression*>(builder.makeStringNew(
     StringNewOp(op), (Expression*)ptr, (Expression*)start, (Expression*)end));
 }
+static Name stringFromWTF8(const char* str) {
+  assert(str);
+  std::stringstream wtf16;
+  [[maybe_unused]] bool valid = String::convertWTF8ToWTF16(wtf16, str);
+  assert(valid);
+  return wtf16.view();
+}
+
+static Name stringFromWTF16(const char* data, BinaryenIndex byteLength) {
+  assert(byteLength % 2 == 0);
+  assert(data || !byteLength);
+  return std::string_view(data ? data : "", byteLength);
+}
+
 BinaryenExpressionRef BinaryenStringConst(BinaryenModuleRef module,
                                           const char* name) {
-  // Re-encode from WTF-8 to WTF-16.
-  std::stringstream wtf16;
-  [[maybe_unused]] bool valid = String::convertWTF8ToWTF16(wtf16, name);
-  assert(valid);
-  return static_cast<Expression*>(
-    Builder(*(Module*)module).makeStringConst(wtf16.view()));
+  return Builder(*module).makeStringConst(stringFromWTF8(name));
+}
+BinaryenExpressionRef BinaryenStringConstWTF16(BinaryenModuleRef module,
+                                               const char* data,
+                                               BinaryenIndex byteLength) {
+  return Builder(*module).makeStringConst(stringFromWTF16(data, byteLength));
 }
 BinaryenExpressionRef BinaryenStringMeasure(BinaryenModuleRef module,
                                             BinaryenOp op,
@@ -2121,6 +2390,10 @@ BinaryenExpressionRef BinaryenStringEq(BinaryenModuleRef module,
     Builder(*(Module*)module)
       .makeStringEq(StringEqOp(op), (Expression*)left, (Expression*)right));
 }
+BinaryenExpressionRef BinaryenStringTest(BinaryenModuleRef module,
+                                         BinaryenExpressionRef ref) {
+  return Builder(*module).makeStringTest(ref);
+}
 BinaryenExpressionRef BinaryenStringWTF16Get(BinaryenModuleRef module,
                                              BinaryenExpressionRef ref,
                                              BinaryenExpressionRef pos) {
@@ -2136,6 +2409,99 @@ BinaryenExpressionRef BinaryenStringSliceWTF(BinaryenModuleRef module,
                                     .makeStringSliceWTF((Expression*)ref,
                                                         (Expression*)start,
                                                         (Expression*)end));
+}
+
+BinaryenExpressionRef BinaryenContNew(BinaryenModuleRef module,
+                                      BinaryenHeapType type,
+                                      BinaryenExpressionRef func) {
+  return Builder(*module).makeContNew(HeapType(type), func);
+}
+BinaryenExpressionRef BinaryenContBind(BinaryenModuleRef module,
+                                       BinaryenHeapType type,
+                                       BinaryenExpressionRef cont,
+                                       BinaryenExpressionRef* operands,
+                                       BinaryenIndex numOperands) {
+  return Builder(*module).makeContBind(
+    HeapType(type), std::span(operands, numOperands), cont);
+}
+BinaryenExpressionRef BinaryenSuspend(BinaryenModuleRef module,
+                                      const char* tag,
+                                      BinaryenExpressionRef* operands,
+                                      BinaryenIndex numOperands) {
+  std::vector<Expression*> args;
+  if (numOperands) {
+    args.assign(operands, operands + numOperands);
+  }
+  return Builder(*module).makeSuspend(tag, args);
+}
+static void getResumeHandlers(const char** handlerTags,
+                              const char** handlerBlocks,
+                              BinaryenType* sentTypes,
+                              BinaryenIndex numHandlers,
+                              std::vector<Name>& tags,
+                              std::vector<Name>& blocks,
+                              std::vector<Type>& types) {
+  tags.reserve(numHandlers);
+  blocks.reserve(numHandlers);
+  types.reserve(numHandlers);
+  for (Index i = 0; i < numHandlers; ++i) {
+    tags.emplace_back(handlerTags[i]);
+    blocks.push_back(handlerBlocks[i] ? Name(handlerBlocks[i]) : Name());
+    types.emplace_back(sentTypes[i]);
+  }
+}
+BinaryenExpressionRef BinaryenResume(BinaryenModuleRef module,
+                                     BinaryenHeapType type,
+                                     BinaryenExpressionRef cont,
+                                     BinaryenExpressionRef* operands,
+                                     BinaryenIndex numOperands,
+                                     const char** handlerTags,
+                                     const char** handlerBlocks,
+                                     BinaryenType* sentTypes,
+                                     BinaryenIndex numHandlers) {
+  ExpressionList args(module->allocator);
+  args.set(std::span(operands, numOperands));
+  std::vector<Name> tags, blocks;
+  std::vector<Type> types;
+  getResumeHandlers(
+    handlerTags, handlerBlocks, sentTypes, numHandlers, tags, blocks, types);
+  return Builder(*module).makeResume(
+    tags, blocks, types, std::move(args), cont, HeapType(type));
+}
+BinaryenExpressionRef BinaryenResumeThrow(BinaryenModuleRef module,
+                                          const char* tag,
+                                          BinaryenHeapType type,
+                                          BinaryenExpressionRef cont,
+                                          BinaryenExpressionRef* operands,
+                                          BinaryenIndex numOperands,
+                                          const char** handlerTags,
+                                          const char** handlerBlocks,
+                                          BinaryenType* sentTypes,
+                                          BinaryenIndex numHandlers) {
+  ExpressionList args(module->allocator);
+  args.set(std::span(operands, numOperands));
+  std::vector<Name> tags, blocks;
+  std::vector<Type> types;
+  getResumeHandlers(
+    handlerTags, handlerBlocks, sentTypes, numHandlers, tags, blocks, types);
+  return Builder(*module).makeResumeThrow(tag ? Name(tag) : Name(),
+                                          tags,
+                                          blocks,
+                                          types,
+                                          std::move(args),
+                                          cont,
+                                          HeapType(type));
+}
+BinaryenExpressionRef BinaryenStackSwitch(BinaryenModuleRef module,
+                                          const char* tag,
+                                          BinaryenHeapType type,
+                                          BinaryenExpressionRef cont,
+                                          BinaryenExpressionRef* operands,
+                                          BinaryenIndex numOperands) {
+  ExpressionList args(module->allocator);
+  args.set(std::span(operands, numOperands));
+  return Builder(*module).makeStackSwitch(
+    tag, std::move(args), cont, HeapType(type));
 }
 
 // Expression utility
@@ -2483,6 +2849,15 @@ void BinaryenCallSetReturn(BinaryenExpressionRef expr, bool isReturn) {
   static_cast<Call*>(expression)->isReturn = isReturn != 0;
 }
 // CallIndirect
+BinaryenHeapType BinaryenCallIndirectGetHeapType(BinaryenExpressionRef expr) {
+  return expr->cast<CallIndirect>()->heapType.getID();
+}
+void BinaryenCallIndirectSetHeapType(BinaryenExpressionRef expr,
+                                     BinaryenHeapType heapType) {
+  auto* call = expr->cast<CallIndirect>();
+  call->heapType = HeapType(heapType);
+  call->finalize();
+}
 BinaryenExpressionRef
 BinaryenCallIndirectGetTarget(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -2779,6 +3154,137 @@ void BinaryenTableGrowSetDelta(BinaryenExpressionRef expr,
   assert(deltaExpr);
   static_cast<TableGrow*>(expression)->delta = (Expression*)deltaExpr;
 }
+// TableFill
+const char* BinaryenTableFillGetTable(BinaryenExpressionRef expr) {
+  return expr->cast<TableFill>()->table.str.data();
+}
+void BinaryenTableFillSetTable(BinaryenExpressionRef expr, const char* table) {
+  assert(table);
+  expr->cast<TableFill>()->table = table;
+}
+BinaryenExpressionRef BinaryenTableFillGetDest(BinaryenExpressionRef expr) {
+  return expr->cast<TableFill>()->dest;
+}
+void BinaryenTableFillSetDest(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef dest) {
+  assert(dest);
+  expr->cast<TableFill>()->dest = dest;
+}
+BinaryenExpressionRef BinaryenTableFillGetValue(BinaryenExpressionRef expr) {
+  return expr->cast<TableFill>()->value;
+}
+void BinaryenTableFillSetValue(BinaryenExpressionRef expr,
+                               BinaryenExpressionRef value) {
+  assert(value);
+  expr->cast<TableFill>()->value = value;
+}
+BinaryenExpressionRef BinaryenTableFillGetSize(BinaryenExpressionRef expr) {
+  return expr->cast<TableFill>()->size;
+}
+void BinaryenTableFillSetSize(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef size) {
+  assert(size);
+  expr->cast<TableFill>()->size = size;
+}
+// TableCopy
+const char* BinaryenTableCopyGetDestTable(BinaryenExpressionRef expr) {
+  return expr->cast<TableCopy>()->destTable.str.data();
+}
+void BinaryenTableCopySetDestTable(BinaryenExpressionRef expr,
+                                   const char* destTable) {
+  assert(destTable);
+  expr->cast<TableCopy>()->destTable = destTable;
+}
+const char* BinaryenTableCopyGetSourceTable(BinaryenExpressionRef expr) {
+  return expr->cast<TableCopy>()->sourceTable.str.data();
+}
+void BinaryenTableCopySetSourceTable(BinaryenExpressionRef expr,
+                                     const char* sourceTable) {
+  assert(sourceTable);
+  expr->cast<TableCopy>()->sourceTable = sourceTable;
+}
+BinaryenExpressionRef BinaryenTableCopyGetDest(BinaryenExpressionRef expr) {
+  return expr->cast<TableCopy>()->dest;
+}
+void BinaryenTableCopySetDest(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef dest) {
+  assert(dest);
+  expr->cast<TableCopy>()->dest = dest;
+}
+BinaryenExpressionRef BinaryenTableCopyGetSource(BinaryenExpressionRef expr) {
+  return expr->cast<TableCopy>()->source;
+}
+void BinaryenTableCopySetSource(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef source) {
+  assert(source);
+  expr->cast<TableCopy>()->source = source;
+}
+BinaryenExpressionRef BinaryenTableCopyGetSize(BinaryenExpressionRef expr) {
+  return expr->cast<TableCopy>()->size;
+}
+void BinaryenTableCopySetSize(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef size) {
+  assert(size);
+  expr->cast<TableCopy>()->size = size;
+}
+// TableInit
+const char* BinaryenTableInitGetSegment(BinaryenExpressionRef expr) {
+  return expr->cast<TableInit>()->segment.str.data();
+}
+void BinaryenTableInitSetSegment(BinaryenExpressionRef expr,
+                                 const char* segment) {
+  assert(segment);
+  expr->cast<TableInit>()->segment = segment;
+}
+const char* BinaryenTableInitGetTable(BinaryenExpressionRef expr) {
+  return expr->cast<TableInit>()->table.str.data();
+}
+void BinaryenTableInitSetTable(BinaryenExpressionRef expr, const char* table) {
+  assert(table);
+  expr->cast<TableInit>()->table = table;
+}
+BinaryenExpressionRef BinaryenTableInitGetDest(BinaryenExpressionRef expr) {
+  return expr->cast<TableInit>()->dest;
+}
+void BinaryenTableInitSetDest(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef dest) {
+  assert(dest);
+  expr->cast<TableInit>()->dest = dest;
+}
+BinaryenExpressionRef BinaryenTableInitGetOffset(BinaryenExpressionRef expr) {
+  return expr->cast<TableInit>()->offset;
+}
+void BinaryenTableInitSetOffset(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef offset) {
+  assert(offset);
+  expr->cast<TableInit>()->offset = offset;
+}
+BinaryenExpressionRef BinaryenTableInitGetSize(BinaryenExpressionRef expr) {
+  return expr->cast<TableInit>()->size;
+}
+void BinaryenTableInitSetSize(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef size) {
+  assert(size);
+  expr->cast<TableInit>()->size = size;
+}
+// ElemDrop
+const char* BinaryenElemDropGetSegment(BinaryenExpressionRef expr) {
+  return expr->cast<ElemDrop>()->segment.str.data();
+}
+void BinaryenElemDropSetSegment(BinaryenExpressionRef expr,
+                                const char* segment) {
+  assert(segment);
+  expr->cast<ElemDrop>()->segment = segment;
+}
+// MemorySize
+const char* BinaryenMemorySizeGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemorySize>()->memory.str.data();
+}
+void BinaryenMemorySizeSetMemory(BinaryenExpressionRef expr,
+                                 const char* memory) {
+  assert(memory);
+  expr->cast<MemorySize>()->memory = memory;
+}
 // MemoryGrow
 BinaryenExpressionRef BinaryenMemoryGrowGetDelta(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -2791,6 +3297,14 @@ void BinaryenMemoryGrowSetDelta(BinaryenExpressionRef expr,
   assert(expression->is<MemoryGrow>());
   assert(deltaExpr);
   static_cast<MemoryGrow*>(expression)->delta = (Expression*)deltaExpr;
+}
+const char* BinaryenMemoryGrowGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemoryGrow>()->memory.str.data();
+}
+void BinaryenMemoryGrowSetMemory(BinaryenExpressionRef expr,
+                                 const char* memory) {
+  assert(memory);
+  expr->cast<MemoryGrow>()->memory = memory;
 }
 // Load
 bool BinaryenLoadIsAtomic(BinaryenExpressionRef expr) {
@@ -2850,6 +3364,12 @@ void BinaryenLoadSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
   assert(expression->is<Load>());
   static_cast<Load*>(expression)->offset = offset;
 }
+uint64_t BinaryenLoadGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<Load>()->offset.addr;
+}
+void BinaryenLoadSetOffset64(BinaryenExpressionRef expr, uint64_t offset) {
+  expr->cast<Load>()->offset = offset;
+}
 uint32_t BinaryenLoadGetAlign(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<Load>());
@@ -2871,6 +3391,13 @@ void BinaryenLoadSetPtr(BinaryenExpressionRef expr,
   assert(expression->is<Load>());
   assert(ptrExpr);
   static_cast<Load*>(expression)->ptr = (Expression*)ptrExpr;
+}
+const char* BinaryenLoadGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<Load>()->memory.str.data();
+}
+void BinaryenLoadSetMemory(BinaryenExpressionRef expr, const char* memory) {
+  assert(memory);
+  expr->cast<Load>()->memory = memory;
 }
 // Store
 bool BinaryenStoreIsAtomic(BinaryenExpressionRef expr) {
@@ -2919,6 +3446,12 @@ void BinaryenStoreSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
   assert(expression->is<Store>());
   static_cast<Store*>(expression)->offset = offset;
 }
+uint64_t BinaryenStoreGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<Store>()->offset.addr;
+}
+void BinaryenStoreSetOffset64(BinaryenExpressionRef expr, uint64_t offset) {
+  expr->cast<Store>()->offset = offset;
+}
 uint32_t BinaryenStoreGetAlign(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<Store>());
@@ -2963,6 +3496,13 @@ void BinaryenStoreSetValueType(BinaryenExpressionRef expr,
   auto* expression = (Expression*)expr;
   assert(expression->is<Store>());
   static_cast<Store*>(expression)->valueType = Type(valueType);
+}
+const char* BinaryenStoreGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<Store>()->memory.str.data();
+}
+void BinaryenStoreSetMemory(BinaryenExpressionRef expr, const char* memory) {
+  assert(memory);
+  expr->cast<Store>()->memory = memory;
 }
 // Const
 int32_t BinaryenConstGetValueI32(BinaryenExpressionRef expr) {
@@ -3268,6 +3808,12 @@ void BinaryenAtomicRMWSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
   assert(expression->is<AtomicRMW>());
   static_cast<AtomicRMW*>(expression)->offset = offset;
 }
+uint64_t BinaryenAtomicRMWGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicRMW>()->offset.addr;
+}
+void BinaryenAtomicRMWSetOffset64(BinaryenExpressionRef expr, uint64_t offset) {
+  expr->cast<AtomicRMW>()->offset = offset;
+}
 BinaryenExpressionRef BinaryenAtomicRMWGetPtr(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<AtomicRMW>());
@@ -3307,6 +3853,14 @@ void BinaryenAtomicRMWSetMemoryOrder(BinaryenExpressionRef expr,
   assert(expression->is<AtomicRMW>());
   static_cast<AtomicRMW*>(expression)->order = static_cast<MemoryOrder>(order);
 }
+const char* BinaryenAtomicRMWGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicRMW>()->memory.str.data();
+}
+void BinaryenAtomicRMWSetMemory(BinaryenExpressionRef expr,
+                                const char* memory) {
+  assert(memory);
+  expr->cast<AtomicRMW>()->memory = memory;
+}
 // AtomicCmpxchg
 uint32_t BinaryenAtomicCmpxchgGetBytes(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3328,6 +3882,13 @@ void BinaryenAtomicCmpxchgSetOffset(BinaryenExpressionRef expr,
   auto* expression = (Expression*)expr;
   assert(expression->is<AtomicCmpxchg>());
   static_cast<AtomicCmpxchg*>(expression)->offset = offset;
+}
+uint64_t BinaryenAtomicCmpxchgGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicCmpxchg>()->offset.addr;
+}
+void BinaryenAtomicCmpxchgSetOffset64(BinaryenExpressionRef expr,
+                                      uint64_t offset) {
+  expr->cast<AtomicCmpxchg>()->offset = offset;
 }
 BinaryenExpressionRef BinaryenAtomicCmpxchgGetPtr(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3384,7 +3945,28 @@ void BinaryenAtomicCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
   static_cast<AtomicCmpxchg*>(expression)->order =
     static_cast<MemoryOrder>(order);
 }
+const char* BinaryenAtomicCmpxchgGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicCmpxchg>()->memory.str.data();
+}
+void BinaryenAtomicCmpxchgSetMemory(BinaryenExpressionRef expr,
+                                    const char* memory) {
+  assert(memory);
+  expr->cast<AtomicCmpxchg>()->memory = memory;
+}
 // AtomicWait
+uint32_t BinaryenAtomicWaitGetOffset(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicWait>()->offset.addr;
+}
+void BinaryenAtomicWaitSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
+  expr->cast<AtomicWait>()->offset = offset;
+}
+uint64_t BinaryenAtomicWaitGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicWait>()->offset.addr;
+}
+void BinaryenAtomicWaitSetOffset64(BinaryenExpressionRef expr,
+                                   uint64_t offset) {
+  expr->cast<AtomicWait>()->offset = offset;
+}
 BinaryenExpressionRef BinaryenAtomicWaitGetPtr(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<AtomicWait>());
@@ -3433,7 +4015,29 @@ void BinaryenAtomicWaitSetExpectedType(BinaryenExpressionRef expr,
   assert(expression->is<AtomicWait>());
   static_cast<AtomicWait*>(expression)->expectedType = Type(expectedType);
 }
+const char* BinaryenAtomicWaitGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicWait>()->memory.str.data();
+}
+void BinaryenAtomicWaitSetMemory(BinaryenExpressionRef expr,
+                                 const char* memory) {
+  assert(memory);
+  expr->cast<AtomicWait>()->memory = memory;
+}
 // AtomicNotify
+uint32_t BinaryenAtomicNotifyGetOffset(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicNotify>()->offset.addr;
+}
+void BinaryenAtomicNotifySetOffset(BinaryenExpressionRef expr,
+                                   uint32_t offset) {
+  expr->cast<AtomicNotify>()->offset = offset;
+}
+uint64_t BinaryenAtomicNotifyGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicNotify>()->offset.addr;
+}
+void BinaryenAtomicNotifySetOffset64(BinaryenExpressionRef expr,
+                                     uint64_t offset) {
+  expr->cast<AtomicNotify>()->offset = offset;
+}
 BinaryenExpressionRef BinaryenAtomicNotifyGetPtr(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<AtomicNotify>());
@@ -3459,6 +4063,14 @@ void BinaryenAtomicNotifySetNotifyCount(BinaryenExpressionRef expr,
   assert(notifyCountExpr);
   static_cast<AtomicNotify*>(expression)->notifyCount =
     (Expression*)notifyCountExpr;
+}
+const char* BinaryenAtomicNotifyGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<AtomicNotify>()->memory.str.data();
+}
+void BinaryenAtomicNotifySetMemory(BinaryenExpressionRef expr,
+                                   const char* memory) {
+  assert(memory);
+  expr->cast<AtomicNotify>()->memory = memory;
 }
 // AtomicFence
 BinaryenMemoryOrder BinaryenAtomicFenceGetOrder(BinaryenExpressionRef expr) {
@@ -3694,6 +4306,12 @@ void BinaryenSIMDLoadSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
   assert(expression->is<SIMDLoad>());
   static_cast<SIMDLoad*>(expression)->offset = offset;
 }
+uint64_t BinaryenSIMDLoadGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<SIMDLoad>()->offset.addr;
+}
+void BinaryenSIMDLoadSetOffset64(BinaryenExpressionRef expr, uint64_t offset) {
+  expr->cast<SIMDLoad>()->offset = offset;
+}
 uint32_t BinaryenSIMDLoadGetAlign(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<SIMDLoad>());
@@ -3716,6 +4334,13 @@ void BinaryenSIMDLoadSetPtr(BinaryenExpressionRef expr,
   assert(ptrExpr);
   static_cast<SIMDLoad*>(expression)->ptr = (Expression*)ptrExpr;
 }
+const char* BinaryenSIMDLoadGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<SIMDLoad>()->memory.str.data();
+}
+void BinaryenSIMDLoadSetMemory(BinaryenExpressionRef expr, const char* memory) {
+  assert(memory);
+  expr->cast<SIMDLoad>()->memory = memory;
+}
 // SIMDLoadStoreLane
 BinaryenOp BinaryenSIMDLoadStoreLaneGetOp(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3737,6 +4362,13 @@ void BinaryenSIMDLoadStoreLaneSetOffset(BinaryenExpressionRef expr,
   auto* expression = (Expression*)expr;
   assert(expression->is<SIMDLoadStoreLane>());
   static_cast<SIMDLoadStoreLane*>(expression)->offset = offset;
+}
+uint64_t BinaryenSIMDLoadStoreLaneGetOffset64(BinaryenExpressionRef expr) {
+  return expr->cast<SIMDLoadStoreLane>()->offset.addr;
+}
+void BinaryenSIMDLoadStoreLaneSetOffset64(BinaryenExpressionRef expr,
+                                          uint64_t offset) {
+  expr->cast<SIMDLoadStoreLane>()->offset = offset;
 }
 uint32_t BinaryenSIMDLoadStoreLaneGetAlign(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3791,6 +4423,14 @@ bool BinaryenSIMDLoadStoreLaneIsStore(BinaryenExpressionRef expr) {
   assert(expression->is<SIMDLoadStoreLane>());
   return static_cast<SIMDLoadStoreLane*>(expression)->isStore();
 }
+const char* BinaryenSIMDLoadStoreLaneGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<SIMDLoadStoreLane>()->memory.str.data();
+}
+void BinaryenSIMDLoadStoreLaneSetMemory(BinaryenExpressionRef expr,
+                                        const char* memory) {
+  assert(memory);
+  expr->cast<SIMDLoadStoreLane>()->memory = memory;
+}
 // MemoryInit
 const char* BinaryenMemoryInitGetSegment(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3838,6 +4478,14 @@ void BinaryenMemoryInitSetSize(BinaryenExpressionRef expr,
   assert(expression->is<MemoryInit>());
   assert(sizeExpr);
   static_cast<MemoryInit*>(expression)->size = (Expression*)sizeExpr;
+}
+const char* BinaryenMemoryInitGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemoryInit>()->memory.str.data();
+}
+void BinaryenMemoryInitSetMemory(BinaryenExpressionRef expr,
+                                 const char* memory) {
+  assert(memory);
+  expr->cast<MemoryInit>()->memory = memory;
 }
 // DataDrop
 const char* BinaryenDataDropGetSegment(BinaryenExpressionRef expr) {
@@ -3888,6 +4536,22 @@ void BinaryenMemoryCopySetSize(BinaryenExpressionRef expr,
   assert(sizeExpr);
   static_cast<MemoryCopy*>(expression)->size = (Expression*)sizeExpr;
 }
+const char* BinaryenMemoryCopyGetDestMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemoryCopy>()->destMemory.str.data();
+}
+void BinaryenMemoryCopySetDestMemory(BinaryenExpressionRef expr,
+                                     const char* destMemory) {
+  assert(destMemory);
+  expr->cast<MemoryCopy>()->destMemory = destMemory;
+}
+const char* BinaryenMemoryCopyGetSourceMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemoryCopy>()->sourceMemory.str.data();
+}
+void BinaryenMemoryCopySetSourceMemory(BinaryenExpressionRef expr,
+                                       const char* sourceMemory) {
+  assert(sourceMemory);
+  expr->cast<MemoryCopy>()->sourceMemory = sourceMemory;
+}
 // MemoryFill
 BinaryenExpressionRef BinaryenMemoryFillGetDest(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -3924,6 +4588,14 @@ void BinaryenMemoryFillSetSize(BinaryenExpressionRef expr,
   assert(expression->is<MemoryFill>());
   assert(sizeExpr);
   static_cast<MemoryFill*>(expression)->size = (Expression*)sizeExpr;
+}
+const char* BinaryenMemoryFillGetMemory(BinaryenExpressionRef expr) {
+  return expr->cast<MemoryFill>()->memory.str.data();
+}
+void BinaryenMemoryFillSetMemory(BinaryenExpressionRef expr,
+                                 const char* memory) {
+  assert(memory);
+  expr->cast<MemoryFill>()->memory = memory;
 }
 // RefIsNull
 BinaryenExpressionRef BinaryenRefIsNullGetValue(BinaryenExpressionRef expr) {
@@ -4549,6 +5221,22 @@ void BinaryenRefCastSetRef(BinaryenExpressionRef expr,
   assert(refExpr);
   static_cast<RefCast*>(expression)->ref = (Expression*)refExpr;
 }
+BinaryenExpressionRef BinaryenRefCastGetDesc(BinaryenExpressionRef expr) {
+  return expr->cast<RefCast>()->desc;
+}
+void BinaryenRefCastSetDesc(BinaryenExpressionRef expr,
+                            BinaryenExpressionRef desc) {
+  expr->cast<RefCast>()->desc = desc;
+}
+// RefGetDesc
+BinaryenExpressionRef BinaryenRefGetDescGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<RefGetDesc>()->ref;
+}
+void BinaryenRefGetDescSetRef(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<RefGetDesc>()->ref = ref;
+}
 // BrOn
 BinaryenOp BinaryenBrOnGetOp(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -4582,6 +5270,13 @@ void BinaryenBrOnSetRef(BinaryenExpressionRef expr,
   assert(expression->is<BrOn>());
   assert(refExpr);
   static_cast<BrOn*>(expression)->ref = (Expression*)refExpr;
+}
+BinaryenExpressionRef BinaryenBrOnGetDesc(BinaryenExpressionRef expr) {
+  return expr->cast<BrOn>()->desc;
+}
+void BinaryenBrOnSetDesc(BinaryenExpressionRef expr,
+                         BinaryenExpressionRef desc) {
+  expr->cast<BrOn>()->desc = desc;
 }
 BinaryenType BinaryenBrOnGetCastType(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -4644,7 +5339,22 @@ BinaryenStructNewRemoveOperandAt(BinaryenExpressionRef expr,
   assert(expression->is<StructNew>());
   return static_cast<StructNew*>(expression)->operands.removeAt(index);
 }
+BinaryenExpressionRef BinaryenStructNewGetDesc(BinaryenExpressionRef expr) {
+  return expr->cast<StructNew>()->desc;
+}
+void BinaryenStructNewSetDesc(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef desc) {
+  expr->cast<StructNew>()->desc = desc;
+}
 // StructGet
+BinaryenMemoryOrder
+BinaryenStructGetGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<StructGet>()->order);
+}
+void BinaryenStructGetSetMemoryOrder(BinaryenExpressionRef expr,
+                                     BinaryenMemoryOrder order) {
+  expr->cast<StructGet>()->order = MemoryOrder(order);
+}
 BinaryenIndex BinaryenStructGetGetIndex(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<StructGet>());
@@ -4679,6 +5389,14 @@ void BinaryenStructGetSetSigned(BinaryenExpressionRef expr, bool signed_) {
   static_cast<StructGet*>(expression)->signed_ = signed_;
 }
 // StructSet
+BinaryenMemoryOrder
+BinaryenStructSetGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<StructSet>()->order);
+}
+void BinaryenStructSetSetMemoryOrder(BinaryenExpressionRef expr,
+                                     BinaryenMemoryOrder order) {
+  expr->cast<StructSet>()->order = MemoryOrder(order);
+}
 BinaryenIndex BinaryenStructSetGetIndex(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<StructSet>());
@@ -4715,6 +5433,86 @@ void BinaryenStructSetSetValue(BinaryenExpressionRef expr,
   static_cast<StructSet*>(expression)->value = (Expression*)valueExpr;
 }
 
+// StructRMW
+BinaryenOp BinaryenStructRMWGetOp(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenOp>(expr->cast<StructRMW>()->op);
+}
+void BinaryenStructRMWSetOp(BinaryenExpressionRef expr, BinaryenOp op) {
+  expr->cast<StructRMW>()->op = AtomicRMWOp(op);
+}
+BinaryenMemoryOrder
+BinaryenStructRMWGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<StructRMW>()->order);
+}
+void BinaryenStructRMWSetMemoryOrder(BinaryenExpressionRef expr,
+                                     BinaryenMemoryOrder order) {
+  expr->cast<StructRMW>()->order = MemoryOrder(order);
+}
+BinaryenIndex BinaryenStructRMWGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<StructRMW>()->index;
+}
+void BinaryenStructRMWSetIndex(BinaryenExpressionRef expr,
+                               BinaryenIndex index) {
+  expr->cast<StructRMW>()->index = index;
+}
+BinaryenExpressionRef BinaryenStructRMWGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<StructRMW>()->ref;
+}
+void BinaryenStructRMWSetRef(BinaryenExpressionRef expr,
+                             BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<StructRMW>()->ref = ref;
+}
+BinaryenExpressionRef BinaryenStructRMWGetValue(BinaryenExpressionRef expr) {
+  return expr->cast<StructRMW>()->value;
+}
+void BinaryenStructRMWSetValue(BinaryenExpressionRef expr,
+                               BinaryenExpressionRef value) {
+  assert(value);
+  expr->cast<StructRMW>()->value = value;
+}
+// StructCmpxchg
+BinaryenMemoryOrder
+BinaryenStructCmpxchgGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<StructCmpxchg>()->order);
+}
+void BinaryenStructCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
+                                         BinaryenMemoryOrder order) {
+  expr->cast<StructCmpxchg>()->order = MemoryOrder(order);
+}
+BinaryenIndex BinaryenStructCmpxchgGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<StructCmpxchg>()->index;
+}
+void BinaryenStructCmpxchgSetIndex(BinaryenExpressionRef expr,
+                                   BinaryenIndex index) {
+  expr->cast<StructCmpxchg>()->index = index;
+}
+BinaryenExpressionRef BinaryenStructCmpxchgGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<StructCmpxchg>()->ref;
+}
+void BinaryenStructCmpxchgSetRef(BinaryenExpressionRef expr,
+                                 BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<StructCmpxchg>()->ref = ref;
+}
+BinaryenExpressionRef
+BinaryenStructCmpxchgGetExpected(BinaryenExpressionRef expr) {
+  return expr->cast<StructCmpxchg>()->expected;
+}
+void BinaryenStructCmpxchgSetExpected(BinaryenExpressionRef expr,
+                                      BinaryenExpressionRef expected) {
+  assert(expected);
+  expr->cast<StructCmpxchg>()->expected = expected;
+}
+BinaryenExpressionRef
+BinaryenStructCmpxchgGetReplacement(BinaryenExpressionRef expr) {
+  return expr->cast<StructCmpxchg>()->replacement;
+}
+void BinaryenStructCmpxchgSetReplacement(BinaryenExpressionRef expr,
+                                         BinaryenExpressionRef replacement) {
+  assert(replacement);
+  expr->cast<StructCmpxchg>()->replacement = replacement;
+}
 // StructWait
 
 BinaryenExpressionRef BinaryenStructWaitGetRef(BinaryenExpressionRef expr) {
@@ -4970,6 +5768,13 @@ void BinaryenArrayNewElemSetSize(BinaryenExpressionRef expr,
   static_cast<ArrayNewElem*>(expression)->size = size;
 }
 // ArrayGet
+BinaryenMemoryOrder BinaryenArrayGetGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<ArrayGet>()->order);
+}
+void BinaryenArrayGetSetMemoryOrder(BinaryenExpressionRef expr,
+                                    BinaryenMemoryOrder order) {
+  expr->cast<ArrayGet>()->order = MemoryOrder(order);
+}
 BinaryenExpressionRef BinaryenArrayGetGetRef(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<ArrayGet>());
@@ -5005,6 +5810,13 @@ void BinaryenArrayGetSetSigned(BinaryenExpressionRef expr, bool signed_) {
   static_cast<ArrayGet*>(expression)->signed_ = signed_;
 }
 // ArraySet
+BinaryenMemoryOrder BinaryenArraySetGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<ArraySet>()->order);
+}
+void BinaryenArraySetSetMemoryOrder(BinaryenExpressionRef expr,
+                                    BinaryenMemoryOrder order) {
+  expr->cast<ArraySet>()->order = MemoryOrder(order);
+}
 BinaryenExpressionRef BinaryenArraySetGetRef(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
   assert(expression->is<ArraySet>());
@@ -5040,6 +5852,90 @@ void BinaryenArraySetSetValue(BinaryenExpressionRef expr,
   assert(expression->is<ArraySet>());
   assert(valueExpr);
   static_cast<ArraySet*>(expression)->value = (Expression*)valueExpr;
+}
+// ArrayLoad
+uint32_t BinaryenArrayLoadGetBytes(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->bytes;
+}
+void BinaryenArrayLoadSetBytes(BinaryenExpressionRef expr, uint32_t bytes) {
+  expr->cast<ArrayLoad>()->bytes = bytes;
+}
+bool BinaryenArrayLoadIsSigned(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->signed_;
+}
+void BinaryenArrayLoadSetSigned(BinaryenExpressionRef expr, bool signed_) {
+  expr->cast<ArrayLoad>()->signed_ = signed_;
+}
+uint32_t BinaryenArrayLoadGetOffset(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->offset.addr;
+}
+void BinaryenArrayLoadSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
+  expr->cast<ArrayLoad>()->offset = offset;
+}
+uint32_t BinaryenArrayLoadGetAlign(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->align.addr;
+}
+void BinaryenArrayLoadSetAlign(BinaryenExpressionRef expr, uint32_t align) {
+  expr->cast<ArrayLoad>()->align = align;
+}
+BinaryenExpressionRef BinaryenArrayLoadGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->ref;
+}
+void BinaryenArrayLoadSetRef(BinaryenExpressionRef expr,
+                             BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<ArrayLoad>()->ref = ref;
+}
+BinaryenExpressionRef BinaryenArrayLoadGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayLoad>()->index;
+}
+void BinaryenArrayLoadSetIndex(BinaryenExpressionRef expr,
+                               BinaryenExpressionRef index) {
+  assert(index);
+  expr->cast<ArrayLoad>()->index = index;
+}
+// ArrayStore
+uint32_t BinaryenArrayStoreGetBytes(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->bytes;
+}
+void BinaryenArrayStoreSetBytes(BinaryenExpressionRef expr, uint32_t bytes) {
+  expr->cast<ArrayStore>()->bytes = bytes;
+}
+uint32_t BinaryenArrayStoreGetOffset(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->offset.addr;
+}
+void BinaryenArrayStoreSetOffset(BinaryenExpressionRef expr, uint32_t offset) {
+  expr->cast<ArrayStore>()->offset = offset;
+}
+uint32_t BinaryenArrayStoreGetAlign(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->align.addr;
+}
+void BinaryenArrayStoreSetAlign(BinaryenExpressionRef expr, uint32_t align) {
+  expr->cast<ArrayStore>()->align = align;
+}
+BinaryenExpressionRef BinaryenArrayStoreGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->ref;
+}
+void BinaryenArrayStoreSetRef(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<ArrayStore>()->ref = ref;
+}
+BinaryenExpressionRef BinaryenArrayStoreGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->index;
+}
+void BinaryenArrayStoreSetIndex(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef index) {
+  assert(index);
+  expr->cast<ArrayStore>()->index = index;
+}
+BinaryenExpressionRef BinaryenArrayStoreGetValue(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayStore>()->value;
+}
+void BinaryenArrayStoreSetValue(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef value) {
+  assert(value);
+  expr->cast<ArrayStore>()->value = value;
 }
 // ArrayLen
 BinaryenExpressionRef BinaryenArrayLenGetRef(BinaryenExpressionRef expr) {
@@ -5281,6 +6177,87 @@ void BinaryenArrayInitElemSetSize(BinaryenExpressionRef expr,
   assert(expression->is<ArrayInitElem>());
   static_cast<ArrayInitElem*>(expression)->size = size;
 }
+// ArrayRMW
+BinaryenMemoryOrder BinaryenArrayRMWGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<ArrayRMW>()->order);
+}
+void BinaryenArrayRMWSetMemoryOrder(BinaryenExpressionRef expr,
+                                    BinaryenMemoryOrder order) {
+  expr->cast<ArrayRMW>()->order = MemoryOrder(order);
+}
+BinaryenOp BinaryenArrayRMWGetOp(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenOp>(expr->cast<ArrayRMW>()->op);
+}
+void BinaryenArrayRMWSetOp(BinaryenExpressionRef expr, BinaryenOp op) {
+  expr->cast<ArrayRMW>()->op = AtomicRMWOp(op);
+}
+BinaryenExpressionRef BinaryenArrayRMWGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayRMW>()->ref;
+}
+void BinaryenArrayRMWSetRef(BinaryenExpressionRef expr,
+                            BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<ArrayRMW>()->ref = ref;
+}
+BinaryenExpressionRef BinaryenArrayRMWGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayRMW>()->index;
+}
+void BinaryenArrayRMWSetIndex(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef index) {
+  assert(index);
+  expr->cast<ArrayRMW>()->index = index;
+}
+BinaryenExpressionRef BinaryenArrayRMWGetValue(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayRMW>()->value;
+}
+void BinaryenArrayRMWSetValue(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef value) {
+  assert(value);
+  expr->cast<ArrayRMW>()->value = value;
+}
+// ArrayCmpxchg
+BinaryenMemoryOrder
+BinaryenArrayCmpxchgGetMemoryOrder(BinaryenExpressionRef expr) {
+  return static_cast<BinaryenMemoryOrder>(expr->cast<ArrayCmpxchg>()->order);
+}
+void BinaryenArrayCmpxchgSetMemoryOrder(BinaryenExpressionRef expr,
+                                        BinaryenMemoryOrder order) {
+  expr->cast<ArrayCmpxchg>()->order = MemoryOrder(order);
+}
+BinaryenExpressionRef BinaryenArrayCmpxchgGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayCmpxchg>()->ref;
+}
+void BinaryenArrayCmpxchgSetRef(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<ArrayCmpxchg>()->ref = ref;
+}
+BinaryenExpressionRef BinaryenArrayCmpxchgGetIndex(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayCmpxchg>()->index;
+}
+void BinaryenArrayCmpxchgSetIndex(BinaryenExpressionRef expr,
+                                  BinaryenExpressionRef index) {
+  assert(index);
+  expr->cast<ArrayCmpxchg>()->index = index;
+}
+BinaryenExpressionRef
+BinaryenArrayCmpxchgGetExpected(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayCmpxchg>()->expected;
+}
+void BinaryenArrayCmpxchgSetExpected(BinaryenExpressionRef expr,
+                                     BinaryenExpressionRef expected) {
+  assert(expected);
+  expr->cast<ArrayCmpxchg>()->expected = expected;
+}
+BinaryenExpressionRef
+BinaryenArrayCmpxchgGetReplacement(BinaryenExpressionRef expr) {
+  return expr->cast<ArrayCmpxchg>()->replacement;
+}
+void BinaryenArrayCmpxchgSetReplacement(BinaryenExpressionRef expr,
+                                        BinaryenExpressionRef replacement) {
+  assert(replacement);
+  expr->cast<ArrayCmpxchg>()->replacement = replacement;
+}
 // StringNew
 BinaryenOp BinaryenStringNewGetOp(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -5330,16 +6307,27 @@ void BinaryenStringNewSetEnd(BinaryenExpressionRef expr,
 }
 // StringConst
 const char* BinaryenStringConstGetString(BinaryenExpressionRef expr) {
-  auto* expression = (Expression*)expr;
-  assert(expression->is<StringConst>());
-  return static_cast<StringConst*>(expression)->string.str.data();
+  auto str = expr->cast<StringConst>()->string.view();
+  std::stringstream wtf8;
+  [[maybe_unused]] bool valid = String::convertWTF16ToWTF8(wtf8, str);
+  assert(valid);
+  // Intern the result so the pointer stays valid after the stream is gone.
+  return IString(wtf8.view()).str.data();
 }
 void BinaryenStringConstSetString(BinaryenExpressionRef expr,
                                   const char* stringStr) {
-  auto* expression = (Expression*)expr;
-  assert(expression->is<StringConst>());
-  assert(stringStr);
-  static_cast<StringConst*>(expression)->string = stringStr;
+  expr->cast<StringConst>()->string = stringFromWTF8(stringStr);
+}
+const char* BinaryenStringConstGetWTF16(BinaryenExpressionRef expr,
+                                        BinaryenIndex* byteLength) {
+  auto str = expr->cast<StringConst>()->string.view();
+  *byteLength = str.size();
+  return str.data();
+}
+void BinaryenStringConstSetWTF16(BinaryenExpressionRef expr,
+                                 const char* data,
+                                 BinaryenIndex byteLength) {
+  expr->cast<StringConst>()->string = stringFromWTF16(data, byteLength);
 }
 // StringMeasure
 BinaryenOp BinaryenStringMeasureGetOp(BinaryenExpressionRef expr) {
@@ -5471,6 +6459,15 @@ void BinaryenStringEqSetRight(BinaryenExpressionRef expr,
   assert(rightExpr);
   static_cast<StringEq*>(expression)->right = (Expression*)rightExpr;
 }
+// StringTest
+BinaryenExpressionRef BinaryenStringTestGetRef(BinaryenExpressionRef expr) {
+  return expr->cast<StringTest>()->ref;
+}
+void BinaryenStringTestSetRef(BinaryenExpressionRef expr,
+                              BinaryenExpressionRef ref) {
+  assert(ref);
+  expr->cast<StringTest>()->ref = ref;
+}
 // StringWTF16Get
 BinaryenExpressionRef BinaryenStringWTF16GetGetRef(BinaryenExpressionRef expr) {
   auto* expression = (Expression*)expr;
@@ -5535,6 +6532,344 @@ void BinaryenStringSliceWTFSetEnd(BinaryenExpressionRef expr,
   static_cast<StringSliceWTF*>(expression)->end = (Expression*)endExpr;
 }
 
+// ContNew
+BinaryenExpressionRef BinaryenContNewGetFunc(BinaryenExpressionRef expr) {
+  return expr->cast<ContNew>()->func;
+}
+void BinaryenContNewSetFunc(BinaryenExpressionRef expr,
+                            BinaryenExpressionRef func) {
+  assert(func);
+  expr->cast<ContNew>()->func = func;
+}
+// ContBind
+BinaryenIndex BinaryenContBindGetNumOperands(BinaryenExpressionRef expr) {
+  return expr->cast<ContBind>()->operands.size();
+}
+BinaryenExpressionRef BinaryenContBindGetOperandAt(BinaryenExpressionRef expr,
+                                                   BinaryenIndex index) {
+  return expr->cast<ContBind>()->operands[index];
+}
+void BinaryenContBindSetOperandAt(BinaryenExpressionRef expr,
+                                  BinaryenIndex index,
+                                  BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<ContBind>()->operands[index] = operand;
+}
+BinaryenIndex BinaryenContBindAppendOperand(BinaryenExpressionRef expr,
+                                            BinaryenExpressionRef operand) {
+  assert(operand);
+  auto& operands = expr->cast<ContBind>()->operands;
+  auto index = operands.size();
+  operands.push_back(operand);
+  return index;
+}
+void BinaryenContBindInsertOperandAt(BinaryenExpressionRef expr,
+                                     BinaryenIndex index,
+                                     BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<ContBind>()->operands.insertAt(index, operand);
+}
+BinaryenExpressionRef
+BinaryenContBindRemoveOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index) {
+  return expr->cast<ContBind>()->operands.removeAt(index);
+}
+BinaryenExpressionRef BinaryenContBindGetCont(BinaryenExpressionRef expr) {
+  return expr->cast<ContBind>()->cont;
+}
+void BinaryenContBindSetCont(BinaryenExpressionRef expr,
+                             BinaryenExpressionRef cont) {
+  assert(cont);
+  expr->cast<ContBind>()->cont = cont;
+}
+// Suspend
+const char* BinaryenSuspendGetTag(BinaryenExpressionRef expr) {
+  return expr->cast<Suspend>()->tag.str.data();
+}
+void BinaryenSuspendSetTag(BinaryenExpressionRef expr, const char* tag) {
+  assert(tag);
+  expr->cast<Suspend>()->tag = tag;
+}
+BinaryenIndex BinaryenSuspendGetNumOperands(BinaryenExpressionRef expr) {
+  return expr->cast<Suspend>()->operands.size();
+}
+BinaryenExpressionRef BinaryenSuspendGetOperandAt(BinaryenExpressionRef expr,
+                                                  BinaryenIndex index) {
+  return expr->cast<Suspend>()->operands[index];
+}
+void BinaryenSuspendSetOperandAt(BinaryenExpressionRef expr,
+                                 BinaryenIndex index,
+                                 BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<Suspend>()->operands[index] = operand;
+}
+BinaryenIndex BinaryenSuspendAppendOperand(BinaryenExpressionRef expr,
+                                           BinaryenExpressionRef operand) {
+  assert(operand);
+  auto& operands = expr->cast<Suspend>()->operands;
+  auto index = operands.size();
+  operands.push_back(operand);
+  return index;
+}
+void BinaryenSuspendInsertOperandAt(BinaryenExpressionRef expr,
+                                    BinaryenIndex index,
+                                    BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<Suspend>()->operands.insertAt(index, operand);
+}
+BinaryenExpressionRef BinaryenSuspendRemoveOperandAt(BinaryenExpressionRef expr,
+                                                     BinaryenIndex index) {
+  return expr->cast<Suspend>()->operands.removeAt(index);
+}
+// Resume
+BinaryenIndex BinaryenResumeGetNumHandlers(BinaryenExpressionRef expr) {
+  return expr->cast<Resume>()->handlerTags.size();
+}
+const char* BinaryenResumeGetHandlerTagAt(BinaryenExpressionRef expr,
+                                          BinaryenIndex index) {
+  return expr->cast<Resume>()->handlerTags[index].str.data();
+}
+const char* BinaryenResumeGetHandlerBlockAt(BinaryenExpressionRef expr,
+                                            BinaryenIndex index) {
+  return expr->cast<Resume>()->handlerBlocks[index].str.data();
+}
+BinaryenType BinaryenResumeGetSentTypeAt(BinaryenExpressionRef expr,
+                                         BinaryenIndex index) {
+  return expr->cast<Resume>()->sentTypes[index].getID();
+}
+void BinaryenResumeSetHandlerAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index,
+                                const char* tag,
+                                const char* block,
+                                BinaryenType sentType) {
+  auto* curr = expr->cast<Resume>();
+  assert(tag);
+  curr->handlerTags[index] = tag;
+  curr->handlerBlocks[index] = block ? Name(block) : Name();
+  curr->sentTypes[index] = Type(sentType);
+}
+BinaryenIndex BinaryenResumeAppendHandler(BinaryenExpressionRef expr,
+                                          const char* tag,
+                                          const char* block,
+                                          BinaryenType sentType) {
+  auto* curr = expr->cast<Resume>();
+  assert(tag);
+  auto index = curr->handlerTags.size();
+  curr->handlerTags.push_back(tag);
+  curr->handlerBlocks.push_back(block ? Name(block) : Name());
+  curr->sentTypes.push_back(Type(sentType));
+  return index;
+}
+void BinaryenResumeInsertHandlerAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index,
+                                   const char* tag,
+                                   const char* block,
+                                   BinaryenType sentType) {
+  auto* curr = expr->cast<Resume>();
+  assert(tag);
+  curr->handlerTags.insertAt(index, tag);
+  curr->handlerBlocks.insertAt(index, block ? Name(block) : Name());
+  curr->sentTypes.insertAt(index, Type(sentType));
+}
+void BinaryenResumeRemoveHandlerAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index) {
+  auto* curr = expr->cast<Resume>();
+  curr->handlerTags.removeAt(index);
+  curr->handlerBlocks.removeAt(index);
+  curr->sentTypes.removeAt(index);
+}
+BinaryenIndex BinaryenResumeGetNumOperands(BinaryenExpressionRef expr) {
+  return expr->cast<Resume>()->operands.size();
+}
+BinaryenExpressionRef BinaryenResumeGetOperandAt(BinaryenExpressionRef expr,
+                                                 BinaryenIndex index) {
+  return expr->cast<Resume>()->operands[index];
+}
+void BinaryenResumeSetOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index,
+                                BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<Resume>()->operands[index] = operand;
+}
+BinaryenIndex BinaryenResumeAppendOperand(BinaryenExpressionRef expr,
+                                          BinaryenExpressionRef operand) {
+  assert(operand);
+  auto& operands = expr->cast<Resume>()->operands;
+  auto index = operands.size();
+  operands.push_back(operand);
+  return index;
+}
+void BinaryenResumeInsertOperandAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index,
+                                   BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<Resume>()->operands.insertAt(index, operand);
+}
+BinaryenExpressionRef BinaryenResumeRemoveOperandAt(BinaryenExpressionRef expr,
+                                                    BinaryenIndex index) {
+  return expr->cast<Resume>()->operands.removeAt(index);
+}
+BinaryenExpressionRef BinaryenResumeGetCont(BinaryenExpressionRef expr) {
+  return expr->cast<Resume>()->cont;
+}
+void BinaryenResumeSetCont(BinaryenExpressionRef expr,
+                           BinaryenExpressionRef cont) {
+  assert(cont);
+  expr->cast<Resume>()->cont = cont;
+}
+// ResumeThrow
+const char* BinaryenResumeThrowGetTag(BinaryenExpressionRef expr) {
+  return expr->cast<ResumeThrow>()->tag.str.data();
+}
+void BinaryenResumeThrowSetTag(BinaryenExpressionRef expr, const char* tag) {
+  expr->cast<ResumeThrow>()->tag = tag ? Name(tag) : Name();
+}
+BinaryenIndex BinaryenResumeThrowGetNumHandlers(BinaryenExpressionRef expr) {
+  return expr->cast<ResumeThrow>()->handlerTags.size();
+}
+const char* BinaryenResumeThrowGetHandlerTagAt(BinaryenExpressionRef expr,
+                                               BinaryenIndex index) {
+  return expr->cast<ResumeThrow>()->handlerTags[index].str.data();
+}
+const char* BinaryenResumeThrowGetHandlerBlockAt(BinaryenExpressionRef expr,
+                                                 BinaryenIndex index) {
+  return expr->cast<ResumeThrow>()->handlerBlocks[index].str.data();
+}
+BinaryenType BinaryenResumeThrowGetSentTypeAt(BinaryenExpressionRef expr,
+                                              BinaryenIndex index) {
+  return expr->cast<ResumeThrow>()->sentTypes[index].getID();
+}
+void BinaryenResumeThrowSetHandlerAt(BinaryenExpressionRef expr,
+                                     BinaryenIndex index,
+                                     const char* tag,
+                                     const char* block,
+                                     BinaryenType sentType) {
+  auto* curr = expr->cast<ResumeThrow>();
+  assert(tag);
+  curr->handlerTags[index] = tag;
+  curr->handlerBlocks[index] = block ? Name(block) : Name();
+  curr->sentTypes[index] = Type(sentType);
+}
+BinaryenIndex BinaryenResumeThrowAppendHandler(BinaryenExpressionRef expr,
+                                               const char* tag,
+                                               const char* block,
+                                               BinaryenType sentType) {
+  auto* curr = expr->cast<ResumeThrow>();
+  assert(tag);
+  auto index = curr->handlerTags.size();
+  curr->handlerTags.push_back(tag);
+  curr->handlerBlocks.push_back(block ? Name(block) : Name());
+  curr->sentTypes.push_back(Type(sentType));
+  return index;
+}
+void BinaryenResumeThrowInsertHandlerAt(BinaryenExpressionRef expr,
+                                        BinaryenIndex index,
+                                        const char* tag,
+                                        const char* block,
+                                        BinaryenType sentType) {
+  auto* curr = expr->cast<ResumeThrow>();
+  assert(tag);
+  curr->handlerTags.insertAt(index, tag);
+  curr->handlerBlocks.insertAt(index, block ? Name(block) : Name());
+  curr->sentTypes.insertAt(index, Type(sentType));
+}
+void BinaryenResumeThrowRemoveHandlerAt(BinaryenExpressionRef expr,
+                                        BinaryenIndex index) {
+  auto* curr = expr->cast<ResumeThrow>();
+  curr->handlerTags.removeAt(index);
+  curr->handlerBlocks.removeAt(index);
+  curr->sentTypes.removeAt(index);
+}
+BinaryenIndex BinaryenResumeThrowGetNumOperands(BinaryenExpressionRef expr) {
+  return expr->cast<ResumeThrow>()->operands.size();
+}
+BinaryenExpressionRef
+BinaryenResumeThrowGetOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index) {
+  return expr->cast<ResumeThrow>()->operands[index];
+}
+void BinaryenResumeThrowSetOperandAt(BinaryenExpressionRef expr,
+                                     BinaryenIndex index,
+                                     BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<ResumeThrow>()->operands[index] = operand;
+}
+BinaryenIndex BinaryenResumeThrowAppendOperand(BinaryenExpressionRef expr,
+                                               BinaryenExpressionRef operand) {
+  assert(operand);
+  auto& operands = expr->cast<ResumeThrow>()->operands;
+  auto index = operands.size();
+  operands.push_back(operand);
+  return index;
+}
+void BinaryenResumeThrowInsertOperandAt(BinaryenExpressionRef expr,
+                                        BinaryenIndex index,
+                                        BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<ResumeThrow>()->operands.insertAt(index, operand);
+}
+BinaryenExpressionRef
+BinaryenResumeThrowRemoveOperandAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index) {
+  return expr->cast<ResumeThrow>()->operands.removeAt(index);
+}
+BinaryenExpressionRef BinaryenResumeThrowGetCont(BinaryenExpressionRef expr) {
+  return expr->cast<ResumeThrow>()->cont;
+}
+void BinaryenResumeThrowSetCont(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef cont) {
+  assert(cont);
+  expr->cast<ResumeThrow>()->cont = cont;
+}
+// StackSwitch
+const char* BinaryenStackSwitchGetTag(BinaryenExpressionRef expr) {
+  return expr->cast<StackSwitch>()->tag.str.data();
+}
+void BinaryenStackSwitchSetTag(BinaryenExpressionRef expr, const char* tag) {
+  assert(tag);
+  expr->cast<StackSwitch>()->tag = tag;
+}
+BinaryenIndex BinaryenStackSwitchGetNumOperands(BinaryenExpressionRef expr) {
+  return expr->cast<StackSwitch>()->operands.size();
+}
+BinaryenExpressionRef
+BinaryenStackSwitchGetOperandAt(BinaryenExpressionRef expr,
+                                BinaryenIndex index) {
+  return expr->cast<StackSwitch>()->operands[index];
+}
+void BinaryenStackSwitchSetOperandAt(BinaryenExpressionRef expr,
+                                     BinaryenIndex index,
+                                     BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<StackSwitch>()->operands[index] = operand;
+}
+BinaryenIndex BinaryenStackSwitchAppendOperand(BinaryenExpressionRef expr,
+                                               BinaryenExpressionRef operand) {
+  assert(operand);
+  auto& operands = expr->cast<StackSwitch>()->operands;
+  auto index = operands.size();
+  operands.push_back(operand);
+  return index;
+}
+void BinaryenStackSwitchInsertOperandAt(BinaryenExpressionRef expr,
+                                        BinaryenIndex index,
+                                        BinaryenExpressionRef operand) {
+  assert(operand);
+  expr->cast<StackSwitch>()->operands.insertAt(index, operand);
+}
+BinaryenExpressionRef
+BinaryenStackSwitchRemoveOperandAt(BinaryenExpressionRef expr,
+                                   BinaryenIndex index) {
+  return expr->cast<StackSwitch>()->operands.removeAt(index);
+}
+BinaryenExpressionRef BinaryenStackSwitchGetCont(BinaryenExpressionRef expr) {
+  return expr->cast<StackSwitch>()->cont;
+}
+void BinaryenStackSwitchSetCont(BinaryenExpressionRef expr,
+                                BinaryenExpressionRef cont) {
+  assert(cont);
+  expr->cast<StackSwitch>()->cont = cont;
+}
 // Functions
 
 static BinaryenFunctionRef addFunctionInternal(BinaryenModuleRef module,
@@ -5652,6 +6987,16 @@ BinaryenTagRef BinaryenGetTag(BinaryenModuleRef module, const char* name) {
 }
 void BinaryenRemoveTag(BinaryenModuleRef module, const char* name) {
   ((Module*)module)->removeTag(name);
+}
+BinaryenIndex BinaryenGetNumTags(BinaryenModuleRef module) {
+  return module->tags.size();
+}
+BinaryenTagRef BinaryenGetTagByIndex(BinaryenModuleRef module,
+                                     BinaryenIndex index) {
+  if (index >= module->tags.size()) {
+    Fatal() << "invalid tag index.";
+  }
+  return module->tags[index].get();
 }
 
 // Imports
@@ -5881,6 +7226,23 @@ BinaryenAddPassiveElementSegment(BinaryenModuleRef module,
   }
   return ((Module*)module)->addElementSegment(std::move(segment));
 }
+BinaryenElementSegmentRef
+BinaryenAddElementSegment(BinaryenModuleRef module,
+                          const char* table,
+                          const char* name,
+                          BinaryenType type,
+                          BinaryenExpressionRef* data,
+                          BinaryenIndex numItems,
+                          BinaryenExpressionRef offset) {
+  assert(bool(table) == bool(offset));
+  auto segment = std::make_unique<ElementSegment>(
+    table ? Name(table) : Name(), offset, Type(type));
+  segment->setExplicitName(name);
+  if (numItems) {
+    segment->data.assign(data, data + numItems);
+  }
+  return module->addElementSegment(std::move(segment));
+}
 void BinaryenRemoveElementSegment(BinaryenModuleRef module, const char* name) {
   ((Module*)module)->removeElementSegment(name);
 }
@@ -5916,17 +7278,44 @@ const char* BinaryenElementSegmentGetData(BinaryenElementSegmentRef elem,
   if (data.size() <= dataId) {
     Fatal() << "invalid segment data id.";
   }
-  if (data[dataId]->is<RefNull>()) {
-    return NULL;
-  } else if (auto* get = data[dataId]->dynCast<RefFunc>()) {
-    return get->func.str.data();
-  } else {
-    Fatal() << "invalid expression in segment data.";
+  if (auto* ref = data[dataId]->dynCast<RefFunc>()) {
+    return ref->func.str.data();
   }
+  return NULL;
+}
+BinaryenType BinaryenElementSegmentGetType(BinaryenElementSegmentRef elem) {
+  return elem->type.getID();
+}
+BinaryenExpressionRef
+BinaryenElementSegmentGetExpressionAt(BinaryenElementSegmentRef elem,
+                                      BinaryenIndex index) {
+  if (index >= elem->data.size()) {
+    Fatal() << "invalid segment data id.";
+  }
+  return elem->data[index];
 }
 
 // Memory.
 
+void BinaryenAddMemory(BinaryenModuleRef module,
+                       const char* name,
+                       uint64_t initial,
+                       uint64_t maximum,
+                       bool shared,
+                       bool memory64,
+                       uint8_t pageSizeLog2) {
+  if (pageSizeLog2 != 0 && pageSizeLog2 != Memory::kDefaultPageSizeLog2) {
+    Fatal() << "memory page size can only be 1 byte or 64 KiB";
+  }
+  auto memory = Builder::makeMemory(name,
+                                    initial,
+                                    maximum,
+                                    shared,
+                                    pageSizeLog2,
+                                    memory64 ? Type::i64 : Type::i32);
+  memory->hasExplicitName = true;
+  module->addMemory(std::move(memory));
+}
 void BinaryenSetMemory(BinaryenModuleRef module,
                        BinaryenIndex initial,
                        BinaryenIndex maximum,
@@ -5989,6 +7378,13 @@ BinaryenDataSegmentRef BinaryenGetDataSegmentByIndex(BinaryenModuleRef module,
 const char* BinaryenDataSegmentGetName(BinaryenDataSegmentRef segment) {
   return ((DataSegment*)segment)->name.str.data();
 }
+const char* BinaryenDataSegmentGetMemory(BinaryenDataSegmentRef segment) {
+  return segment->isPassive() ? nullptr : segment->memory.str.data();
+}
+BinaryenExpressionRef
+BinaryenDataSegmentGetOffset(BinaryenDataSegmentRef segment) {
+  return segment->isPassive() ? nullptr : segment->offset;
+}
 uint32_t BinaryenGetDataSegmentByteOffset(BinaryenModuleRef module,
                                           BinaryenDataSegmentRef segment) {
   auto* wasm = (Module*)module;
@@ -6008,7 +7404,7 @@ uint32_t BinaryenGetDataSegmentByteOffset(BinaryenModuleRef module,
   }
   if (auto* get = ((DataSegment*)segment)->offset->dynCast<GlobalGet>()) {
     Global* global = wasm->getGlobal(get->name);
-    if (globalOffset(global->init, ret)) {
+    if (global->init && globalOffset(global->init, ret)) {
       return ret;
     }
   }
@@ -6019,50 +7415,46 @@ uint32_t BinaryenGetDataSegmentByteOffset(BinaryenModuleRef module,
 bool BinaryenHasMemory(BinaryenModuleRef module) {
   return !((Module*)module)->memories.empty();
 }
+BinaryenIndex BinaryenGetNumMemories(BinaryenModuleRef module) {
+  return module->memories.size();
+}
+const char* BinaryenGetMemoryNameByIndex(BinaryenModuleRef module,
+                                         BinaryenIndex index) {
+  if (index >= module->memories.size()) {
+    Fatal() << "invalid memory index.";
+  }
+  return module->memories[index]->name.str.data();
+}
+static Memory* getMemory(BinaryenModuleRef module, const char* name) {
+  if (!name && module->memories.size() != 1) {
+    Fatal() << "expected a memory name.";
+  }
+  auto* memory = module->getMemoryOrNull(getMemoryName(module, name));
+  if (!memory) {
+    Fatal() << "invalid memory '" << name << "'.";
+  }
+  return memory;
+}
 BinaryenIndex BinaryenMemoryGetInitial(BinaryenModuleRef module,
                                        const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
-  return memory->initial;
+  return getMemory(module, name)->initial;
+}
+uint64_t BinaryenMemoryGetInitial64(BinaryenModuleRef module,
+                                    const char* name) {
+  return getMemory(module, name)->initial;
 }
 bool BinaryenMemoryHasMax(BinaryenModuleRef module, const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
-  return memory->hasMax();
+  return getMemory(module, name)->hasMax();
 }
 BinaryenIndex BinaryenMemoryGetMax(BinaryenModuleRef module, const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
-  return memory->max;
+  return getMemory(module, name)->max;
+}
+uint64_t BinaryenMemoryGetMax64(BinaryenModuleRef module, const char* name) {
+  return getMemory(module, name)->max;
 }
 const char* BinaryenMemoryImportGetModule(BinaryenModuleRef module,
                                           const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
+  auto* memory = getMemory(module, name);
   if (memory->imported()) {
     return memory->module.str.data();
   } else {
@@ -6071,14 +7463,7 @@ const char* BinaryenMemoryImportGetModule(BinaryenModuleRef module,
 }
 const char* BinaryenMemoryImportGetBase(BinaryenModuleRef module,
                                         const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
+  auto* memory = getMemory(module, name);
   if (memory->imported()) {
     return memory->base.str.data();
   } else {
@@ -6086,26 +7471,14 @@ const char* BinaryenMemoryImportGetBase(BinaryenModuleRef module,
   }
 }
 bool BinaryenMemoryIsShared(BinaryenModuleRef module, const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
-  return memory->shared;
+  return getMemory(module, name)->shared;
 }
 bool BinaryenMemoryIs64(BinaryenModuleRef module, const char* name) {
-  // Maintaining compatibility for instructions with a single memory
-  if (name == nullptr && module->memories.size() == 1) {
-    name = module->memories[0]->name.str.data();
-  }
-  auto* memory = ((Module*)module)->getMemoryOrNull(name);
-  if (memory == nullptr) {
-    Fatal() << "invalid memory '" << name << "'.";
-  }
-  return memory->is64();
+  return getMemory(module, name)->is64();
+}
+uint8_t BinaryenMemoryGetPageSizeLog2(BinaryenModuleRef module,
+                                      const char* name) {
+  return getMemory(module, name)->pageSizeLog2;
 }
 size_t BinaryenGetDataSegmentByteLength(BinaryenDataSegmentRef segment) {
   return ((DataSegment*)segment)->data.size();
@@ -6612,7 +7985,7 @@ BinaryenHeapType BinaryenFunctionGetType(BinaryenFunctionRef func) {
   return ((Function*)func)->type.getHeapType().getID();
 }
 void BinaryenFunctionSetType(BinaryenFunctionRef func, BinaryenHeapType type) {
-  ((Function*)func)->type = Type(HeapType(type), NonNullable, Exact);
+  func->type = func->type.with(HeapType(type));
 }
 void BinaryenFunctionOptimize(BinaryenFunctionRef func,
                               BinaryenModuleRef module) {
@@ -6677,6 +8050,16 @@ BinaryenType BinaryenTableGetType(BinaryenTableRef table) {
 }
 void BinaryenTableSetType(BinaryenTableRef table, BinaryenType tableType) {
   ((Table*)table)->type = Type(tableType);
+}
+BinaryenExpressionRef BinaryenTableGetInit(BinaryenTableRef table) {
+  return table->init;
+}
+void BinaryenTableSetInit(BinaryenTableRef table, BinaryenExpressionRef init) {
+  table->init = init;
+}
+bool BinaryenTableIs64(BinaryenTableRef table) { return table->is64(); }
+void BinaryenTableSet64(BinaryenTableRef table, bool table64) {
+  table->addressType = table64 ? Type::i64 : Type::i32;
 }
 
 //
@@ -7060,9 +8443,77 @@ TypeBuilderErrorReason TypeBuilderErrorReasonForwardChildReference() {
   return static_cast<TypeBuilderErrorReason>(
     TypeBuilder::ErrorReasonKind::ForwardChildReference);
 }
-
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidFuncType(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidFuncType);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidSharedType(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidSharedType);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidStringType(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidStringType);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidSIMDType(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidSIMDType);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidUnsharedField(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidUnsharedField);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonNonStructDescribes(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::NonStructDescribes);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonForwardDescribesReference(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::ForwardDescribesReference);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonForwardDescriptorReference(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::ForwardDescriptorReference);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonMismatchedDescribes(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::MismatchedDescribes);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonNonStructDescriptor(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::NonStructDescriptor);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonMismatchedDescriptor(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::MismatchedDescriptor);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidUnsharedDescriptor(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidUnsharedDescriptor);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonInvalidUnsharedDescribes(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::InvalidUnsharedDescribes);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonRequiresCustomDescriptors(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::RequiresCustomDescriptors);
+}
+TypeBuilderErrorReason
+TypeBuilderErrorReasonMismatchedDescriptorFinality(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::MismatchedDescriptorFinality);
+}
+TypeBuilderErrorReason TypeBuilderErrorReasonRecGroupCollision(void) {
+  return static_cast<TypeBuilderErrorReason>(
+    TypeBuilder::ErrorReasonKind::RecGroupCollision);
+}
 TypeBuilderRef TypeBuilderCreate(BinaryenIndex size) {
   return static_cast<TypeBuilderRef>(new TypeBuilder(size));
+}
+TypeBuilderRef TypeBuilderCreateWithFeatures(BinaryenIndex size,
+                                             BinaryenFeatures features) {
+  return new TypeBuilder(size, FeatureSet(features));
 }
 void TypeBuilderGrow(TypeBuilderRef builder, BinaryenIndex count) {
   ((TypeBuilder*)builder)->grow(count);
@@ -7113,6 +8564,11 @@ void TypeBuilderSetArrayType(TypeBuilderRef builder,
   }
   B->setHeapType(index, Array(element));
 }
+void TypeBuilderSetContinuationType(TypeBuilderRef builder,
+                                    BinaryenIndex index,
+                                    BinaryenHeapType type) {
+  builder->setHeapType(index, Continuation(HeapType(type)));
+}
 BinaryenHeapType TypeBuilderGetTempHeapType(TypeBuilderRef builder,
                                             BinaryenIndex index) {
   return ((TypeBuilder*)builder)->getTempHeapType(index).getID();
@@ -7133,13 +8589,34 @@ BinaryenType TypeBuilderGetTempRefType(TypeBuilderRef builder,
     ->getTempRefType(HeapType(heapType), nullable ? Nullable : NonNullable)
     .getID();
 }
+BinaryenType TypeBuilderGetTempRefTypeExact(TypeBuilderRef builder,
+                                            BinaryenHeapType heapType,
+                                            int nullable) {
+  return builder
+    ->getTempRefType(
+      HeapType(heapType), nullable ? Nullable : NonNullable, Exact)
+    .getID();
+}
 void TypeBuilderSetSubType(TypeBuilderRef builder,
                            BinaryenIndex index,
                            BinaryenHeapType superType) {
   ((TypeBuilder*)builder)->setSubType(index, HeapType(superType));
 }
+void TypeBuilderSetDescriptor(TypeBuilderRef builder,
+                              BinaryenIndex index,
+                              BinaryenHeapType descriptor) {
+  builder->setDescriptor(index, HeapType(descriptor));
+}
+void TypeBuilderSetDescribed(TypeBuilderRef builder,
+                             BinaryenIndex index,
+                             BinaryenHeapType described) {
+  builder->setDescribed(index, HeapType(described));
+}
 void TypeBuilderSetOpen(TypeBuilderRef builder, BinaryenIndex index) {
   ((TypeBuilder*)builder)->setOpen(index);
+}
+void TypeBuilderSetShared(TypeBuilderRef builder, BinaryenIndex index) {
+  builder->setShared(index);
 }
 void TypeBuilderCreateRecGroup(TypeBuilderRef builder,
                                BinaryenIndex index,

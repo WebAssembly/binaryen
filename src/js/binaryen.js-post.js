@@ -14,6 +14,18 @@ function strToStack(str) {
   return str ? stringToUTF8OnStack(str) : 0;
 }
 
+function withWTF16(value, func) {
+  const size = value.length * 2;
+  const ptr = size ? _malloc(size) : 0;
+  try {
+    const start = ptr >>> 1;
+    for (let i = 0; i < value.length; ++i) HEAPU16[start + i] = value.charCodeAt(i);
+    return func(ptr, size);
+  } finally {
+    _free(ptr);
+  }
+}
+
 function i32sToStack(i32s) {
   const ret = stackAlloc(i32s.length << 2);
   HEAP32.set(i32s, ret >>> 2);
@@ -39,6 +51,7 @@ function initializeConstants() {
     ['v128', 'Vec128'],
     ['funcref', 'Funcref'],
     ['externref', 'Externref'],
+    ['contref', 'Contref'],
     ['anyref', 'Anyref'],
     ['eqref', 'Eqref'],
     ['i31ref', 'I31ref'],
@@ -48,12 +61,26 @@ function initializeConstants() {
     ['nullref', 'Nullref'],
     ['nullexternref', 'NullExternref'],
     ['nullfuncref', 'NullFuncref'],
+    ['nullcontref', 'NullContref'],
     ['exnref', 'Exnref'],
     ['nullexnref', 'NullExnref'],
+    ['waitqueueref', 'Waitqueueref'],
+    ['nullwaitqueueref', 'NullWaitqueueref'],
     ['unreachable', 'Unreachable'],
     ['auto', 'Auto']
   ].forEach(entry => {
     Module['Type'][entry[0]] = Module['_BinaryenType' + entry[1]]();
+  });
+
+  // Heap type kinds
+  Module['HeapTypeKind'] = {};
+  [ 'Basic',
+    'Func',
+    'Struct',
+    'Array',
+    'Cont'
+  ].forEach(name => {
+    Module['HeapTypeKind'][name] = Module['_BinaryenHeapTypeKind' + name]();
   });
 
   // Heap types
@@ -61,6 +88,7 @@ function initializeConstants() {
   [
     ['func', 'Func'],
     ['extern', 'Ext'],
+    ['cont', 'Cont'],
     ['any', 'Any'],
     ['eq', 'Eq'],
     ['i31', 'I31'],
@@ -70,8 +98,11 @@ function initializeConstants() {
     ['none', 'None'],
     ['noextern', 'Noext'],
     ['nofunc', 'Nofunc'],
+    ['nocont', 'Nocont'],
     ['exn', 'Exn'],
     ['noexn', 'Noexn'],
+    ['waitqueue', 'Waitqueue'],
+    ['nowaitqueue', 'Nowaitqueue'],
   ].forEach(entry => {
     Module['HeapType'][entry[0]] = Module['_BinaryenHeapType' + entry[1]]();
   });
@@ -84,6 +115,32 @@ function initializeConstants() {
     ['i16', 'Int16']
   ].forEach(entry => {
     Module['PackedType'][entry[0]] = Module['_BinaryenPackedType' + entry[1]]();
+  });
+
+  Module['TypeBuilderErrorReason'] = {};
+  [
+    'SelfSupertype',
+    'InvalidSupertype',
+    'ForwardSupertypeReference',
+    'ForwardChildReference',
+    'InvalidFuncType',
+    'InvalidSharedType',
+    'InvalidStringType',
+    'InvalidSIMDType',
+    'InvalidUnsharedField',
+    'NonStructDescribes',
+    'ForwardDescribesReference',
+    'ForwardDescriptorReference',
+    'MismatchedDescribes',
+    'NonStructDescriptor',
+    'MismatchedDescriptor',
+    'InvalidUnsharedDescriptor',
+    'InvalidUnsharedDescribes',
+    'RequiresCustomDescriptors',
+    'MismatchedDescriptorFinality',
+    'RecGroupCollision'
+  ].forEach(name => {
+    Module['TypeBuilderErrorReason'][name] = Module['_TypeBuilderErrorReason' + name]();
   });
 
   // Expression ids
@@ -105,6 +162,8 @@ function initializeConstants() {
     'Const',
     'Unary',
     'Binary',
+    'WideIntAddSub',
+    'WideIntMul',
     'Select',
     'Drop',
     'Return',
@@ -117,6 +176,7 @@ function initializeConstants() {
     'AtomicWait',
     'AtomicNotify',
     'AtomicFence',
+    'Pause',
     'SIMDExtract',
     'SIMDReplace',
     'SIMDShuffle',
@@ -136,6 +196,10 @@ function initializeConstants() {
     'TableSet',
     'TableSize',
     'TableGrow',
+    'TableFill',
+    'TableCopy',
+    'TableInit',
+    'ElemDrop',
     'Try',
     'TryTable',
     'Throw',
@@ -149,10 +213,13 @@ function initializeConstants() {
     'CallRef',
     'RefTest',
     'RefCast',
+    'RefGetDesc',
     'BrOn',
     'StructNew',
     'StructGet',
     'StructSet',
+    'StructRMW',
+    'StructCmpxchg',
     'StructWait',
     'WaitqueueNew',
     'WaitqueueNotify',
@@ -163,11 +230,15 @@ function initializeConstants() {
     'ArrayNewElem',
     'ArrayGet',
     'ArraySet',
+    'ArrayLoad',
+    'ArrayStore',
     'ArrayLen',
     'ArrayFill',
     'ArrayCopy',
     'ArrayInitData',
     'ArrayInitElem',
+    'ArrayRMW',
+    'ArrayCmpxchg',
     'RefAs',
     'StringNew',
     'StringConst',
@@ -175,8 +246,15 @@ function initializeConstants() {
     'StringEncode',
     'StringConcat',
     'StringEq',
+    'StringTest',
     'StringWTF16Get',
     'StringSliceWTF',
+    'ContNew',
+    'ContBind',
+    'Suspend',
+    'Resume',
+    'ResumeThrow',
+    'StackSwitch',
   ].forEach(name => {
     Module['ExpressionIds'][name] = Module[name + 'Id'] = Module['_Binaryen' + name + 'Id']();
   });
@@ -226,7 +304,9 @@ function initializeConstants() {
     'FP16',
     'BulkMemoryOpt',
     'CallIndirectOverlong',
+    'CustomDescriptors',
     'AcquireReleaseAtomics',
+    'Multibyte',
     'CustomPageSizes',
     'WideArithmetic',
     'CompactImports',
@@ -394,6 +474,9 @@ function initializeConstants() {
     'SplatVecI64x2',
     'ExtractLaneVecI64x2',
     'ReplaceLaneVecI64x2',
+    'SplatVecF16x8',
+    'ExtractLaneVecF16x8',
+    'ReplaceLaneVecF16x8',
     'SplatVecF32x4',
     'ExtractLaneVecF32x4',
     'ReplaceLaneVecF32x4',
@@ -436,6 +519,12 @@ function initializeConstants() {
     'GtSVecI64x2',
     'LeSVecI64x2',
     'GeSVecI64x2',
+    'EqVecF16x8',
+    'NeVecF16x8',
+    'LtVecF16x8',
+    'GtVecF16x8',
+    'LeVecF16x8',
+    'GeVecF16x8',
     'EqVecF32x4',
     'NeVecF32x4',
     'LtVecF32x4',
@@ -463,6 +552,8 @@ function initializeConstants() {
     'RelaxedLaneselectI32x4',
     'RelaxedLaneselectI64x2',
     'RelaxedDotI8x16I7x16AddSToVecI32x4',
+    'MaddVecF16x8',
+    'NmaddVecF16x8',
     'AnyTrueVec128',
     'PopcntVecI8x16',
     'AbsVecI8x16',
@@ -540,6 +631,21 @@ function initializeConstants() {
     'ExtMulHighSVecI64x2',
     'ExtMulLowUVecI64x2',
     'ExtMulHighUVecI64x2',
+    'AbsVecF16x8',
+    'NegVecF16x8',
+    'SqrtVecF16x8',
+    'AddVecF16x8',
+    'SubVecF16x8',
+    'MulVecF16x8',
+    'DivVecF16x8',
+    'MinVecF16x8',
+    'MaxVecF16x8',
+    'PMinVecF16x8',
+    'PMaxVecF16x8',
+    'CeilVecF16x8',
+    'FloorVecF16x8',
+    'TruncVecF16x8',
+    'NearestVecF16x8',
     'AbsVecF32x4',
     'NegVecF32x4',
     'SqrtVecF32x4',
@@ -574,6 +680,10 @@ function initializeConstants() {
     'ExtAddPairwiseUVecI8x16ToI16x8',
     'ExtAddPairwiseSVecI16x8ToI32x4',
     'ExtAddPairwiseUVecI16x8ToI32x4',
+    'TruncSatSVecF16x8ToVecI16x8',
+    'TruncSatUVecF16x8ToVecI16x8',
+    'ConvertSVecI16x8ToVecF16x8',
+    'ConvertUVecI16x8ToVecF16x8',
     'TruncSatSVecF32x4ToVecI32x4',
     'TruncSatUVecF32x4ToVecI32x4',
     'ConvertSVecI32x4ToVecF32x4',
@@ -620,6 +730,9 @@ function initializeConstants() {
     'TruncSatZeroUVecF64x2ToVecI32x4',
     'DemoteZeroVecF64x2ToVecF32x4',
     'PromoteLowVecF32x4ToVecF64x2',
+    'PromoteLowVecF16x8ToVecF32x4',
+    'DemoteZeroVecF32x4ToVecF16x8',
+    'DemoteZeroVecF64x2ToVecF16x8',
     'RelaxedTruncSVecF32x4ToVecI32x4',
     'RelaxedTruncUVecF32x4ToVecI32x4',
     'RelaxedTruncZeroSVecF64x2ToVecI32x4',
@@ -641,9 +754,12 @@ function initializeConstants() {
     'BrOnNonNull',
     'BrOnCast',
     'BrOnCastFail',
+    'BrOnCastDescEq',
+    'BrOnCastDescEqFail',
     'StringNewLossyUTF8Array',
     'StringNewWTF16Array',
     'StringNewFromCodePoint',
+    'StringNewFromCharCode',
     'StringMeasureUTF8',
     'StringMeasureWTF16',
     'StringEncodeLossyUTF8Array',
@@ -795,8 +911,23 @@ function wrapModule(module, self = {}) {
     },
     'grow'(name, value, delta) {
       return preserveStack(() => Module['_BinaryenTableGrow'](module, strToStack(name), value, delta));
+    },
+    'fill'(name, dest, value, size) {
+      return preserveStack(() => Module['_BinaryenTableFill'](module, strToStack(name), dest, value, size));
+    },
+    'copy'(dest, source, size, destTable, sourceTable) {
+      return preserveStack(() => Module['_BinaryenTableCopy'](module, dest, source, size, strToStack(destTable), strToStack(sourceTable)));
+    },
+    'init'(segment, dest, offset, size, name) {
+      return preserveStack(() => Module['_BinaryenTableInit'](module, strToStack(segment), dest, offset, size, strToStack(name)));
     }
   }
+
+  self['elem'] = {
+    'drop'(segment) {
+      return preserveStack(() => Module['_BinaryenElemDrop'](module, strToStack(segment)));
+    }
+  };
 
   self['memory'] = {
     // memory64 defaults to undefined/false.
@@ -1004,7 +1135,7 @@ function wrapModule(module, self = {}) {
       'load8_u'(offset, ptr, name, order) {
         return preserveStack(() => Module['_BinaryenAtomicLoad'](module, 1, offset, Module['Type']['i32'], ptr, strToStack(name), typeof order !== 'undefined' ? order : Module['MemoryOrder']['seqcst']));
       },
-      'load16_u'(offset, ptr, name) {
+      'load16_u'(offset, ptr, name, order) {
         return preserveStack(() => Module['_BinaryenAtomicLoad'](module, 2, offset, Module['Type']['i32'], ptr, strToStack(name), typeof order !== 'undefined' ? order : Module['MemoryOrder']['seqcst']));
       },
       'store'(offset, ptr, value, name, order) {
@@ -1464,8 +1595,14 @@ function wrapModule(module, self = {}) {
     'load'(offset, align, ptr, name) {
       return preserveStack(() => Module['_BinaryenLoad'](module, 4, true, offset, align, Module['Type']['f32'], ptr, strToStack(name)));
     },
+    'load_f16'(offset, align, ptr, name) {
+      return preserveStack(() => Module['_BinaryenLoad'](module, 2, false, offset, align, Module['Type']['f32'], ptr, strToStack(name)));
+    },
     'store'(offset, align, ptr, value, name) {
       return preserveStack(() => Module['_BinaryenStore'](module, 4, offset, align, ptr, value, Module['Type']['f32'], strToStack(name)));
+    },
+    'store_f16'(offset, align, ptr, value, name) {
+      return preserveStack(() => Module['_BinaryenStore'](module, 2, offset, align, ptr, value, Module['Type']['f32'], strToStack(name)));
     },
     'const'(x) {
       return preserveStack(() => {
@@ -1901,6 +2038,12 @@ function wrapModule(module, self = {}) {
     'narrow_i16x8_u'(left, right) {
       return Module['_BinaryenBinary'](module, Module['NarrowUVecI16x8ToVecI8x16'], left, right);
     },
+    'relaxed_swizzle'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedSwizzleVecI8x16'], left, right);
+    },
+    'relaxed_laneselect'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedLaneselectI8x16'], a, b, c);
+    },
   };
 
   self['i16x8'] = {
@@ -2030,6 +2173,12 @@ function wrapModule(module, self = {}) {
     'narrow_i32x4_u'(left, right) {
       return Module['_BinaryenBinary'](module, Module['NarrowUVecI32x4ToVecI16x8'], left, right);
     },
+    'trunc_sat_f16x8_s'(value) {
+      return Module['_BinaryenUnary'](module, Module['TruncSatSVecF16x8ToVecI16x8'], value);
+    },
+    'trunc_sat_f16x8_u'(value) {
+      return Module['_BinaryenUnary'](module, Module['TruncSatUVecF16x8ToVecI16x8'], value);
+    },
     'extend_low_i8x16_s'(value) {
       return Module['_BinaryenUnary'](module, Module['ExtendLowSVecI8x16ToVecI16x8'], value);
     },
@@ -2041,6 +2190,15 @@ function wrapModule(module, self = {}) {
     },
     'extend_high_i8x16_u'(value) {
       return Module['_BinaryenUnary'](module, Module['ExtendHighUVecI8x16ToVecI16x8'], value);
+    },
+    'relaxed_q15mulr_s'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedQ15MulrSVecI16x8'], left, right);
+    },
+    'relaxed_dot_i8x16_i7x16_s'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedDotI8x16I7x16SToVecI16x8'], left, right);
+    },
+    'relaxed_laneselect'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedLaneselectI16x8'], a, b, c);
     },
   };
 
@@ -2171,6 +2329,24 @@ function wrapModule(module, self = {}) {
     'trunc_sat_f64x2_u_zero'(value) {
       return Module['_BinaryenUnary'](module, Module['TruncSatZeroUVecF64x2ToVecI32x4'], value);
     },
+    'relaxed_trunc_f32x4_s'(value) {
+      return Module['_BinaryenUnary'](module, Module['RelaxedTruncSVecF32x4ToVecI32x4'], value);
+    },
+    'relaxed_trunc_f32x4_u'(value) {
+      return Module['_BinaryenUnary'](module, Module['RelaxedTruncUVecF32x4ToVecI32x4'], value);
+    },
+    'relaxed_trunc_f64x2_s_zero'(value) {
+      return Module['_BinaryenUnary'](module, Module['RelaxedTruncZeroSVecF64x2ToVecI32x4'], value);
+    },
+    'relaxed_trunc_f64x2_u_zero'(value) {
+      return Module['_BinaryenUnary'](module, Module['RelaxedTruncZeroUVecF64x2ToVecI32x4'], value);
+    },
+    'relaxed_laneselect'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedLaneselectI32x4'], a, b, c);
+    },
+    'relaxed_dot_i8x16_i7x16_add_s'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedDotI8x16I7x16AddSToVecI32x4'], a, b, c);
+    },
   };
 
   self['i64x2'] = {
@@ -2255,6 +2431,102 @@ function wrapModule(module, self = {}) {
     'extend_high_i32x4_u'(value) {
       return Module['_BinaryenUnary'](module, Module['ExtendHighUVecI32x4ToVecI64x2'], value);
     },
+    'relaxed_laneselect'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedLaneselectI64x2'], a, b, c);
+    },
+  };
+
+  self['f16x8'] = {
+    'splat'(value) {
+      return Module['_BinaryenUnary'](module, Module['SplatVecF16x8'], value);
+    },
+    'extract_lane'(vec, index) {
+      return Module['_BinaryenSIMDExtract'](module, Module['ExtractLaneVecF16x8'], vec, index);
+    },
+    'replace_lane'(vec, index, value) {
+      return Module['_BinaryenSIMDReplace'](module, Module['ReplaceLaneVecF16x8'], vec, index, value);
+    },
+    'eq'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['EqVecF16x8'], left, right);
+    },
+    'ne'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['NeVecF16x8'], left, right);
+    },
+    'lt'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['LtVecF16x8'], left, right);
+    },
+    'gt'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['GtVecF16x8'], left, right);
+    },
+    'le'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['LeVecF16x8'], left, right);
+    },
+    'ge'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['GeVecF16x8'], left, right);
+    },
+    'abs'(value) {
+      return Module['_BinaryenUnary'](module, Module['AbsVecF16x8'], value);
+    },
+    'neg'(value) {
+      return Module['_BinaryenUnary'](module, Module['NegVecF16x8'], value);
+    },
+    'sqrt'(value) {
+      return Module['_BinaryenUnary'](module, Module['SqrtVecF16x8'], value);
+    },
+    'add'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['AddVecF16x8'], left, right);
+    },
+    'sub'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['SubVecF16x8'], left, right);
+    },
+    'mul'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['MulVecF16x8'], left, right);
+    },
+    'div'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['DivVecF16x8'], left, right);
+    },
+    'min'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['MinVecF16x8'], left, right);
+    },
+    'max'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['MaxVecF16x8'], left, right);
+    },
+    'pmin'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['PMinVecF16x8'], left, right);
+    },
+    'pmax'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['PMaxVecF16x8'], left, right);
+    },
+    'ceil'(value) {
+      return Module['_BinaryenUnary'](module, Module['CeilVecF16x8'], value);
+    },
+    'floor'(value) {
+      return Module['_BinaryenUnary'](module, Module['FloorVecF16x8'], value);
+    },
+    'trunc'(value) {
+      return Module['_BinaryenUnary'](module, Module['TruncVecF16x8'], value);
+    },
+    'nearest'(value) {
+      return Module['_BinaryenUnary'](module, Module['NearestVecF16x8'], value);
+    },
+    'convert_i16x8_s'(value) {
+      return Module['_BinaryenUnary'](module, Module['ConvertSVecI16x8ToVecF16x8'], value);
+    },
+    'convert_i16x8_u'(value) {
+      return Module['_BinaryenUnary'](module, Module['ConvertUVecI16x8ToVecF16x8'], value);
+    },
+    'demote_f32x4_zero'(value) {
+      return Module['_BinaryenUnary'](module, Module['DemoteZeroVecF32x4ToVecF16x8'], value);
+    },
+    'demote_f64x2_zero'(value) {
+      return Module['_BinaryenUnary'](module, Module['DemoteZeroVecF64x2ToVecF16x8'], value);
+    },
+    'madd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['MaddVecF16x8'], a, b, c);
+    },
+    'nmadd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['NmaddVecF16x8'], a, b, c);
+    },
   };
 
   self['f32x4'] = {
@@ -2330,6 +2602,9 @@ function wrapModule(module, self = {}) {
     'nearest'(value) {
       return Module['_BinaryenUnary'](module, Module['NearestVecF32x4'], value);
     },
+    'promote_low_f16x8'(value) {
+      return Module['_BinaryenUnary'](module, Module['PromoteLowVecF16x8ToVecF32x4'], value);
+    },
     'convert_i32x4_s'(value) {
       return Module['_BinaryenUnary'](module, Module['ConvertSVecI32x4ToVecF32x4'], value);
     },
@@ -2338,6 +2613,18 @@ function wrapModule(module, self = {}) {
     },
     'demote_f64x2_zero'(value) {
       return Module['_BinaryenUnary'](module, Module['DemoteZeroVecF64x2ToVecF32x4'], value);
+    },
+    'relaxed_min'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedMinVecF32x4'], left, right);
+    },
+    'relaxed_max'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedMaxVecF32x4'], left, right);
+    },
+    'relaxed_madd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedMaddVecF32x4'], a, b, c);
+    },
+    'relaxed_nmadd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedNmaddVecF32x4'], a, b, c);
     },
   };
 
@@ -2423,6 +2710,18 @@ function wrapModule(module, self = {}) {
     'promote_low_f32x4'(value) {
       return Module['_BinaryenUnary'](module, Module['PromoteLowVecF32x4ToVecF64x2'], value);
     },
+    'relaxed_min'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedMinVecF64x2'], left, right);
+    },
+    'relaxed_max'(left, right) {
+      return Module['_BinaryenBinary'](module, Module['RelaxedMaxVecF64x2'], left, right);
+    },
+    'relaxed_madd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedMaddVecF64x2'], a, b, c);
+    },
+    'relaxed_nmadd'(a, b, c) {
+      return Module['_BinaryenSIMDTernary'](module, Module['RelaxedNmaddVecF64x2'], a, b, c);
+    },
   };
 
   self['funcref'] = {
@@ -2489,6 +2788,9 @@ function wrapModule(module, self = {}) {
     'i31'(value) {
       return Module['_BinaryenRefI31'](module, value);
     },
+    'i31_shared'(value) {
+      return Module['_BinaryenRefI31Shared'](module, value);
+    },
     'eq'(left, right) {
       return Module['_BinaryenRefEq'](module, left, right);
     },
@@ -2497,6 +2799,12 @@ function wrapModule(module, self = {}) {
     },
     'cast'(value, castType) {
       return Module['_BinaryenRefCast'](module, value, castType);
+    },
+    'cast_desc_eq'(value, desc, castType) {
+      return Module['_BinaryenRefCastDesc'](module, value, desc, castType);
+    },
+    'get_desc'(value) {
+      return Module['_BinaryenRefGetDesc'](module, value);
     }
   };
 
@@ -2520,6 +2828,10 @@ function wrapModule(module, self = {}) {
     'fence'(order = Module['MemoryOrder']['seqcst']) {
       return Module['_BinaryenAtomicFence'](module, order);
     }
+  };
+
+  self['pause'] = function() {
+    return Module['_BinaryenPause'](module);
   };
 
   self['try'] = function(name, body, catchTags, catchBodies, delegateTarget) {
@@ -2576,14 +2888,14 @@ function wrapModule(module, self = {}) {
   }
 
   self['any'] = {
-    'convert_extern'() {
-      return Module['_BinaryenRefAsAnyConvertExtern']();
+    'convert_extern'(value) {
+      return Module['_BinaryenRefAs'](module, Module['RefAsAnyConvertExtern'], value);
     }
   };
 
   self['extern'] = {
-    'convert_any'() {
-      return Module['_BinaryenRefAsExternConvertAny']();
+    'convert_any'(value) {
+      return Module['_BinaryenRefAs'](module, Module['RefAsExternConvertAny'], value);
     }
   };
 
@@ -2603,6 +2915,14 @@ function wrapModule(module, self = {}) {
     return preserveStack(() => Module['_BinaryenBrOn'](module, Module['BrOnCastFail'], strToStack(name), value, castType));
   };
 
+  self['br_on_cast_desc_eq'] = function(name, value, desc, castType) {
+    return preserveStack(() => Module['_BinaryenBrOnWithDesc'](module, Module['BrOnCastDescEq'], strToStack(name), value, desc, castType));
+  };
+
+  self['br_on_cast_desc_eq_fail'] = function(name, value, desc, castType) {
+    return preserveStack(() => Module['_BinaryenBrOnWithDesc'](module, Module['BrOnCastDescEqFail'], strToStack(name), value, desc, castType));
+  };
+
   self['struct'] = {
     'new'(operands, type) {
       return preserveStack(() => Module['_BinaryenStructNew'](module, i32sToStack(operands), operands.length, type));
@@ -2612,9 +2932,15 @@ function wrapModule(module, self = {}) {
       // struct.new_default.
       return Module['_BinaryenStructNew'](module, 0, 0, type);
     },
+    'new_desc'(operands, type, desc) {
+      return preserveStack(() => Module['_BinaryenStructNewDesc'](module, i32sToStack(operands), operands.length, type, desc));
+    },
+    'new_default_desc'(type, desc) {
+      return Module['_BinaryenStructNewDesc'](module, 0, 0, type, desc);
+    },
     /** Gets a struct entry with an unpacked type at an index. */
     'get'(index, ref, type) {
-      return Module['_BinaryenStructGet'](module, index, ref, type);
+      return Module['_BinaryenStructGet'](module, index, ref, type, false);
     },
     /** Gets a struct entry with a signed packed type at an index. */
     'get_s'(index, ref, type) {
@@ -2626,6 +2952,14 @@ function wrapModule(module, self = {}) {
     },
     'set'(index, ref, value) {
       return Module['_BinaryenStructSet'](module, index, ref, value);
+    },
+    'atomic': {
+      'rmw'(op, index, ref, value, order = Module['MemoryOrder']['seqcst']) {
+        return Module['_BinaryenStructRMW'](module, op, index, ref, value, order);
+      },
+      'cmpxchg'(index, ref, expected, replacement, order = Module['MemoryOrder']['seqcst']) {
+        return Module['_BinaryenStructCmpxchg'](module, index, ref, expected, replacement, order);
+      }
     },
     'wait'(ref, index, expected, timeout, waitqueue) {
       return Module['_BinaryenStructWait'](module, ref, index, expected, timeout, waitqueue);
@@ -2663,7 +2997,7 @@ function wrapModule(module, self = {}) {
     },
     /** Gets an array entry with an unpacked type at an index. */
     'get'(ref, index, type) {
-      return Module['_BinaryenArrayGet'](module, ref, index, type);
+      return Module['_BinaryenArrayGet'](module, ref, index, type, false);
     },
     /** Gets an array entry with a signed packed type at an index. */
     'get_s'(ref, index, type) {
@@ -2675,6 +3009,12 @@ function wrapModule(module, self = {}) {
     },
     'set'(ref, index, value) {
       return Module['_BinaryenArraySet'](module, ref, index, value);
+    },
+    'load'(bytes, signed, offset, align, ref, index, type) {
+      return Module['_BinaryenArrayLoad'](module, bytes, signed, offset, align, ref, index, type);
+    },
+    'store'(bytes, offset, align, ref, index, value) {
+      return Module['_BinaryenArrayStore'](module, bytes, offset, align, ref, index, value);
     },
     'len'(ref) {
       return Module['_BinaryenArrayLen'](module, ref);
@@ -2690,18 +3030,110 @@ function wrapModule(module, self = {}) {
     },
     'init_elem'(name, ref, index, offset, size) {
       return preserveStack(() => Module['_BinaryenArrayInitElem'](module, strToStack(name), ref, index, offset, size));
+    },
+    'atomic': {
+      'rmw'(op, ref, index, value, order = Module['MemoryOrder']['seqcst']) {
+        return Module['_BinaryenArrayRMW'](module, op, ref, index, value, order);
+      },
+      'cmpxchg'(ref, index, expected, replacement, order = Module['MemoryOrder']['seqcst']) {
+        return Module['_BinaryenArrayCmpxchg'](module, ref, index, expected, replacement, order);
+      }
     }
   };
   
-  // TODO: string.*
   self['string'] = {
+    'new_lossy_utf8_array'(array, start, end) {
+      return Module['_BinaryenStringNew'](module, Module['StringNewLossyUTF8Array'], array, start, end);
+    },
+    'new_wtf16_array'(array, start, end) {
+      return Module['_BinaryenStringNew'](module, Module['StringNewWTF16Array'], array, start, end);
+    },
+    'from_char_code'(value) {
+      return Module['_BinaryenStringNew'](module, Module['StringNewFromCharCode'], value, 0, 0);
+    },
+    'from_code_point'(value) {
+      return Module['_BinaryenStringNew'](module, Module['StringNewFromCodePoint'], value, 0, 0);
+    },
     /**
      * Creates a new string from the literal string contents.
      * This instruction is constant and can be used in global variable initializers.
      */
     'const'(value) {
-      return preserveStack(() => Module['_BinaryenStringConst'](module, strToStack(value)));
+      return withWTF16(value, (ptr, size) => Module['_BinaryenStringConstWTF16'](module, ptr, size));
+    },
+    'measure_utf8'(ref) {
+      return Module['_BinaryenStringMeasure'](module, Module['StringMeasureUTF8'], ref);
+    },
+    'measure_wtf16'(ref) {
+      return Module['_BinaryenStringMeasure'](module, Module['StringMeasureWTF16'], ref);
+    },
+    'encode_lossy_utf8_array'(str, array, start) {
+      return Module['_BinaryenStringEncode'](module, Module['StringEncodeLossyUTF8Array'], str, array, start);
+    },
+    'encode_wtf16_array'(str, array, start) {
+      return Module['_BinaryenStringEncode'](module, Module['StringEncodeWTF16Array'], str, array, start);
+    },
+    'concat'(left, right) {
+      return Module['_BinaryenStringConcat'](module, left, right);
+    },
+    'eq'(left, right) {
+      return Module['_BinaryenStringEq'](module, Module['StringEqEqual'], left, right);
+    },
+    'compare'(left, right) {
+      return Module['_BinaryenStringEq'](module, Module['StringEqCompare'], left, right);
+    },
+    'test'(value) {
+      return Module['_BinaryenStringTest'](module, value);
     }
+  };
+
+  self['stringview_wtf16'] = {
+    'get_codeunit'(ref, pos) {
+      return Module['_BinaryenStringWTF16Get'](module, ref, pos);
+    },
+    'slice'(ref, start, end) {
+      return Module['_BinaryenStringSliceWTF'](module, ref, start, end);
+    }
+  };
+
+  self['cont'] = {
+    'new'(type, func) {
+      return Module['_BinaryenContNew'](module, type, func);
+    },
+    'bind'(type, cont, operands) {
+      return preserveStack(() => Module['_BinaryenContBind'](module, type, cont, i32sToStack(operands), operands.length));
+    }
+  };
+
+  self['suspend'] = function(tag, operands) {
+    return preserveStack(() => Module['_BinaryenSuspend'](module, strToStack(tag), i32sToStack(operands), operands.length));
+  };
+
+  // Each handler supplies a tag, a block (null for switch), and a sent type.
+  function resumeArgs(type, cont, operands, handlers) {
+    return [
+      type, cont, i32sToStack(operands), operands.length,
+      i32sToStack(handlers.map(h => strToStack(h['tag']))),
+      i32sToStack(handlers.map(h => strToStack(h['block']))),
+      i32sToStack(handlers.map(h => h['sentType'])),
+      handlers.length
+    ];
+  }
+
+  self['resume'] = function(type, cont, operands, handlers = []) {
+    return preserveStack(() => Module['_BinaryenResume'](module, ...resumeArgs(type, cont, operands, handlers)));
+  };
+
+  self['resume_throw'] = function(tag, type, cont, operands, handlers = []) {
+    return preserveStack(() => Module['_BinaryenResumeThrow'](module, strToStack(tag), ...resumeArgs(type, cont, operands, handlers)));
+  };
+
+  self['resume_throw_ref'] = function(type, cont, exn, handlers = []) {
+    return self['resume_throw'](null, type, cont, [exn], handlers);
+  };
+
+  self['stack_switch'] = function(tag, type, cont, operands) {
+    return preserveStack(() => Module['_BinaryenStackSwitch'](module, strToStack(tag), type, cont, i32sToStack(operands), operands.length));
   };
 
   // 'Module' operations
@@ -2763,6 +3195,10 @@ function wrapModule(module, self = {}) {
       i32sToStack(funcNames.map(strToStack)),
       funcNames.length
     ));
+  };
+  self['addElementSegment'] = function(table, name, type, data, offset) {
+    return preserveStack(() => Module['_BinaryenAddElementSegment'](
+      module, strToStack(table), strToStack(name), type, i32sToStack(data), data.length, offset));
   };
   self['getElementSegment'] = function(name) {
     return preserveStack(() => Module['_BinaryenGetElementSegment'](module, strToStack(name)));
@@ -2842,8 +3278,12 @@ function wrapModule(module, self = {}) {
   self['removeExport'] = function(externalName) {
     return preserveStack(() => Module['_BinaryenRemoveExport'](module, strToStack(externalName)));
   };
+  self['addMemory'] = function(name, initial, maximum = -1, shared = false, memory64 = false, pageSizeLog2 = 16) {
+    preserveStack(() => Module['_BinaryenAddMemory'](
+      module, strToStack(name), BigInt(initial), BigInt(maximum), shared, memory64, pageSizeLog2));
+  };
   self['setMemory'] = function(initial, maximum, exportName, segments = [], shared = false, memory64 = false, internalName = null) {
-    // segments are assumed to be { passive: bool, offset: expression ref, data: array of 8-bit data }
+    // segments are assumed to be { name?: string, passive: bool, offset: expression ref, data: byte array or ArrayBuffer }
     return preserveStack(() => {
       const segmentsLen = segments.length;
       const names = new Array(segmentsLen);
@@ -2852,7 +3292,8 @@ function wrapModule(module, self = {}) {
       const passives = new Array(segmentsLen);
       const offsets = new Array(segmentsLen);
       for (let i = 0; i < segmentsLen; i++) {
-        const { name, data, offset, passive } = segments[i];
+        let { name, data, offset, passive } = segments[i];
+        if (data instanceof ArrayBuffer) data = new Uint8Array(data);
         names[i] = name ? strToStack(name) : null;
         datas[i] = _malloc(data.length);
         HEAP8.set(data, datas[i]);
@@ -2881,20 +3322,38 @@ function wrapModule(module, self = {}) {
   self['hasMemory'] = function() {
     return Boolean(Module['_BinaryenHasMemory'](module));
   };
-  self['getMemoryInfo'] = function(name) {
+  self['getNumMemories'] = function() {
+    return Module['_BinaryenGetNumMemories'](module);
+  };
+  self['getMemoryNameByIndex'] = function(index) {
+    return UTF8ToString(Module['_BinaryenGetMemoryNameByIndex'](module, index));
+  };
+  function getMemoryInfo(name, asBigInt) {
     return preserveStack(() => {
-      var memoryInfo = {
-        'module': UTF8ToString(Module['_BinaryenMemoryImportGetModule'](module, strToStack(name))),
-        'base': UTF8ToString(Module['_BinaryenMemoryImportGetBase'](module, strToStack(name))),
-        'initial': Module['_BinaryenMemoryGetInitial'](module, strToStack(name)),
-        'shared': Boolean(Module['_BinaryenMemoryIsShared'](module, strToStack(name))),
-        'is64': Boolean(Module['_BinaryenMemoryIs64'](module, strToStack(name))),
+      const ptr = strToStack(name);
+      const memoryInfo = {
+        'module': UTF8ToString(Module['_BinaryenMemoryImportGetModule'](module, ptr)),
+        'base': UTF8ToString(Module['_BinaryenMemoryImportGetBase'](module, ptr)),
+        'initial': asBigInt
+          ? BigInt.asUintN(64, Module['_BinaryenMemoryGetInitial64'](module, ptr))
+          : Module['_BinaryenMemoryGetInitial'](module, ptr),
+        'shared': Boolean(Module['_BinaryenMemoryIsShared'](module, ptr)),
+        'is64': Boolean(Module['_BinaryenMemoryIs64'](module, ptr)),
+        'pageSizeLog2': Module['_BinaryenMemoryGetPageSizeLog2'](module, ptr),
       };
-      if (Module['_BinaryenMemoryHasMax'](module, strToStack(name))) {
-        memoryInfo['max'] = Module['_BinaryenMemoryGetMax'](module, strToStack(name));
+      if (Module['_BinaryenMemoryHasMax'](module, ptr)) {
+        memoryInfo['max'] = asBigInt
+          ? BigInt.asUintN(64, Module['_BinaryenMemoryGetMax64'](module, ptr))
+          : Module['_BinaryenMemoryGetMax'](module, ptr);
       }
       return memoryInfo;
     });
+  }
+  self['getMemoryInfo'] = function(name) {
+    return getMemoryInfo(name, false);
+  };
+  self['getMemoryInfo64'] = function(name) {
+    return getMemoryInfo(name, true);
   };
   self['getNumDataSegments'] = function() {
     return Module['_BinaryenGetNumDataSegments'](module);
@@ -2927,32 +3386,44 @@ function wrapModule(module, self = {}) {
    * @param {number} segment  - A DataSegmentRef referring to the data segment to get information about.
    * @returns {Object} An object containing the following fields:
    *   - `name`: The name of the segment.
-   *   - `offset`: If the segment is active, the offset expression of the segment. Otherwise, `null`.
-   *   - `data`: A buffer containing the data of the segment.
+   *   - `memory`: The target memory name, or `null` for a passive segment.
+   *   - `offset`: The 32-bit byte offset, or `null` for a passive segment.
+   *   - `offsetExpr`: The offset expression, or `null` for a passive segment.
+   *   - `data`: An `ArrayBuffer` containing a copy of the segment data.
    *   - `passive`: A boolean indicating whether the segment is passive.
     * 
     * @throws If the given segment reference is invalid.
    */
   self['getDataSegmentInfo'] = function(segment) {
-    const passive = Boolean(Module['_BinaryenGetDataSegmentPassive'](segment));
-    let offset = null;
-    if (!passive) {
-      offset = Module['_BinaryenGetDataSegmentByteOffset'](module, segment);
-    }
+    const DataSegment = Module['DataSegment'];
+    const passive = DataSegment['isPassive'](segment);
     return {
-      'name': UTF8ToString(Module['_BinaryenDataSegmentGetName'](segment)),
-      'offset': offset,
-      'data': (function(){
-        const size = Module['_BinaryenGetDataSegmentByteLength'](segment);
-        const ptr = _malloc(size);
-        Module['_BinaryenCopyDataSegmentData'](segment, ptr);
-        const res = new Uint8Array(size);
-        res.set(HEAP8.subarray(ptr, ptr + size));
-        _free(ptr);
-        return res.buffer;
-      })(),
+      'name': DataSegment['getName'](segment),
+      'memory': DataSegment['getMemory'](segment),
+      'offset': passive ? null : Module['_BinaryenGetDataSegmentByteOffset'](module, segment),
+      'offsetExpr': DataSegment['getOffset'](segment),
+      'data': DataSegment['getData'](segment),
       'passive': passive
     };
+  };
+  /**
+   * Adds a data segment to the module.
+   *
+   * @param {string|null} memory - The name of the target memory, or `null` for a passive segment.
+   * @param {string|null} name - The name of the data segment, or `null` to generate one.
+   * @param {number[]|Uint8Array|ArrayBuffer} data - The data of the segment.
+   * @param {number|null} [offset=null] - The offset expression, or `null` for a passive segment.
+   */
+  self['addDataSegment'] = function(memory, name, data, offset = null) {
+    if (data instanceof ArrayBuffer) data = new Uint8Array(data);
+    const ptr = _malloc(data.length);
+    try {
+      HEAP8.set(data, ptr);
+      preserveStack(() => Module['_BinaryenAddDataSegment'](
+        module, strToStack(name), strToStack(memory), offset === null, offset, ptr, data.length));
+    } finally {
+      _free(ptr);
+    }
   };
   self['setStart'] = function(start) {
     return Module['_BinaryenSetStart'](module, start);
@@ -2999,6 +3470,9 @@ function wrapModule(module, self = {}) {
   self['getNumGlobals'] = function() {
     return Module['_BinaryenGetNumGlobals'](module);
   };
+  self['getNumTags'] = function() {
+    return Module['_BinaryenGetNumTags'](module);
+  };
   self['getNumTables'] = function() {
     return Module['_BinaryenGetNumTables'](module);
   };
@@ -3007,6 +3481,9 @@ function wrapModule(module, self = {}) {
   };
   self['getGlobalByIndex'] = function(index) {
     return Module['_BinaryenGetGlobalByIndex'](module, index);
+  };
+  self['getTagByIndex'] = function(index) {
+    return Module['_BinaryenGetTagByIndex'](module, index);
   };
   self['getTableByIndex'] = function(index) {
     return Module['_BinaryenGetTableByIndex'](module, index);
@@ -3114,8 +3591,10 @@ Module['wrapModule'] = wrapModule;
 
 // 'TypeBuilder' interface
 /** @constructor */
-Module['TypeBuilder'] = function(size) {
-  const builder = Module['_TypeBuilderCreate'](size);
+Module['TypeBuilder'] = function(size, features) {
+  const builder = features === undefined
+    ? Module['_TypeBuilderCreate'](size)
+    : Module['_TypeBuilderCreateWithFeatures'](size, features);
   this['ptr'] = builder;
 
   this['grow'] = function(count) {
@@ -3153,6 +3632,9 @@ Module['TypeBuilder'] = function(size) {
       index, elementType, elementPackedType, elementMutable
     );
   };
+  this['setContinuationType'] = function(index, type) {
+    Module['_TypeBuilderSetContinuationType'](builder, index, type);
+  };
   this['getTempHeapType'] = function(index) {
     return Module['_TypeBuilderGetTempHeapType'](builder, index);
   };
@@ -3164,11 +3646,23 @@ Module['TypeBuilder'] = function(size) {
   this['getTempRefType'] = function(heapType, nullable) {
     return Module['_TypeBuilderGetTempRefType'](builder, heapType, nullable);
   };
+  this['getTempRefTypeExact'] = function(heapType, nullable) {
+    return Module['_TypeBuilderGetTempRefTypeExact'](builder, heapType, nullable);
+  };
   this['setSubType'] = function(index, superType) {
     Module['_TypeBuilderSetSubType'](builder, index, superType);
   };
+  this['setDescriptor'] = function(index, descriptor) {
+    Module['_TypeBuilderSetDescriptor'](builder, index, descriptor);
+  };
+  this['setDescribed'] = function(index, described) {
+    Module['_TypeBuilderSetDescribed'](builder, index, described);
+  };
   this['setOpen'] = function(index) {
     Module['_TypeBuilderSetOpen'](builder, index);
+  };
+  this['setShared'] = function(index) {
+    Module['_TypeBuilderSetShared'](builder, index);
   };
   this['createRecGroup'] = function(index, length) {
     Module['_TypeBuilderCreateRecGroup'](builder, index, length);
@@ -3177,8 +3671,13 @@ Module['TypeBuilder'] = function(size) {
     return preserveStack(() => {
       const numTypes = this['getSize']();
       const array = stackAlloc(numTypes << 2);
-      if (!Module['_TypeBuilderBuildAndDispose'](builder, array, 0, 0))
-        throw new TypeError('TypeBuilder.buildAndDispose failed');
+      const error = stackAlloc(8);
+      if (!Module['_TypeBuilderBuildAndDispose'](builder, array, error, error + 4)) {
+        const failure = new TypeError('TypeBuilder.buildAndDispose failed');
+        failure['index'] = HEAPU32[error >>> 2];
+        failure['reason'] = HEAPU32[(error >>> 2) + 1];
+        throw failure;
+      }
       const types = new Array(numTypes);
       for (let i = 0; i < numTypes; i++) {
         types[i] = HEAPU32[(array >>> 2) + i];
@@ -3188,14 +3687,34 @@ Module['TypeBuilder'] = function(size) {
   };
 }
 
-// Gets the type from a heap type generated by TypeBuilder
+// Gets a reference type from a heap type.
 Module['getTypeFromHeapType'] = function(heapType, nullable) {
   return Module['_BinaryenTypeFromHeapType'](heapType, nullable);
+};
+
+// Gets an exact reference type from a heap type.
+Module['getTypeFromHeapTypeExact'] = function(heapType, nullable) {
+  return Module['_BinaryenTypeFromHeapTypeExact'](heapType, nullable);
 };
 
 // Gets the heap type of a type
 Module['getHeapType'] = function(type) {
   return Module['_BinaryenTypeGetHeapType'](type);
+};
+
+// Gets the bottom heap type of the given heap type's hierarchy.
+Module['getBottomHeapType'] = function(heapType) {
+  return Module['_BinaryenHeapTypeGetBottom'](heapType);
+};
+
+// Gets the shared version of a basic heap type.
+Module['getSharedHeapType'] = function(heapType) {
+  return Module['_BinaryenHeapTypeGetShared'](heapType);
+};
+
+// Tests whether one heap type is a subtype of another.
+Module['isSubType'] = function(left, right) {
+  return Boolean(Module['_BinaryenHeapTypeIsSubType'](left, right));
 };
 
 // 'Relooper' interface
@@ -3302,6 +3821,8 @@ Module['getExpressionInfo'] = function(expr) {
     default: {
       const staticMembers = expressionWrappers[id];
       Object.keys(staticMembers).forEach(memberName => {
+        // Skip BigInt offsets for JSON compatibility.
+        if (memberName === "getOffset64") return;
         const member = staticMembers[memberName];
         if (typeof member === "function") {
           let match;
@@ -3342,82 +3863,144 @@ Module['expandType'] = function(ty) {
   });
 };
 
+// Obtains information about a 'Type'
+Module['getTypeInfo'] = function(type) {
+  const info = { 'type': type };
+  if (Module['_BinaryenTypeIsRef'](type)) {
+    info['heapType'] = Module['_BinaryenTypeGetHeapType'](type);
+    info['nullable'] = Boolean(Module['_BinaryenTypeIsNullable'](type));
+    info['exact'] = Boolean(Module['_BinaryenTypeIsExact'](type));
+  } else if (type !== Module['Type']['auto'] && Module['_BinaryenTypeArity'](type) > 1) {
+    info['types'] = Module['expandType'](type);
+  }
+  return info;
+};
+
+// Obtains information about a 'HeapType'
+Module['getHeapTypeInfo'] = function(heapType) {
+  const kind = Module['_BinaryenHeapTypeGetKind'](heapType);
+  const info = {
+    'kind': kind,
+    'bottom': Boolean(Module['_BinaryenHeapTypeIsBottom'](heapType)),
+    'shared': Boolean(Module['_BinaryenHeapTypeIsShared'](heapType)),
+    'open': Boolean(Module['_BinaryenHeapTypeIsOpen'](heapType))
+  };
+  if (kind === Module['HeapTypeKind']['Basic']) return info;
+
+  const superType = Module['_BinaryenHeapTypeGetSuperType'](heapType);
+  if (superType) info['superType'] = superType;
+  info['recGroup'] = getAllNested(heapType, Module['_BinaryenHeapTypeGetRecGroupSize'], Module['_BinaryenHeapTypeGetRecGroupMember']);
+  info['recGroupIndex'] = Module['_BinaryenHeapTypeGetRecGroupIndex'](heapType);
+  switch (kind) {
+    case Module['HeapTypeKind']['Func']:
+      info['params'] = Module['_BinaryenSignatureTypeGetParams'](heapType);
+      info['results'] = Module['_BinaryenSignatureTypeGetResults'](heapType);
+      break;
+    case Module['HeapTypeKind']['Struct']: {
+      const descriptor = Module['_BinaryenHeapTypeGetDescriptor'](heapType);
+      const described = Module['_BinaryenHeapTypeGetDescribed'](heapType);
+      if (descriptor) info['descriptor'] = descriptor;
+      if (described) info['described'] = described;
+      info['fields'] = getAllNested(heapType, Module['_BinaryenStructTypeGetNumFields'], (type, index) => ({
+        'type': Module['_BinaryenStructTypeGetFieldType'](type, index),
+        'packedType': Module['_BinaryenStructTypeGetFieldPackedType'](type, index),
+        'mutable': Boolean(Module['_BinaryenStructTypeIsFieldMutable'](type, index))
+      }));
+      break;
+    }
+    case Module['HeapTypeKind']['Array']:
+      info['element'] = {
+        'type': Module['_BinaryenArrayTypeGetElementType'](heapType),
+        'packedType': Module['_BinaryenArrayTypeGetElementPackedType'](heapType),
+        'mutable': Boolean(Module['_BinaryenArrayTypeIsElementMutable'](heapType))
+      };
+      break;
+    case Module['HeapTypeKind']['Cont']:
+      info['funcType'] = Module['_BinaryenContinuationTypeGetType'](heapType);
+      break;
+  }
+  return info;
+};
+
 // Obtains information about a 'Function'
 Module['getFunctionInfo'] = function(func) {
+  const Function = Module['Function'];
   return {
-    'name': UTF8ToString(Module['_BinaryenFunctionGetName'](func)),
-    'module': UTF8ToString(Module['_BinaryenFunctionImportGetModule'](func)),
-    'base': UTF8ToString(Module['_BinaryenFunctionImportGetBase'](func)),
-    'type': Module['_BinaryenFunctionGetType'](func),
-    'params': Module['_BinaryenFunctionGetParams'](func),
-    'results': Module['_BinaryenFunctionGetResults'](func),
-    'vars': getAllNested(func, Module['_BinaryenFunctionGetNumVars'], Module['_BinaryenFunctionGetVar']),
-    'body': Module['_BinaryenFunctionGetBody'](func)
+    'name': Function['getName'](func),
+    'module': Function['getModule'](func),
+    'base': Function['getBase'](func),
+    'type': Function['getType'](func),
+    'params': Function['getParams'](func),
+    'results': Function['getResults'](func),
+    'vars': getAllNested(func, Function['getNumVars'], Function['getVar']),
+    'body': Function['getBody'](func)
   };
 };
 
 // Obtains information about a 'Global'
 Module['getGlobalInfo'] = function(global) {
+  const Global = Module['Global'];
   return {
-    'name': UTF8ToString(Module['_BinaryenGlobalGetName'](global)),
-    'module': UTF8ToString(Module['_BinaryenGlobalImportGetModule'](global)),
-    'base': UTF8ToString(Module['_BinaryenGlobalImportGetBase'](global)),
-    'type': Module['_BinaryenGlobalGetType'](global),
-    'mutable': Boolean(Module['_BinaryenGlobalIsMutable'](global)),
-    'init': Module['_BinaryenGlobalGetInitExpr'](global)
+    'name': Global['getName'](global),
+    'module': Global['getModule'](global),
+    'base': Global['getBase'](global),
+    'type': Global['getType'](global),
+    'mutable': Global['isMutable'](global),
+    'init': Global['getInit'](global)
   };
 };
 
 // Obtains information about a 'Table'
 Module['getTableInfo'] = function(table) {
-  var hasMax = Boolean(Module['_BinaryenTableHasMax'](table));
-  var tableInfo = {
-    'name': UTF8ToString(Module['_BinaryenTableGetName'](table)),
-    'module': UTF8ToString(Module['_BinaryenTableImportGetModule'](table)),
-    'base': UTF8ToString(Module['_BinaryenTableImportGetBase'](table)),
-    'initial': Module['_BinaryenTableGetInitial'](table),
+  const Table = Module['Table'];
+  const tableInfo = {
+    'name': Table['getName'](table),
+    'module': Table['getModule'](table),
+    'base': Table['getBase'](table),
+    'initial': Table['getInitial'](table),
+    'type': Table['getType'](table),
+    'init': Table['getInit'](table),
+    'is64': Table['is64'](table)
+  };
+  if (Table['hasMax'](table)) {
+    tableInfo['max'] = Table['getMax'](table);
   }
-
-  if (hasMax) {
-    tableInfo.max = Module['_BinaryenTableGetMax'](table);
-  }
-
   return tableInfo;
 };
 
+// Obtains information about an 'ElementSegment'
 Module['getElementSegmentInfo'] = function(segment) {
-  var segmentLength = Module['_BinaryenElementSegmentGetLength'](segment);
-  var names = new Array(segmentLength);
-  for (let j = 0; j !== segmentLength; ++j) {
-    var ptr = Module['_BinaryenElementSegmentGetData'](segment, j);
-    names[j] = UTF8ToString(ptr);
-  }
-
+  const ElementSegment = Module['ElementSegment'];
+  const getLength = ElementSegment['getLength'];
   return {
-    'name': UTF8ToString(Module['_BinaryenElementSegmentGetName'](segment)),
-    'table': UTF8ToString(Module['_BinaryenElementSegmentGetTable'](segment)),
-    'offset': Module['_BinaryenElementSegmentGetOffset'](segment),
-    'data': names
-  }
-}
+    'name': ElementSegment['getName'](segment),
+    'table': ElementSegment['getTable'](segment),
+    'offset': ElementSegment['getOffset'](segment),
+    'type': ElementSegment['getType'](segment),
+    'expressions': getAllNested(segment, getLength, ElementSegment['getExpressionAt']),
+    'data': getAllNested(segment, getLength, ElementSegment['getData'])
+  };
+};
 
 // Obtains information about a 'Tag'
 Module['getTagInfo'] = function(tag) {
+  const Tag = Module['Tag'];
   return {
-    'name': UTF8ToString(Module['_BinaryenTagGetName'](tag)),
-    'module': UTF8ToString(Module['_BinaryenTagImportGetModule'](tag)),
-    'base': UTF8ToString(Module['_BinaryenTagImportGetBase'](tag)),
-    'params': Module['_BinaryenTagGetParams'](tag),
-    'results': Module['_BinaryenTagGetResults'](tag)
+    'name': Tag['getName'](tag),
+    'module': Tag['getModule'](tag),
+    'base': Tag['getBase'](tag),
+    'params': Tag['getParams'](tag),
+    'results': Tag['getResults'](tag)
   };
 };
 
 // Obtains information about an 'Export'
 Module['getExportInfo'] = function(export_) {
+  const Export = Module['Export'];
   return {
-    'kind': Module['_BinaryenExportGetKind'](export_),
-    'name': UTF8ToString(Module['_BinaryenExportGetName'](export_)),
-    'value': UTF8ToString(Module['_BinaryenExportGetValue'](export_))
+    'kind': Export['getKind'](export_),
+    'name': Export['getName'](export_),
+    'value': Export['getValue'](export_)
   };
 };
 
@@ -3456,7 +4039,11 @@ function handleFatalError(func) {
       // Newer version of emscripten always throw CppException object but don't
       // always populate the `.message` field.
       // TODO: Set EXCEPTION_STACK_TRACES instead?
-      if (!e.message) {
+      if (Array.isArray(e.message)) {
+        // Workaround for Emscripten storing [type, message] here with Wasm EH
+        // and exception stack traces enabled.
+        e.message = e.message[1];
+      } else if (!e.message) {
         var [_, message] = getExceptionMessage(e);
         e.message = message;
       }
@@ -3658,6 +4245,16 @@ Module['setFlexibleInlineMaxSize'] = function(size) {
   Module['_BinaryenSetFlexibleInlineMaxSize'](size);
 };
 
+// Gets the limit for the combined size of the code after inlining.
+Module['getMaxCombinedBinarySize'] = function() {
+  return Module['_BinaryenGetMaxCombinedBinarySize']();
+};
+
+// Sets the limit for the combined size of the code after inlining.
+Module['setMaxCombinedBinarySize'] = function(size) {
+  Module['_BinaryenSetMaxCombinedBinarySize'](size);
+};
+
 // Gets the function size which we inline when there is only one caller.
 Module['getOneCallerInlineMaxSize'] = function() {
   return Module['_BinaryenGetOneCallerInlineMaxSize']();
@@ -3735,7 +4332,7 @@ function deriveWrapperInstanceMembers(prototype, staticMembers) {
       // one argument, the `this` argument, e.g. `getChild(ptr, idx)` does not
       // trigger an accessor.
       let match;
-      if (member.length === 1 && (match = memberName.match(/^(get|is)/))) {
+      if (member.length === 1 && (match = memberName.match(/^(get|is)(?=[A-Z])/))) {
         const index = match[1].length;
         const propertyName = memberName.charAt(index).toLowerCase() + memberName.substring(index + 1);
         const setterIfAny = staticMembers["set" + memberName.substring(index)];
@@ -4012,6 +4609,12 @@ Module['CallIndirect'] = makeExpressionWrapper(Module['_BinaryenCallIndirectId']
   'setReturn'(expr, isReturn) {
     Module['_BinaryenCallIndirectSetReturn'](expr, isReturn);
   },
+  'getHeapType'(expr) {
+    return Module['_BinaryenCallIndirectGetHeapType'](expr);
+  },
+  'setHeapType'(expr, heapType) {
+    Module['_BinaryenCallIndirectSetHeapType'](expr, heapType);
+  },
   'getParams'(expr) {
     return Module['_BinaryenCallIndirectGetParams'](expr);
   },
@@ -4143,7 +4746,116 @@ Module['TableGrow'] = makeExpressionWrapper(Module['_BinaryenTableGrowId'](), {
   }
 });
 
-Module['MemorySize'] = makeExpressionWrapper(Module['_BinaryenMemorySizeId'](), {});
+Module['TableFill'] = makeExpressionWrapper(Module['_BinaryenTableFillId'](), {
+  'getTable'(expr) {
+    return UTF8ToString(Module['_BinaryenTableFillGetTable'](expr));
+  },
+  'setTable'(expr, table) {
+    preserveStack(() => Module['_BinaryenTableFillSetTable'](expr, strToStack(table)));
+  },
+  'getDest'(expr) {
+    return Module['_BinaryenTableFillGetDest'](expr);
+  },
+  'setDest'(expr, dest) {
+    Module['_BinaryenTableFillSetDest'](expr, dest);
+  },
+  'getValue'(expr) {
+    return Module['_BinaryenTableFillGetValue'](expr);
+  },
+  'setValue'(expr, value) {
+    Module['_BinaryenTableFillSetValue'](expr, value);
+  },
+  'getSize'(expr) {
+    return Module['_BinaryenTableFillGetSize'](expr);
+  },
+  'setSize'(expr, size) {
+    Module['_BinaryenTableFillSetSize'](expr, size);
+  }
+});
+
+Module['TableCopy'] = makeExpressionWrapper(Module['_BinaryenTableCopyId'](), {
+  'getDestTable'(expr) {
+    return UTF8ToString(Module['_BinaryenTableCopyGetDestTable'](expr));
+  },
+  'setDestTable'(expr, destTable) {
+    preserveStack(() => Module['_BinaryenTableCopySetDestTable'](expr, strToStack(destTable)));
+  },
+  'getSourceTable'(expr) {
+    return UTF8ToString(Module['_BinaryenTableCopyGetSourceTable'](expr));
+  },
+  'setSourceTable'(expr, sourceTable) {
+    preserveStack(() => Module['_BinaryenTableCopySetSourceTable'](expr, strToStack(sourceTable)));
+  },
+  'getDest'(expr) {
+    return Module['_BinaryenTableCopyGetDest'](expr);
+  },
+  'setDest'(expr, dest) {
+    Module['_BinaryenTableCopySetDest'](expr, dest);
+  },
+  'getSource'(expr) {
+    return Module['_BinaryenTableCopyGetSource'](expr);
+  },
+  'setSource'(expr, source) {
+    Module['_BinaryenTableCopySetSource'](expr, source);
+  },
+  'getSize'(expr) {
+    return Module['_BinaryenTableCopyGetSize'](expr);
+  },
+  'setSize'(expr, size) {
+    Module['_BinaryenTableCopySetSize'](expr, size);
+  }
+});
+
+Module['TableInit'] = makeExpressionWrapper(Module['_BinaryenTableInitId'](), {
+  'getSegment'(expr) {
+    return UTF8ToString(Module['_BinaryenTableInitGetSegment'](expr));
+  },
+  'setSegment'(expr, segment) {
+    preserveStack(() => Module['_BinaryenTableInitSetSegment'](expr, strToStack(segment)));
+  },
+  'getDest'(expr) {
+    return Module['_BinaryenTableInitGetDest'](expr);
+  },
+  'setDest'(expr, dest) {
+    Module['_BinaryenTableInitSetDest'](expr, dest);
+  },
+  'getOffset'(expr) {
+    return Module['_BinaryenTableInitGetOffset'](expr);
+  },
+  'setOffset'(expr, offset) {
+    Module['_BinaryenTableInitSetOffset'](expr, offset);
+  },
+  'getSize'(expr) {
+    return Module['_BinaryenTableInitGetSize'](expr);
+  },
+  'setSize'(expr, size) {
+    Module['_BinaryenTableInitSetSize'](expr, size);
+  },
+  'getTable'(expr) {
+    return UTF8ToString(Module['_BinaryenTableInitGetTable'](expr));
+  },
+  'setTable'(expr, table) {
+    preserveStack(() => Module['_BinaryenTableInitSetTable'](expr, strToStack(table)));
+  }
+});
+
+Module['ElemDrop'] = makeExpressionWrapper(Module['_BinaryenElemDropId'](), {
+  'getSegment'(expr) {
+    return UTF8ToString(Module['_BinaryenElemDropGetSegment'](expr));
+  },
+  'setSegment'(expr, segment) {
+    preserveStack(() => Module['_BinaryenElemDropSetSegment'](expr, strToStack(segment)));
+  }
+});
+
+Module['MemorySize'] = makeExpressionWrapper(Module['_BinaryenMemorySizeId'](), {
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemorySizeGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenMemorySizeSetMemory'](expr, strToStack(memory)));
+  }
+});
 
 Module['MemoryGrow'] = makeExpressionWrapper(Module['_BinaryenMemoryGrowId'](), {
   'getDelta'(expr) {
@@ -4151,6 +4863,12 @@ Module['MemoryGrow'] = makeExpressionWrapper(Module['_BinaryenMemoryGrowId'](), 
   },
   'setDelta'(expr, deltaExpr) {
     Module['_BinaryenMemoryGrowSetDelta'](expr, deltaExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemoryGrowGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenMemoryGrowSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4176,6 +4894,12 @@ Module['Load'] = makeExpressionWrapper(Module['_BinaryenLoadId'](), {
   'setOffset'(expr, offset) {
     Module['_BinaryenLoadSetOffset'](expr, offset);
   },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenLoadGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenLoadSetOffset64'](expr, offset);
+  },
   'getBytes'(expr) {
     return Module['_BinaryenLoadGetBytes'](expr);
   },
@@ -4193,6 +4917,12 @@ Module['Load'] = makeExpressionWrapper(Module['_BinaryenLoadId'](), {
   },
   'setPtr'(expr, ptrExpr) {
     Module['_BinaryenLoadSetPtr'](expr, ptrExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenLoadGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenLoadSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4218,6 +4948,12 @@ Module['Store'] = makeExpressionWrapper(Module['_BinaryenStoreId'](), {
   'setOffset'(expr, offset) {
     Module['_BinaryenStoreSetOffset'](expr, offset);
   },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenStoreGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenStoreSetOffset64'](expr, offset);
+  },
   'getAlign'(expr) {
     return Module['_BinaryenStoreGetAlign'](expr);
   },
@@ -4241,6 +4977,12 @@ Module['Store'] = makeExpressionWrapper(Module['_BinaryenStoreId'](), {
   },
   'setValueType'(expr, valueType) {
     Module['_BinaryenStoreSetValueType'](expr, valueType);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenStoreGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenStoreSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4421,6 +5163,10 @@ Module['Return'] = makeExpressionWrapper(Module['_BinaryenReturnId'](), {
   }
 });
 
+Module['Nop'] = makeExpressionWrapper(Module['_BinaryenNopId'](), {});
+
+Module['Unreachable'] = makeExpressionWrapper(Module['_BinaryenUnreachableId'](), {});
+
 Module['AtomicRMW'] = makeExpressionWrapper(Module['_BinaryenAtomicRMWId'](), {
   'getOp'(expr) {
     return Module['_BinaryenAtomicRMWGetOp'](expr);
@@ -4446,6 +5192,12 @@ Module['AtomicRMW'] = makeExpressionWrapper(Module['_BinaryenAtomicRMWId'](), {
   'setOffset'(expr, offset) {
     Module['_BinaryenAtomicRMWSetOffset'](expr, offset);
   },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenAtomicRMWGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenAtomicRMWSetOffset64'](expr, offset);
+  },
   'getPtr'(expr) {
     return Module['_BinaryenAtomicRMWGetPtr'](expr);
   },
@@ -4457,6 +5209,12 @@ Module['AtomicRMW'] = makeExpressionWrapper(Module['_BinaryenAtomicRMWId'](), {
   },
   'setValue'(expr, valueExpr) {
     Module['_BinaryenAtomicRMWSetValue'](expr, valueExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenAtomicRMWGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenAtomicRMWSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4479,6 +5237,12 @@ Module['AtomicCmpxchg'] = makeExpressionWrapper(Module['_BinaryenAtomicCmpxchgId
   'setOffset'(expr, offset) {
     Module['_BinaryenAtomicCmpxchgSetOffset'](expr, offset);
   },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenAtomicCmpxchgGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenAtomicCmpxchgSetOffset64'](expr, offset);
+  },
   'getPtr'(expr) {
     return Module['_BinaryenAtomicCmpxchgGetPtr'](expr);
   },
@@ -4496,10 +5260,28 @@ Module['AtomicCmpxchg'] = makeExpressionWrapper(Module['_BinaryenAtomicCmpxchgId
   },
   'setReplacement'(expr, replacementExpr) {
     Module['_BinaryenAtomicCmpxchgSetReplacement'](expr, replacementExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenAtomicCmpxchgGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenAtomicCmpxchgSetMemory'](expr, strToStack(memory)));
   }
 });
 
 Module['AtomicWait'] = makeExpressionWrapper(Module['_BinaryenAtomicWaitId'](), {
+  'getOffset'(expr) {
+    return Module['_BinaryenAtomicWaitGetOffset'](expr);
+  },
+  'setOffset'(expr, offset) {
+    Module['_BinaryenAtomicWaitSetOffset'](expr, offset);
+  },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenAtomicWaitGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenAtomicWaitSetOffset64'](expr, offset);
+  },
   'getPtr'(expr) {
     return Module['_BinaryenAtomicWaitGetPtr'](expr);
   },
@@ -4523,10 +5305,28 @@ Module['AtomicWait'] = makeExpressionWrapper(Module['_BinaryenAtomicWaitId'](), 
   },
   'setExpectedType'(expr, expectedType) {
     Module['_BinaryenAtomicWaitSetExpectedType'](expr, expectedType);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenAtomicWaitGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenAtomicWaitSetMemory'](expr, strToStack(memory)));
   }
 });
 
 Module['AtomicNotify'] = makeExpressionWrapper(Module['_BinaryenAtomicNotifyId'](), {
+  'getOffset'(expr) {
+    return Module['_BinaryenAtomicNotifyGetOffset'](expr);
+  },
+  'setOffset'(expr, offset) {
+    Module['_BinaryenAtomicNotifySetOffset'](expr, offset);
+  },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenAtomicNotifyGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenAtomicNotifySetOffset64'](expr, offset);
+  },
   'getPtr'(expr) {
     return Module['_BinaryenAtomicNotifyGetPtr'](expr);
   },
@@ -4538,6 +5338,12 @@ Module['AtomicNotify'] = makeExpressionWrapper(Module['_BinaryenAtomicNotifyId']
   },
   'setNotifyCount'(expr, notifyCountExpr) {
     Module['_BinaryenAtomicNotifySetNotifyCount'](expr, notifyCountExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenAtomicNotifyGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenAtomicNotifySetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4549,6 +5355,8 @@ Module['AtomicFence'] = makeExpressionWrapper(Module['_BinaryenAtomicFenceId']()
     Module['_BinaryenAtomicFenceSetOrder'](expr, order);
   }
 });
+
+Module['Pause'] = makeExpressionWrapper(Module['_BinaryenPauseId'](), {});
 
 Module['SIMDExtract'] = makeExpressionWrapper(Module['_BinaryenSIMDExtractId'](), {
   'getOp'(expr) {
@@ -4695,6 +5503,12 @@ Module['SIMDLoad'] = makeExpressionWrapper(Module['_BinaryenSIMDLoadId'](), {
   'setOffset'(expr, offset) {
     Module['_BinaryenSIMDLoadSetOffset'](expr, offset);
   },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenSIMDLoadGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenSIMDLoadSetOffset64'](expr, offset);
+  },
   'getAlign'(expr) {
     return Module['_BinaryenSIMDLoadGetAlign'](expr);
   },
@@ -4706,6 +5520,12 @@ Module['SIMDLoad'] = makeExpressionWrapper(Module['_BinaryenSIMDLoadId'](), {
   },
   'setPtr'(expr, ptrExpr) {
     Module['_BinaryenSIMDLoadSetPtr'](expr, ptrExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenSIMDLoadGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenSIMDLoadSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4721,6 +5541,12 @@ Module['SIMDLoadStoreLane'] = makeExpressionWrapper(Module['_BinaryenSIMDLoadSto
   },
   'setOffset'(expr, offset) {
     Module['_BinaryenSIMDLoadStoreLaneSetOffset'](expr, offset);
+  },
+  'getOffset64'(expr) {
+    return BigInt.asUintN(64, Module['_BinaryenSIMDLoadStoreLaneGetOffset64'](expr));
+  },
+  'setOffset64'(expr, offset) {
+    Module['_BinaryenSIMDLoadStoreLaneSetOffset64'](expr, offset);
   },
   'getAlign'(expr) {
     return Module['_BinaryenSIMDLoadStoreLaneGetAlign'](expr);
@@ -4748,6 +5574,12 @@ Module['SIMDLoadStoreLane'] = makeExpressionWrapper(Module['_BinaryenSIMDLoadSto
   },
   'isStore'(expr) {
     return Boolean(Module['_BinaryenSIMDLoadStoreLaneIsStore'](expr));
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenSIMDLoadStoreLaneGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenSIMDLoadStoreLaneSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4775,6 +5607,12 @@ Module['MemoryInit'] = makeExpressionWrapper(Module['_BinaryenMemoryInitId'](), 
   },
   'setSize'(expr, sizeExpr) {
     Module['_BinaryenMemoryInitSetSize'](expr, sizeExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemoryInitGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenMemoryInitSetMemory'](expr, strToStack(memory)));
   }
 });
 
@@ -4805,6 +5643,18 @@ Module['MemoryCopy'] = makeExpressionWrapper(Module['_BinaryenMemoryCopyId'](), 
   },
   'setSize'(expr, sizeExpr) {
     Module['_BinaryenMemoryCopySetSize'](expr, sizeExpr);
+  },
+  'getDestMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemoryCopyGetDestMemory'](expr));
+  },
+  'setDestMemory'(expr, destMemory) {
+    preserveStack(() => Module['_BinaryenMemoryCopySetDestMemory'](expr, strToStack(destMemory)));
+  },
+  'getSourceMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemoryCopyGetSourceMemory'](expr));
+  },
+  'setSourceMemory'(expr, sourceMemory) {
+    preserveStack(() => Module['_BinaryenMemoryCopySetSourceMemory'](expr, strToStack(sourceMemory)));
   }
 });
 
@@ -4826,8 +5676,16 @@ Module['MemoryFill'] = makeExpressionWrapper(Module['_BinaryenMemoryFillId'](), 
   },
   'setSize'(expr, sizeExpr) {
     Module['_BinaryenMemoryFillSetSize'](expr, sizeExpr);
+  },
+  'getMemory'(expr) {
+    return UTF8ToString(Module['_BinaryenMemoryFillGetMemory'](expr));
+  },
+  'setMemory'(expr, memory) {
+    preserveStack(() => Module['_BinaryenMemoryFillSetMemory'](expr, strToStack(memory)));
   }
 });
+
+Module['RefNull'] = makeExpressionWrapper(Module['_BinaryenRefNullId'](), {});
 
 Module['RefIsNull'] = makeExpressionWrapper(Module['_BinaryenRefIsNullId'](), {
   'getValue'(expr) {
@@ -4898,11 +5756,23 @@ Module['RefCast'] = makeExpressionWrapper(Module['_BinaryenRefCastId'](), {
   },
   'setRef'(expr, ref) {
     Module['_BinaryenRefCastSetRef'](expr, ref);
+  },
+  'getDesc'(expr) {
+    return Module['_BinaryenRefCastGetDesc'](expr);
+  },
+  'setDesc'(expr, desc) {
+    Module['_BinaryenRefCastSetDesc'](expr, desc);
   }
 });
 
-// TODO: any.convert_extern
-// TODO: extern.convert_any
+Module['RefGetDesc'] = makeExpressionWrapper(Module['_BinaryenRefGetDescId'](), {
+  'getRef'(expr) {
+    return Module['_BinaryenRefGetDescGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenRefGetDescSetRef'](expr, ref);
+  }
+});
 
 Module['BrOn'] = makeExpressionWrapper(Module['_BinaryenBrOnId'](), {
   'getOp'(expr) {
@@ -4922,6 +5792,12 @@ Module['BrOn'] = makeExpressionWrapper(Module['_BinaryenBrOnId'](), {
   },
   'setRef'(expr, ref) {
     Module['_BinaryenBrOnSetRef'](expr, ref);
+  },
+  'getDesc'(expr) {
+    return Module['_BinaryenBrOnGetDesc'](expr);
+  },
+  'setDesc'(expr, desc) {
+    Module['_BinaryenBrOnSetDesc'](expr, desc);
   },
   'getCastType'(expr) {
     return Module['_BinaryenBrOnGetCastType'](expr);
@@ -4962,10 +5838,22 @@ Module['StructNew'] = makeExpressionWrapper(Module['_BinaryenStructNewId'](), {
   },
   'removeOperandAt'(expr, index) {
     return Module['_BinaryenStructNewRemoveOperandAt'](expr, index);
+  },
+  'getDesc'(expr) {
+    return Module['_BinaryenStructNewGetDesc'](expr);
+  },
+  'setDesc'(expr, desc) {
+    Module['_BinaryenStructNewSetDesc'](expr, desc);
   }
 });
 
 Module['StructGet'] = makeExpressionWrapper(Module['_BinaryenStructGetId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenStructGetGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenStructGetSetMemoryOrder'](expr, memoryOrder);
+  },
   'getIndex'(expr) {
     return Module['_BinaryenStructGetGetIndex'](expr);
   },
@@ -4987,6 +5875,12 @@ Module['StructGet'] = makeExpressionWrapper(Module['_BinaryenStructGetId'](), {
 });
 
 Module['StructSet'] = makeExpressionWrapper(Module['_BinaryenStructSetId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenStructSetGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenStructSetSetMemoryOrder'](expr, memoryOrder);
+  },
   'getIndex'(expr) {
     return Module['_BinaryenStructSetGetIndex'](expr);
   },
@@ -5004,6 +5898,72 @@ Module['StructSet'] = makeExpressionWrapper(Module['_BinaryenStructSetId'](), {
   },
   'setValue'(expr, value) {
     Module['_BinaryenStructSetSetValue'](expr, value);
+  }
+});
+
+Module['StructRMW'] = makeExpressionWrapper(Module['_BinaryenStructRMWId'](), {
+  'getOp'(expr) {
+    return Module['_BinaryenStructRMWGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenStructRMWSetOp'](expr, op);
+  },
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenStructRMWGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenStructRMWSetMemoryOrder'](expr, memoryOrder);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenStructRMWGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenStructRMWSetIndex'](expr, index);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenStructRMWGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStructRMWSetRef'](expr, ref);
+  },
+  'getValue'(expr) {
+    return Module['_BinaryenStructRMWGetValue'](expr);
+  },
+  'setValue'(expr, value) {
+    Module['_BinaryenStructRMWSetValue'](expr, value);
+  }
+});
+
+Module['StructCmpxchg'] = makeExpressionWrapper(Module['_BinaryenStructCmpxchgId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenStructCmpxchgGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenStructCmpxchgSetMemoryOrder'](expr, memoryOrder);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenStructCmpxchgGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenStructCmpxchgSetIndex'](expr, index);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenStructCmpxchgGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStructCmpxchgSetRef'](expr, ref);
+  },
+  'getExpected'(expr) {
+    return Module['_BinaryenStructCmpxchgGetExpected'](expr);
+  },
+  'setExpected'(expr, expected) {
+    Module['_BinaryenStructCmpxchgSetExpected'](expr, expected);
+  },
+  'getReplacement'(expr) {
+    return Module['_BinaryenStructCmpxchgGetReplacement'](expr);
+  },
+  'setReplacement'(expr, replacement) {
+    Module['_BinaryenStructCmpxchgSetReplacement'](expr, replacement);
   }
 });
 
@@ -5160,6 +6120,12 @@ Module['ArrayNewElem'] = makeExpressionWrapper(Module['_BinaryenArrayNewElemId']
 });
 
 Module['ArrayGet'] = makeExpressionWrapper(Module['_BinaryenArrayGetId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenArrayGetGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenArrayGetSetMemoryOrder'](expr, memoryOrder);
+  },
   'getRef'(expr) {
     return Module['_BinaryenArrayGetGetRef'](expr);
   },
@@ -5181,6 +6147,12 @@ Module['ArrayGet'] = makeExpressionWrapper(Module['_BinaryenArrayGetId'](), {
 });
 
 Module['ArraySet'] = makeExpressionWrapper(Module['_BinaryenArraySetId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenArraySetGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenArraySetSetMemoryOrder'](expr, memoryOrder);
+  },
   'getRef'(expr) {
     return Module['_BinaryenArraySetGetRef'](expr);
   },
@@ -5198,6 +6170,84 @@ Module['ArraySet'] = makeExpressionWrapper(Module['_BinaryenArraySetId'](), {
   },
   'setValue'(expr, value) {
     Module['_BinaryenArraySetSetValue'](expr, value);
+  }
+});
+
+Module['ArrayLoad'] = makeExpressionWrapper(Module['_BinaryenArrayLoadId'](), {
+  'getBytes'(expr) {
+    return Module['_BinaryenArrayLoadGetBytes'](expr);
+  },
+  'setBytes'(expr, bytes) {
+    Module['_BinaryenArrayLoadSetBytes'](expr, bytes);
+  },
+  'isSigned'(expr) {
+    return Boolean(Module['_BinaryenArrayLoadIsSigned'](expr));
+  },
+  'setSigned'(expr, signed) {
+    Module['_BinaryenArrayLoadSetSigned'](expr, signed);
+  },
+  'getOffset'(expr) {
+    return Module['_BinaryenArrayLoadGetOffset'](expr);
+  },
+  'setOffset'(expr, offset) {
+    Module['_BinaryenArrayLoadSetOffset'](expr, offset);
+  },
+  'getAlign'(expr) {
+    return Module['_BinaryenArrayLoadGetAlign'](expr);
+  },
+  'setAlign'(expr, align) {
+    Module['_BinaryenArrayLoadSetAlign'](expr, align);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenArrayLoadGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenArrayLoadSetRef'](expr, ref);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenArrayLoadGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenArrayLoadSetIndex'](expr, index);
+  }
+});
+
+Module['ArrayStore'] = makeExpressionWrapper(Module['_BinaryenArrayStoreId'](), {
+  'getBytes'(expr) {
+    return Module['_BinaryenArrayStoreGetBytes'](expr);
+  },
+  'setBytes'(expr, bytes) {
+    Module['_BinaryenArrayStoreSetBytes'](expr, bytes);
+  },
+  'getOffset'(expr) {
+    return Module['_BinaryenArrayStoreGetOffset'](expr);
+  },
+  'setOffset'(expr, offset) {
+    Module['_BinaryenArrayStoreSetOffset'](expr, offset);
+  },
+  'getAlign'(expr) {
+    return Module['_BinaryenArrayStoreGetAlign'](expr);
+  },
+  'setAlign'(expr, align) {
+    Module['_BinaryenArrayStoreSetAlign'](expr, align);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenArrayStoreGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenArrayStoreSetRef'](expr, ref);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenArrayStoreGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenArrayStoreSetIndex'](expr, index);
+  },
+  'getValue'(expr) {
+    return Module['_BinaryenArrayStoreGetValue'](expr);
+  },
+  'setValue'(expr, value) {
+    Module['_BinaryenArrayStoreSetValue'](expr, value);
   }
 });
 
@@ -5333,6 +6383,72 @@ Module['ArrayInitElem'] = makeExpressionWrapper(Module['_BinaryenArrayInitElemId
   },
   'setSize'(expr, size) {
     Module['_BinaryenArrayInitElemSetSize'](expr, size);
+  }
+});
+
+Module['ArrayRMW'] = makeExpressionWrapper(Module['_BinaryenArrayRMWId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenArrayRMWGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenArrayRMWSetMemoryOrder'](expr, memoryOrder);
+  },
+  'getOp'(expr) {
+    return Module['_BinaryenArrayRMWGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenArrayRMWSetOp'](expr, op);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenArrayRMWGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenArrayRMWSetRef'](expr, ref);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenArrayRMWGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenArrayRMWSetIndex'](expr, index);
+  },
+  'getValue'(expr) {
+    return Module['_BinaryenArrayRMWGetValue'](expr);
+  },
+  'setValue'(expr, value) {
+    Module['_BinaryenArrayRMWSetValue'](expr, value);
+  }
+});
+
+Module['ArrayCmpxchg'] = makeExpressionWrapper(Module['_BinaryenArrayCmpxchgId'](), {
+  'getMemoryOrder'(expr) {
+    return Module['_BinaryenArrayCmpxchgGetMemoryOrder'](expr);
+  },
+  'setMemoryOrder'(expr, memoryOrder) {
+    Module['_BinaryenArrayCmpxchgSetMemoryOrder'](expr, memoryOrder);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenArrayCmpxchgGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenArrayCmpxchgSetRef'](expr, ref);
+  },
+  'getIndex'(expr) {
+    return Module['_BinaryenArrayCmpxchgGetIndex'](expr);
+  },
+  'setIndex'(expr, index) {
+    Module['_BinaryenArrayCmpxchgSetIndex'](expr, index);
+  },
+  'getExpected'(expr) {
+    return Module['_BinaryenArrayCmpxchgGetExpected'](expr);
+  },
+  'setExpected'(expr, expected) {
+    Module['_BinaryenArrayCmpxchgSetExpected'](expr, expected);
+  },
+  'getReplacement'(expr) {
+    return Module['_BinaryenArrayCmpxchgGetReplacement'](expr);
+  },
+  'setReplacement'(expr, replacement) {
+    Module['_BinaryenArrayCmpxchgSetReplacement'](expr, replacement);
   }
 });
 
@@ -5581,6 +6697,8 @@ Module['TupleExtract'] = makeExpressionWrapper(Module['_BinaryenTupleExtractId']
   }
 });
 
+Module['Pop'] = makeExpressionWrapper(Module['_BinaryenPopId'](), {});
+
 Module['RefI31'] = makeExpressionWrapper(Module['_BinaryenRefI31Id'](), {
   'getValue'(expr) {
     return Module['_BinaryenRefI31GetValue'](expr);
@@ -5638,8 +6756,431 @@ Module['CallRef'] = makeExpressionWrapper(Module['_BinaryenCallRefId'](), {
   }
 });
 
-// Function wrapper
+Module['StringNew'] = makeExpressionWrapper(Module['_BinaryenStringNewId'](), {
+  'getOp'(expr) {
+    return Module['_BinaryenStringNewGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenStringNewSetOp'](expr, op);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenStringNewGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStringNewSetRef'](expr, ref);
+  },
+  'getStart'(expr) {
+    return Module['_BinaryenStringNewGetStart'](expr);
+  },
+  'setStart'(expr, start) {
+    Module['_BinaryenStringNewSetStart'](expr, start);
+  },
+  'getEnd'(expr) {
+    return Module['_BinaryenStringNewGetEnd'](expr);
+  },
+  'setEnd'(expr, end) {
+    Module['_BinaryenStringNewSetEnd'](expr, end);
+  }
+});
 
+Module['StringConst'] = makeExpressionWrapper(Module['_BinaryenStringConstId'](), {
+  'getString'(expr) {
+    return preserveStack(() => {
+      const size = stackAlloc(4);
+      const start = Module['_BinaryenStringConstGetWTF16'](expr, size) >>> 1;
+      const end = start + (HEAPU32[size >>> 2] >>> 1);
+      // Bound fromCharCode argument count
+      let value = '';
+      for (let i = start; i < end; i += 8192) {
+        value += String.fromCharCode(...HEAPU16.subarray(i, Math.min(i + 8192, end)));
+      }
+      return value;
+    });
+  },
+  'setString'(expr, value) {
+    withWTF16(value, (ptr, size) => Module['_BinaryenStringConstSetWTF16'](expr, ptr, size));
+  }
+});
+
+Module['StringMeasure'] = makeExpressionWrapper(Module['_BinaryenStringMeasureId'](), {
+  'getOp'(expr) {
+    return Module['_BinaryenStringMeasureGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenStringMeasureSetOp'](expr, op);
+  },
+  'getRef'(expr) {
+    return Module['_BinaryenStringMeasureGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStringMeasureSetRef'](expr, ref);
+  }
+});
+
+Module['StringEncode'] = makeExpressionWrapper(Module['_BinaryenStringEncodeId'](), {
+  'getOp'(expr) {
+    return Module['_BinaryenStringEncodeGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenStringEncodeSetOp'](expr, op);
+  },
+  'getStr'(expr) {
+    return Module['_BinaryenStringEncodeGetStr'](expr);
+  },
+  'setStr'(expr, str) {
+    Module['_BinaryenStringEncodeSetStr'](expr, str);
+  },
+  'getArray'(expr) {
+    return Module['_BinaryenStringEncodeGetArray'](expr);
+  },
+  'setArray'(expr, array) {
+    Module['_BinaryenStringEncodeSetArray'](expr, array);
+  },
+  'getStart'(expr) {
+    return Module['_BinaryenStringEncodeGetStart'](expr);
+  },
+  'setStart'(expr, start) {
+    Module['_BinaryenStringEncodeSetStart'](expr, start);
+  }
+});
+
+Module['StringConcat'] = makeExpressionWrapper(Module['_BinaryenStringConcatId'](), {
+  'getLeft'(expr) {
+    return Module['_BinaryenStringConcatGetLeft'](expr);
+  },
+  'setLeft'(expr, left) {
+    Module['_BinaryenStringConcatSetLeft'](expr, left);
+  },
+  'getRight'(expr) {
+    return Module['_BinaryenStringConcatGetRight'](expr);
+  },
+  'setRight'(expr, right) {
+    Module['_BinaryenStringConcatSetRight'](expr, right);
+  }
+});
+
+Module['StringEq'] = makeExpressionWrapper(Module['_BinaryenStringEqId'](), {
+  'getOp'(expr) {
+    return Module['_BinaryenStringEqGetOp'](expr);
+  },
+  'setOp'(expr, op) {
+    Module['_BinaryenStringEqSetOp'](expr, op);
+  },
+  'getLeft'(expr) {
+    return Module['_BinaryenStringEqGetLeft'](expr);
+  },
+  'setLeft'(expr, left) {
+    Module['_BinaryenStringEqSetLeft'](expr, left);
+  },
+  'getRight'(expr) {
+    return Module['_BinaryenStringEqGetRight'](expr);
+  },
+  'setRight'(expr, right) {
+    Module['_BinaryenStringEqSetRight'](expr, right);
+  }
+});
+
+Module['StringTest'] = makeExpressionWrapper(Module['_BinaryenStringTestId'](), {
+  'getRef'(expr) {
+    return Module['_BinaryenStringTestGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStringTestSetRef'](expr, ref);
+  }
+});
+
+Module['StringWTF16Get'] = makeExpressionWrapper(Module['_BinaryenStringWTF16GetId'](), {
+  'getRef'(expr) {
+    return Module['_BinaryenStringWTF16GetGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStringWTF16GetSetRef'](expr, ref);
+  },
+  'getPos'(expr) {
+    return Module['_BinaryenStringWTF16GetGetPos'](expr);
+  },
+  'setPos'(expr, pos) {
+    Module['_BinaryenStringWTF16GetSetPos'](expr, pos);
+  }
+});
+
+Module['StringSliceWTF'] = makeExpressionWrapper(Module['_BinaryenStringSliceWTFId'](), {
+  'getRef'(expr) {
+    return Module['_BinaryenStringSliceWTFGetRef'](expr);
+  },
+  'setRef'(expr, ref) {
+    Module['_BinaryenStringSliceWTFSetRef'](expr, ref);
+  },
+  'getStart'(expr) {
+    return Module['_BinaryenStringSliceWTFGetStart'](expr);
+  },
+  'setStart'(expr, start) {
+    Module['_BinaryenStringSliceWTFSetStart'](expr, start);
+  },
+  'getEnd'(expr) {
+    return Module['_BinaryenStringSliceWTFGetEnd'](expr);
+  },
+  'setEnd'(expr, end) {
+    Module['_BinaryenStringSliceWTFSetEnd'](expr, end);
+  }
+});
+
+Module['ContNew'] = makeExpressionWrapper(Module['_BinaryenContNewId'](), {
+  'getFunc'(expr) {
+    return Module['_BinaryenContNewGetFunc'](expr);
+  },
+  'setFunc'(expr, func) {
+    Module['_BinaryenContNewSetFunc'](expr, func);
+  }
+});
+
+Module['ContBind'] = makeExpressionWrapper(Module['_BinaryenContBindId'](), {
+  'getNumOperands'(expr) {
+    return Module['_BinaryenContBindGetNumOperands'](expr);
+  },
+  'getOperands'(expr) {
+    return getAllNested(expr, Module['_BinaryenContBindGetNumOperands'], Module['_BinaryenContBindGetOperandAt']);
+  },
+  'setOperands'(expr, operands) {
+    setAllNested(expr, operands, Module['_BinaryenContBindGetNumOperands'], Module['_BinaryenContBindSetOperandAt'], Module['_BinaryenContBindAppendOperand'], Module['_BinaryenContBindRemoveOperandAt']);
+  },
+  'getOperandAt'(expr, index) {
+    return Module['_BinaryenContBindGetOperandAt'](expr, index);
+  },
+  'setOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenContBindSetOperandAt'](expr, index, operandExpr);
+  },
+  'appendOperand'(expr, operandExpr) {
+    return Module['_BinaryenContBindAppendOperand'](expr, operandExpr);
+  },
+  'insertOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenContBindInsertOperandAt'](expr, index, operandExpr);
+  },
+  'removeOperandAt'(expr, index) {
+    return Module['_BinaryenContBindRemoveOperandAt'](expr, index);
+  },
+  'getCont'(expr) {
+    return Module['_BinaryenContBindGetCont'](expr);
+  },
+  'setCont'(expr, cont) {
+    Module['_BinaryenContBindSetCont'](expr, cont);
+  }
+});
+
+Module['Suspend'] = makeExpressionWrapper(Module['_BinaryenSuspendId'](), {
+  'getTag'(expr) {
+    return UTF8ToString(Module['_BinaryenSuspendGetTag'](expr));
+  },
+  'setTag'(expr, tag) {
+    preserveStack(() => Module['_BinaryenSuspendSetTag'](expr, strToStack(tag)));
+  },
+  'getNumOperands'(expr) {
+    return Module['_BinaryenSuspendGetNumOperands'](expr);
+  },
+  'getOperands'(expr) {
+    return getAllNested(expr, Module['_BinaryenSuspendGetNumOperands'], Module['_BinaryenSuspendGetOperandAt']);
+  },
+  'setOperands'(expr, operands) {
+    setAllNested(expr, operands, Module['_BinaryenSuspendGetNumOperands'], Module['_BinaryenSuspendSetOperandAt'], Module['_BinaryenSuspendAppendOperand'], Module['_BinaryenSuspendRemoveOperandAt']);
+  },
+  'getOperandAt'(expr, index) {
+    return Module['_BinaryenSuspendGetOperandAt'](expr, index);
+  },
+  'setOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenSuspendSetOperandAt'](expr, index, operandExpr);
+  },
+  'appendOperand'(expr, operandExpr) {
+    return Module['_BinaryenSuspendAppendOperand'](expr, operandExpr);
+  },
+  'insertOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenSuspendInsertOperandAt'](expr, index, operandExpr);
+  },
+  'removeOperandAt'(expr, index) {
+    return Module['_BinaryenSuspendRemoveOperandAt'](expr, index);
+  }
+});
+
+Module['Resume'] = makeExpressionWrapper(Module['_BinaryenResumeId'](), {
+  'getNumHandlers'(expr) {
+    return Module['_BinaryenResumeGetNumHandlers'](expr);
+  },
+  'getHandlers'(expr) {
+    return getAllNested(expr, Module['_BinaryenResumeGetNumHandlers'], Module['Resume']['getHandlerAt']);
+  },
+  'setHandlers'(expr, handlers) {
+    const wrapper = Module['Resume'];
+    setAllNested(expr, handlers, wrapper['getNumHandlers'], wrapper['setHandlerAt'],
+                 wrapper['appendHandler'], wrapper['removeHandlerAt']);
+  },
+  'getHandlerAt'(expr, index) {
+    const block = Module['_BinaryenResumeGetHandlerBlockAt'](expr, index);
+    return {
+      'tag': UTF8ToString(Module['_BinaryenResumeGetHandlerTagAt'](expr, index)),
+      'block': block ? UTF8ToString(block) : null,
+      'sentType': Module['_BinaryenResumeGetSentTypeAt'](expr, index)
+    };
+  },
+  'setHandlerAt'(expr, index, handler) {
+    preserveStack(() => Module['_BinaryenResumeSetHandlerAt'](
+      expr, index, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'appendHandler'(expr, handler) {
+    return preserveStack(() => Module['_BinaryenResumeAppendHandler'](
+      expr, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'insertHandlerAt'(expr, index, handler) {
+    preserveStack(() => Module['_BinaryenResumeInsertHandlerAt'](
+      expr, index, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'removeHandlerAt'(expr, index) {
+    Module['_BinaryenResumeRemoveHandlerAt'](expr, index);
+  },
+  'getNumOperands'(expr) {
+    return Module['_BinaryenResumeGetNumOperands'](expr);
+  },
+  'getOperands'(expr) {
+    return getAllNested(expr, Module['_BinaryenResumeGetNumOperands'], Module['_BinaryenResumeGetOperandAt']);
+  },
+  'setOperands'(expr, operands) {
+    setAllNested(expr, operands, Module['_BinaryenResumeGetNumOperands'], Module['_BinaryenResumeSetOperandAt'], Module['_BinaryenResumeAppendOperand'], Module['_BinaryenResumeRemoveOperandAt']);
+  },
+  'getOperandAt'(expr, index) {
+    return Module['_BinaryenResumeGetOperandAt'](expr, index);
+  },
+  'setOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenResumeSetOperandAt'](expr, index, operandExpr);
+  },
+  'appendOperand'(expr, operandExpr) {
+    return Module['_BinaryenResumeAppendOperand'](expr, operandExpr);
+  },
+  'insertOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenResumeInsertOperandAt'](expr, index, operandExpr);
+  },
+  'removeOperandAt'(expr, index) {
+    return Module['_BinaryenResumeRemoveOperandAt'](expr, index);
+  },
+  'getCont'(expr) {
+    return Module['_BinaryenResumeGetCont'](expr);
+  },
+  'setCont'(expr, cont) {
+    Module['_BinaryenResumeSetCont'](expr, cont);
+  }
+});
+
+Module['ResumeThrow'] = makeExpressionWrapper(Module['_BinaryenResumeThrowId'](), {
+  'getTag'(expr) {
+    const value = Module['_BinaryenResumeThrowGetTag'](expr);
+    return value ? UTF8ToString(value) : null;
+  },
+  'setTag'(expr, tag) {
+    preserveStack(() => Module['_BinaryenResumeThrowSetTag'](expr, strToStack(tag)));
+  },
+  'getNumHandlers'(expr) {
+    return Module['_BinaryenResumeThrowGetNumHandlers'](expr);
+  },
+  'getHandlers'(expr) {
+    return getAllNested(expr, Module['_BinaryenResumeThrowGetNumHandlers'], Module['ResumeThrow']['getHandlerAt']);
+  },
+  'setHandlers'(expr, handlers) {
+    const wrapper = Module['ResumeThrow'];
+    setAllNested(expr, handlers, wrapper['getNumHandlers'], wrapper['setHandlerAt'],
+                 wrapper['appendHandler'], wrapper['removeHandlerAt']);
+  },
+  'getHandlerAt'(expr, index) {
+    const block = Module['_BinaryenResumeThrowGetHandlerBlockAt'](expr, index);
+    return {
+      'tag': UTF8ToString(Module['_BinaryenResumeThrowGetHandlerTagAt'](expr, index)),
+      'block': block ? UTF8ToString(block) : null,
+      'sentType': Module['_BinaryenResumeThrowGetSentTypeAt'](expr, index)
+    };
+  },
+  'setHandlerAt'(expr, index, handler) {
+    preserveStack(() => Module['_BinaryenResumeThrowSetHandlerAt'](
+      expr, index, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'appendHandler'(expr, handler) {
+    return preserveStack(() => Module['_BinaryenResumeThrowAppendHandler'](
+      expr, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'insertHandlerAt'(expr, index, handler) {
+    preserveStack(() => Module['_BinaryenResumeThrowInsertHandlerAt'](
+      expr, index, strToStack(handler['tag']), strToStack(handler['block']), handler['sentType']));
+  },
+  'removeHandlerAt'(expr, index) {
+    Module['_BinaryenResumeThrowRemoveHandlerAt'](expr, index);
+  },
+  'getNumOperands'(expr) {
+    return Module['_BinaryenResumeThrowGetNumOperands'](expr);
+  },
+  'getOperands'(expr) {
+    return getAllNested(expr, Module['_BinaryenResumeThrowGetNumOperands'], Module['_BinaryenResumeThrowGetOperandAt']);
+  },
+  'setOperands'(expr, operands) {
+    setAllNested(expr, operands, Module['_BinaryenResumeThrowGetNumOperands'], Module['_BinaryenResumeThrowSetOperandAt'], Module['_BinaryenResumeThrowAppendOperand'], Module['_BinaryenResumeThrowRemoveOperandAt']);
+  },
+  'getOperandAt'(expr, index) {
+    return Module['_BinaryenResumeThrowGetOperandAt'](expr, index);
+  },
+  'setOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenResumeThrowSetOperandAt'](expr, index, operandExpr);
+  },
+  'appendOperand'(expr, operandExpr) {
+    return Module['_BinaryenResumeThrowAppendOperand'](expr, operandExpr);
+  },
+  'insertOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenResumeThrowInsertOperandAt'](expr, index, operandExpr);
+  },
+  'removeOperandAt'(expr, index) {
+    return Module['_BinaryenResumeThrowRemoveOperandAt'](expr, index);
+  },
+  'getCont'(expr) {
+    return Module['_BinaryenResumeThrowGetCont'](expr);
+  },
+  'setCont'(expr, cont) {
+    Module['_BinaryenResumeThrowSetCont'](expr, cont);
+  }
+});
+
+Module['StackSwitch'] = makeExpressionWrapper(Module['_BinaryenStackSwitchId'](), {
+  'getTag'(expr) {
+    return UTF8ToString(Module['_BinaryenStackSwitchGetTag'](expr));
+  },
+  'setTag'(expr, tag) {
+    preserveStack(() => Module['_BinaryenStackSwitchSetTag'](expr, strToStack(tag)));
+  },
+  'getNumOperands'(expr) {
+    return Module['_BinaryenStackSwitchGetNumOperands'](expr);
+  },
+  'getOperands'(expr) {
+    return getAllNested(expr, Module['_BinaryenStackSwitchGetNumOperands'], Module['_BinaryenStackSwitchGetOperandAt']);
+  },
+  'setOperands'(expr, operands) {
+    setAllNested(expr, operands, Module['_BinaryenStackSwitchGetNumOperands'], Module['_BinaryenStackSwitchSetOperandAt'], Module['_BinaryenStackSwitchAppendOperand'], Module['_BinaryenStackSwitchRemoveOperandAt']);
+  },
+  'getOperandAt'(expr, index) {
+    return Module['_BinaryenStackSwitchGetOperandAt'](expr, index);
+  },
+  'setOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenStackSwitchSetOperandAt'](expr, index, operandExpr);
+  },
+  'appendOperand'(expr, operandExpr) {
+    return Module['_BinaryenStackSwitchAppendOperand'](expr, operandExpr);
+  },
+  'insertOperandAt'(expr, index, operandExpr) {
+    Module['_BinaryenStackSwitchInsertOperandAt'](expr, index, operandExpr);
+  },
+  'removeOperandAt'(expr, index) {
+    return Module['_BinaryenStackSwitchRemoveOperandAt'](expr, index);
+  },
+  'getCont'(expr) {
+    return Module['_BinaryenStackSwitchGetCont'](expr);
+  },
+  'setCont'(expr, cont) {
+    Module['_BinaryenStackSwitchSetCont'](expr, cont);
+  }
+});
+
+// Function wrapper
 Module['Function'] = (() => {
   // Closure compiler doesn't allow multiple `Function`s at top-level, so:
   /** @constructor */
@@ -5654,9 +7195,18 @@ Module['Function'] = (() => {
   Function['getName'] = function(func) {
     return UTF8ToString(Module['_BinaryenFunctionGetName'](func));
   };
+  Function['getModule'] = function(func) {
+    return UTF8ToString(Module['_BinaryenFunctionImportGetModule'](func));
+  };
+  Function['getBase'] = function(func) {
+    return UTF8ToString(Module['_BinaryenFunctionImportGetBase'](func));
+  };
   Function['getType'] = function(func) {
     return Module['_BinaryenFunctionGetType'](func);
-  }
+  };
+  Function['setType'] = function(func, heapType) {
+    Module['_BinaryenFunctionSetType'](func, heapType);
+  };
   Function['getParams'] = function(func) {
     return Module['_BinaryenFunctionGetParams'](func);
   };
@@ -5668,6 +7218,9 @@ Module['Function'] = (() => {
   };
   Function['getVar'] = function(func, index) {
     return Module['_BinaryenFunctionGetVar'](func, index);
+  };
+  Function['addVar'] = function(func, type) {
+    return Module['_BinaryenFunctionAddVar'](func, type);
   };
   Function['getNumLocals'] = function(func) {
     return Module['_BinaryenFunctionGetNumLocals'](func);
@@ -5694,6 +7247,42 @@ Module['Function'] = (() => {
     return this[thisPtr];
   };
   return Function;
+})();
+
+// Global wrapper
+Module['Global'] = (() => {
+  /** @constructor */
+  function Global(global) {
+    if (!(this instanceof Global)) {
+      if (!global) return null;
+      return new Global(global);
+    }
+    if (!global) throw Error("global reference must not be null");
+    this[thisPtr] = global;
+  }
+  Global['getName'] = function(global) {
+    return UTF8ToString(Module['_BinaryenGlobalGetName'](global));
+  };
+  Global['getModule'] = function(global) {
+    return UTF8ToString(Module['_BinaryenGlobalImportGetModule'](global));
+  };
+  Global['getBase'] = function(global) {
+    return UTF8ToString(Module['_BinaryenGlobalImportGetBase'](global));
+  };
+  Global['getType'] = function(global) {
+    return Module['_BinaryenGlobalGetType'](global);
+  };
+  Global['isMutable'] = function(global) {
+    return Boolean(Module['_BinaryenGlobalIsMutable'](global));
+  };
+  Global['getInit'] = function(global) {
+    return Module['_BinaryenGlobalGetInitExpr'](global);
+  };
+  deriveWrapperInstanceMembers(Global.prototype, Global);
+  Global.prototype['valueOf'] = function() {
+    return this[thisPtr];
+  };
+  return Global;
 })();
 
 // Table wrapper
@@ -5730,6 +7319,28 @@ Module['Table'] = (() => {
     preserveStack(() => {
       Module['_BinaryenTableSetName'](table, strToStack(name));
     });
+  };
+
+  /**
+   * Gets the external module name of the specified `Table`.
+   *
+   * @param {Table} table - The `Table` to get the external module name from.
+   *
+   * @return {string} The external module name, or an empty string if the `Table` is not imported.
+   */
+  Table['getModule'] = function(table) {
+    return UTF8ToString(Module['_BinaryenTableImportGetModule'](table));
+  };
+
+  /**
+   * Gets the external base name of the specified `Table`.
+   *
+   * @param {Table} table - The `Table` to get the external base name from.
+   *
+   * @return {string} The external base name, or an empty string if the `Table` is not imported.
+   */
+  Table['getBase'] = function(table) {
+    return UTF8ToString(Module['_BinaryenTableImportGetBase'](table));
   };
 
   /**
@@ -5812,11 +7423,215 @@ Module['Table'] = (() => {
     return Module['_BinaryenTableSetType'](table, tableType);
   };
 
+  /**
+   * Gets the initializer of the specified `Table`.
+   *
+   * @param {Table} table - The `Table` to get the initializer from.
+   *
+   * @return {number} The initializer expression, or `0` if the `Table` has no explicit initializer.
+   */
+  Table['getInit'] = function(table) {
+    return Module['_BinaryenTableGetInit'](table);
+  };
+
+  /**
+   * Sets the initializer of the specified `Table`.
+   *
+   * @param {Table} table - The `Table` to set the initializer for.
+   * @param {number} init - The new initializer expression, or `0` to remove it.
+   *
+   * @return {void}
+   */
+  Table['setInit'] = function(table, init) {
+    Module['_BinaryenTableSetInit'](table, init);
+  };
+
+  /**
+   * Tests whether the specified `Table` uses i64 indices.
+   *
+   * @param {Table} table - The `Table` to test.
+   *
+   * @return {boolean} `true` if the `Table` uses i64 indices, `false` otherwise.
+   */
+  Table['is64'] = function(table) {
+    return Boolean(Module['_BinaryenTableIs64'](table));
+  };
+
+  /**
+   * Sets whether the specified `Table` uses i64 indices.
+   *
+   * @param {Table} table - The `Table` to set the index type for.
+   * @param {boolean} table64 - `true` to use i64 indices, `false` to use i32 indices.
+   *
+   * @return {void}
+   */
+  Table['set64'] = function(table, table64) {
+    Module['_BinaryenTableSet64'](table, table64);
+  };
+
   deriveWrapperInstanceMembers(Table.prototype, Table);
   Table.prototype['valueOf'] = function() {
     return this[thisPtr];
   };
   return Table;
+})();
+
+// ElementSegment wrapper
+Module['ElementSegment'] = (() => {
+  /** @constructor */
+  function ElementSegment(segment) {
+    if (!(this instanceof ElementSegment)) {
+      if (!segment) return null;
+      return new ElementSegment(segment);
+    }
+    if (!segment) throw Error("element segment reference must not be null");
+    this[thisPtr] = segment;
+  }
+  ElementSegment['getName'] = function(segment) {
+    return UTF8ToString(Module['_BinaryenElementSegmentGetName'](segment));
+  };
+  // Call module.updateMaps() after renaming module elements.
+  ElementSegment['setName'] = function(segment, name) {
+    if (!name) throw Error("element segment name must not be empty");
+    preserveStack(() => Module['_BinaryenElementSegmentSetName'](segment, strToStack(name)));
+  };
+  ElementSegment['getTable'] = function(segment) {
+    if (ElementSegment['isPassive'](segment)) return null;
+    return UTF8ToString(Module['_BinaryenElementSegmentGetTable'](segment));
+  };
+  ElementSegment['setTable'] = function(segment, table) {
+    if (ElementSegment['isPassive'](segment)) throw Error("element segment is passive");
+    if (!table) throw Error("table name must not be empty");
+    preserveStack(() => Module['_BinaryenElementSegmentSetTable'](segment, strToStack(table)));
+  };
+  ElementSegment['getOffset'] = function(segment) {
+    if (ElementSegment['isPassive'](segment)) return null;
+    return Module['_BinaryenElementSegmentGetOffset'](segment);
+  };
+  ElementSegment['getLength'] = function(segment) {
+    return Module['_BinaryenElementSegmentGetLength'](segment);
+  };
+  ElementSegment['getData'] = function(segment, index) {
+    return UTF8ToString(Module['_BinaryenElementSegmentGetData'](segment, index));
+  };
+  ElementSegment['getType'] = function(segment) {
+    return Module['_BinaryenElementSegmentGetType'](segment);
+  };
+  ElementSegment['getExpressionAt'] = function(segment, index) {
+    return Module['_BinaryenElementSegmentGetExpressionAt'](segment, index);
+  };
+  ElementSegment['isPassive'] = function(segment) {
+    return Boolean(Module['_BinaryenElementSegmentIsPassive'](segment));
+  };
+  deriveWrapperInstanceMembers(ElementSegment.prototype, ElementSegment);
+  ElementSegment.prototype['valueOf'] = function() {
+    return this[thisPtr];
+  };
+  return ElementSegment;
+})();
+
+// DataSegment wrapper
+Module['DataSegment'] = (() => {
+  /** @constructor */
+  function DataSegment(segment) {
+    if (!(this instanceof DataSegment)) {
+      if (!segment) return null;
+      return new DataSegment(segment);
+    }
+    if (!segment) throw Error("data segment reference must not be null");
+    this[thisPtr] = segment;
+  }
+  DataSegment['getName'] = function(segment) {
+    return UTF8ToString(Module['_BinaryenDataSegmentGetName'](segment));
+  };
+  DataSegment['getMemory'] = function(segment) {
+    const memory = Module['_BinaryenDataSegmentGetMemory'](segment);
+    return memory ? UTF8ToString(memory) : null;
+  };
+  DataSegment['getOffset'] = function(segment) {
+    return Module['_BinaryenDataSegmentGetOffset'](segment) || null;
+  };
+  DataSegment['getByteLength'] = function(segment) {
+    return Module['_BinaryenGetDataSegmentByteLength'](segment);
+  };
+  DataSegment['getData'] = function(segment) {
+    const size = DataSegment['getByteLength'](segment);
+    const ptr = _malloc(size);
+    try {
+      Module['_BinaryenCopyDataSegmentData'](segment, ptr);
+      return HEAPU8.slice(ptr, ptr + size).buffer;
+    } finally {
+      _free(ptr);
+    }
+  };
+  DataSegment['isPassive'] = function(segment) {
+    return Boolean(Module['_BinaryenGetDataSegmentPassive'](segment));
+  };
+  deriveWrapperInstanceMembers(DataSegment.prototype, DataSegment);
+  DataSegment.prototype['valueOf'] = function() {
+    return this[thisPtr];
+  };
+  return DataSegment;
+})();
+
+// Tag wrapper
+Module['Tag'] = (() => {
+  /** @constructor */
+  function Tag(tag) {
+    if (!(this instanceof Tag)) {
+      if (!tag) return null;
+      return new Tag(tag);
+    }
+    if (!tag) throw Error("tag reference must not be null");
+    this[thisPtr] = tag;
+  }
+  Tag['getName'] = function(tag) {
+    return UTF8ToString(Module['_BinaryenTagGetName'](tag));
+  };
+  Tag['getModule'] = function(tag) {
+    return UTF8ToString(Module['_BinaryenTagImportGetModule'](tag));
+  };
+  Tag['getBase'] = function(tag) {
+    return UTF8ToString(Module['_BinaryenTagImportGetBase'](tag));
+  };
+  Tag['getParams'] = function(tag) {
+    return Module['_BinaryenTagGetParams'](tag);
+  };
+  Tag['getResults'] = function(tag) {
+    return Module['_BinaryenTagGetResults'](tag);
+  };
+  deriveWrapperInstanceMembers(Tag.prototype, Tag);
+  Tag.prototype['valueOf'] = function() {
+    return this[thisPtr];
+  };
+  return Tag;
+})();
+
+// Export wrapper
+Module['Export'] = (() => {
+  /** @constructor */
+  function Export(export_) {
+    if (!(this instanceof Export)) {
+      if (!export_) return null;
+      return new Export(export_);
+    }
+    if (!export_) throw Error("export reference must not be null");
+    this[thisPtr] = export_;
+  }
+  Export['getKind'] = function(export_) {
+    return Module['_BinaryenExportGetKind'](export_);
+  };
+  Export['getName'] = function(export_) {
+    return UTF8ToString(Module['_BinaryenExportGetName'](export_));
+  };
+  Export['getValue'] = function(export_) {
+    return UTF8ToString(Module['_BinaryenExportGetValue'](export_));
+  };
+  deriveWrapperInstanceMembers(Export.prototype, Export);
+  Export.prototype['valueOf'] = function() {
+    return this[thisPtr];
+  };
+  return Export;
 })();
 
 

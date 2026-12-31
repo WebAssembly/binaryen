@@ -18,6 +18,32 @@ var structType = binaryen.getTypeFromHeapType(structHeapType, true);
 var arrayType = binaryen.getTypeFromHeapType(arrayHeapType, true);
 var funcArrayType = binaryen.getTypeFromHeapType(funcArrayHeapType, true);
 
+const signature = binaryen.getHeapTypeInfo(signatureHeapType);
+assert(signature.kind === binaryen.HeapTypeKind.Func);
+assert(!signature.bottom);
+assert(binaryen.getBottomHeapType(signatureHeapType) === binaryen.HeapType.nofunc);
+assert(binaryen.getHeapTypeInfo(binaryen.HeapType.nofunc).bottom);
+assert(signature.params === binaryen.Type.i32 && signature.results === binaryen.Type.none);
+const struct = binaryen.getHeapTypeInfo(structHeapType);
+assert(binaryen.getBottomHeapType(structHeapType) === binaryen.HeapType.none);
+assert(struct.kind === binaryen.HeapTypeKind.Struct && struct.fields.length === 2);
+assert(struct.fields[0].type === binaryen.Type.i32 && struct.fields[0].packedType === binaryen.PackedType.i16);
+assert(struct.fields[1].type === binaryen.Type.f64 && struct.fields[1].mutable);
+const array = binaryen.getHeapTypeInfo(arrayHeapType);
+assert(array.kind === binaryen.HeapTypeKind.Array && array.element.mutable);
+assert(array.element.type === binaryen.Type.i32 && array.element.packedType === binaryen.PackedType.i8);
+assert(array.recGroup.length === 1 && array.recGroup[0] === arrayHeapType);
+
+const subBuilder = new binaryen.TypeBuilder(2);
+subBuilder.setStructType(0);
+subBuilder.setOpen(0);
+subBuilder.setStructType(1);
+subBuilder.setSubType(1, subBuilder.getTempHeapType(0));
+const [parent, child] = subBuilder.buildAndDispose();
+assert(binaryen.getHeapTypeInfo(parent).open);
+assert(binaryen.getHeapTypeInfo(child).superType === parent);
+assert(binaryen.isSubType(child, parent) && !binaryen.isSubType(parent, child));
+
 var module = new binaryen.Module();
 module.setFeatures(binaryen.Features.ReferenceTypes | binaryen.Features.BulkMemory | binaryen.Features.GC | binaryen.Features.Strings);
 
