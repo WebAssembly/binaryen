@@ -869,24 +869,8 @@ void TranslateToFuzzReader::setupGlobals() {
 }
 
 void TranslateToFuzzReader::setupTags() {
-  // As in modifyInitialFunctions(), we can't allow arbitrary tag imports, which
-  // would trap when the fuzzing infrastructure doesn't know what to provide.
-  for (auto& tag : wasm.tags) {
-    if (tag->imported() && !preserveImportsAndExports) {
-      tag->module = tag->base = Name();
-    }
-    if (tag->results() == Type::none) {
-      exceptionTags.push_back(tag.get());
-    }
-  }
-
-  // Add some random tags.
-  Index num = upTo(3);
-  for (size_t i = 0; i < num; i++) {
-    addTag();
-  }
-
-  // Add the fuzzing support tags manually sometimes.
+  // Add the fuzzing support tags manually sometimes. We do this before the
+  // loop below so that they get added to exceptionTags.
   if (!preserveImportsAndExports && oneIn(2) && !random.finished()) {
     auto wasmTag = builder.makeTag(Names::getValidTagName(wasm, "wasmtag"),
                                    Signature(Type::i32, Type::none));
@@ -900,6 +884,26 @@ void TranslateToFuzzReader::setupTags() {
     jsTag->module = "fuzzing-support";
     jsTag->base = "jstag";
     wasm.addTag(std::move(jsTag));
+  }
+
+  for (auto& tag : wasm.tags) {
+    // Add all exception-compatible tags to the list, so they get used.
+    if (tag->results() == Type::none) {
+      exceptionTags.push_back(tag.get());
+    }
+
+    // As in modifyInitialFunctions(), we can't allow arbitrary tag imports,
+    // which would trap when the fuzzing infrastructure doesn't know what to
+    // provide.
+    if (tag->imported() && !preserveImportsAndExports) {
+      tag->module = tag->base = Name();
+    }
+  }
+
+  // Add some random tags.
+  Index num = upTo(3);
+  for (size_t i = 0; i < num; i++) {
+    addTag();
   }
 
   // Export some tags, sometimes.
