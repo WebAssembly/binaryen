@@ -26,6 +26,7 @@
 #include "ir/gc-type-utils.h"
 #include "ir/literal-utils.h"
 #include "ir/localize.h"
+#include "ir/ordering.h"
 #include "ir/properties.h"
 #include "ir/utils.h"
 #include "parsing.h"
@@ -1471,14 +1472,24 @@ struct RemoveUnusedBrs : public WalkerPass<PostWalker<RemoveUnusedBrs>> {
             }
           }
         }
-        // A trailing br_if to this block reaches its end either way. For a
-        // valueless branch, only the condition needs to be evaluated.
+        // A trailing br_if to this block reaches its end either way. Preserve
+        // evaluation order by saving the value before dropping the condition.
         if (curr->name.is() && !list.empty()) {
           if (auto* br = list.back()->dynCast<Break>();
-              br && br->condition && br->type == Type::none &&
+              br && br->condition && br->type != Type::unreachable &&
               br->name == curr->name) {
+            Builder builder(*getModule());
             BranchHints::clear(br, getFunction());
-            list.back() = Builder(*getModule()).makeDrop(br->condition);
+            if (auto* value = br->value) {
+              list.back() =
+                getResultOfFirst(value,
+                                 br->condition,
+                                 getFunction(),
+                                 getModule(),
+                                 passOptions);
+            } else {
+              list.back() = builder.makeDrop(br->condition);
+            }
           }
         }
       }
