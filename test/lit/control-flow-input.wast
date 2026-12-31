@@ -13,10 +13,10 @@
 
   ;; CHECK:      (type $1 (func (result i32)))
 
-  ;; CHECK:      (type $2 (func))
-
   ;; CHECK:      (type $id (func (param i32) (result i32)))
   (type $id (func (param i32) (result i32)))
+
+  ;; CHECK:      (type $3 (func))
 
   ;; CHECK:      (type $4 (func (result funcref i32)))
 
@@ -26,9 +26,11 @@
 
   ;; CHECK:      (type $7 (func (result funcref)))
 
-  ;; CHECK:      (type $8 (func (result i64)))
+  ;; CHECK:      (type $8 (func (param (ref $id))))
 
-  ;; CHECK:      (type $9 (func (result f32)))
+  ;; CHECK:      (type $9 (func (result i64)))
+
+  ;; CHECK:      (type $10 (func (result f32)))
 
   ;; CHECK:      (tag $e (type $5) (param i32))
   (tag $e (param i32))
@@ -167,7 +169,7 @@
     end
   )
 
-  ;; CHECK:      (func $block-drop (type $2)
+  ;; CHECK:      (func $block-drop (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
@@ -185,7 +187,7 @@
     end
   )
 
-  ;; CHECK:      (func $block-multivalue-drop (type $2)
+  ;; CHECK:      (func $block-multivalue-drop (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local $scratch_1 i64)
   ;; CHECK-NEXT:  (local.set $scratch
@@ -646,28 +648,235 @@
     end
   )
 
-  ;; CHECK:      (func $loop-branch (type $2)
+  ;; CHECK:      (func $loop-branch (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
   ;; CHECK-NEXT:  )
-  ;; CHECK-NEXT:  (loop $label0
-  ;; CHECK-NEXT:   (block $label1
-  ;; CHECK-NEXT:    (local.set $scratch
-  ;; CHECK-NEXT:     (block $label (result i32)
-  ;; CHECK-NEXT:      (br $label
-  ;; CHECK-NEXT:       (local.get $scratch)
-  ;; CHECK-NEXT:      )
-  ;; CHECK-NEXT:      (br $label1)
-  ;; CHECK-NEXT:     )
-  ;; CHECK-NEXT:    )
-  ;; CHECK-NEXT:    (br $label0)
+  ;; CHECK-NEXT:  (loop $label
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (local.get $scratch)
   ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br $label)
   ;; CHECK-NEXT:  )
   ;; CHECK-NEXT: )
   (func $loop-branch
     i32.const 0
     loop (param i32)
+      br 0
+    end
+  )
+
+  ;; CHECK:      (func $loop-branch-update (type $1) (result i32)
+  ;; CHECK-NEXT:  (local $scratch i32)
+  ;; CHECK-NEXT:  (local.set $scratch
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $label (result i32)
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (i32.add
+  ;; CHECK-NEXT:     (local.get $scratch)
+  ;; CHECK-NEXT:     (i32.const 1)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br $label)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-branch-update (result i32)
+    ;; An unconditional br carrying an updated value lowers to local.set + br
+    ;; without a trampoline block.
+    i32.const 0
+    loop (param i32) (result i32)
+      i32.const 1
+      i32.add
+      br 0
+    end
+  )
+
+  ;; CHECK:      (func $loop-branch-multivalue (type $3)
+  ;; CHECK-NEXT:  (local $scratch i32)
+  ;; CHECK-NEXT:  (local $scratch_1 i64)
+  ;; CHECK-NEXT:  (local $scratch_2 i32)
+  ;; CHECK-NEXT:  (local.set $scratch
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $scratch_1
+  ;; CHECK-NEXT:   (i64.const 1)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $label
+  ;; CHECK-NEXT:   (local.set $scratch_2
+  ;; CHECK-NEXT:    (local.get $scratch)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch_1
+  ;; CHECK-NEXT:    (i64.add
+  ;; CHECK-NEXT:     (local.get $scratch_1)
+  ;; CHECK-NEXT:     (i64.const 2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (local.get $scratch_2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br $label)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-branch-multivalue
+    ;; Updating multiple loop parameters on an unconditional br avoids a
+    ;; trampoline block by stashing earlier inputs in temporary locals before
+    ;; assigning the loop input locals.
+    i32.const 0
+    i64.const 1
+    loop (param i32 i64)
+      i64.const 2
+      i64.add
+      br 0
+    end
+  )
+
+  ;; CHECK:      (func $loop-branch-multivalue-early-exit (type $1) (result i32)
+  ;; CHECK-NEXT:  (local $scratch i32)
+  ;; CHECK-NEXT:  (local $scratch_1 i32)
+  ;; CHECK-NEXT:  (local $scratch_2 i32)
+  ;; CHECK-NEXT:  (block $block (result i32)
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (i32.const 10)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch_1
+  ;; CHECK-NEXT:    (i32.const 20)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (loop $label (result i32)
+  ;; CHECK-NEXT:    (local.set $scratch_2
+  ;; CHECK-NEXT:     (i32.add
+  ;; CHECK-NEXT:      (local.get $scratch)
+  ;; CHECK-NEXT:      (block (result i32)
+  ;; CHECK-NEXT:       (drop
+  ;; CHECK-NEXT:        (local.get $scratch_1)
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.set $scratch_1
+  ;; CHECK-NEXT:     (block (result i32)
+  ;; CHECK-NEXT:      (br_if $block
+  ;; CHECK-NEXT:       (i32.const 99)
+  ;; CHECK-NEXT:       (i32.const 1)
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (local.set $scratch
+  ;; CHECK-NEXT:     (local.get $scratch_2)
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (br $label)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-branch-multivalue-early-exit (result i32)
+    ;; Earlier updated loop inputs are evaluated into temporaries before
+    ;; writing loop scratch locals so branching out while evaluating a later
+    ;; input cannot leave earlier loop locals overwritten.
+    block (result i32)
+      i32.const 10
+      i32.const 20
+      loop (param i32 i32) (result i32)
+        drop
+        i32.const 1
+        i32.add
+        block (result i32)
+          i32.const 99
+          i32.const 1
+          br_if 2
+        end
+        br 0
+      end
+    end
+  )
+
+  ;; CHECK:      (func $loop-branch-mixed (type $id) (param $cond i32) (result i32)
+  ;; CHECK-NEXT:  (local $scratch i32)
+  ;; CHECK-NEXT:  (local.set $scratch
+  ;; CHECK-NEXT:   (i32.const 0)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $label (result i32)
+  ;; CHECK-NEXT:   (block $label01 (result i32)
+  ;; CHECK-NEXT:    (local.set $scratch
+  ;; CHECK-NEXT:     (block $label0 (result i32)
+  ;; CHECK-NEXT:      (br $label01
+  ;; CHECK-NEXT:       (if (result i32)
+  ;; CHECK-NEXT:        (local.get $cond)
+  ;; CHECK-NEXT:        (then
+  ;; CHECK-NEXT:         (local.set $scratch
+  ;; CHECK-NEXT:          (i32.add
+  ;; CHECK-NEXT:           (local.get $scratch)
+  ;; CHECK-NEXT:           (i32.const 1)
+  ;; CHECK-NEXT:          )
+  ;; CHECK-NEXT:         )
+  ;; CHECK-NEXT:         (br $label)
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:        (else
+  ;; CHECK-NEXT:         (br_if $label0
+  ;; CHECK-NEXT:          (local.get $scratch)
+  ;; CHECK-NEXT:          (i32.const 1)
+  ;; CHECK-NEXT:         )
+  ;; CHECK-NEXT:        )
+  ;; CHECK-NEXT:       )
+  ;; CHECK-NEXT:      )
+  ;; CHECK-NEXT:     )
+  ;; CHECK-NEXT:    )
+  ;; CHECK-NEXT:    (br $label)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-branch-mixed (param $cond i32) (result i32)
+    ;; Mixing an unconditional br and a conditional br_if to the same
+    ;; parameterized loop creates a trampoline block only for br_if, while br
+    ;; lowers directly to the loop label.
+    i32.const 0
+    loop (param i32) (result i32)
+      local.get $cond
+      if (param i32) (result i32)
+        i32.const 1
+        i32.add
+        br 1
+      else
+        i32.const 1
+        br_if 1
+      end
+    end
+  )
+
+  ;; CHECK:      (func $loop-branch-unreachable (type $8) (param $f (ref $id))
+  ;; CHECK-NEXT:  (local $scratch (ref $id))
+  ;; CHECK-NEXT:  (local $scratch_2 (ref $id))
+  ;; CHECK-NEXT:  (local $scratch_3 (ref $id))
+  ;; CHECK-NEXT:  (local.set $scratch
+  ;; CHECK-NEXT:   (local.get $f)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (local.set $scratch_2
+  ;; CHECK-NEXT:   (local.get $f)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT:  (loop $label
+  ;; CHECK-NEXT:   (drop
+  ;; CHECK-NEXT:    (local.get $scratch)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch_3
+  ;; CHECK-NEXT:    (local.get $scratch_2)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch_2
+  ;; CHECK-NEXT:    (unreachable)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (local.set $scratch
+  ;; CHECK-NEXT:    (local.get $scratch_3)
+  ;; CHECK-NEXT:   )
+  ;; CHECK-NEXT:   (br $label)
+  ;; CHECK-NEXT:  )
+  ;; CHECK-NEXT: )
+  (func $loop-branch-unreachable (param $f (ref $id))
+    ;; Unreachable unconditional br to a parameterized loop with non-nullable
+    ;; reference inputs must still satisfy local structural dominance.
+    local.get $f
+    local.get $f
+    loop (param (ref $id) (ref $id))
+      unreachable
       br 0
     end
   )
@@ -701,7 +910,7 @@
     end
   )
 
-  ;; CHECK:      (func $loop-branch-cond-drop (type $2)
+  ;; CHECK:      (func $loop-branch-cond-drop (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
@@ -732,7 +941,7 @@
     end
   )
 
-  ;; CHECK:      (func $loop-branch-cond-new-val (type $8) (result i64)
+  ;; CHECK:      (func $loop-branch-cond-new-val (type $9) (result i64)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
@@ -982,7 +1191,7 @@
     end
   )
 
-  ;; CHECK:      (func $if-else-drop (type $2)
+  ;; CHECK:      (func $if-else-drop (type $3)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local.set $scratch
   ;; CHECK-NEXT:   (i32.const 0)
@@ -1011,7 +1220,7 @@
     end
   )
 
-  ;; CHECK:      (func $if-else-multivalue (type $9) (result f32)
+  ;; CHECK:      (func $if-else-multivalue (type $10) (result f32)
   ;; CHECK-NEXT:  (local $scratch i32)
   ;; CHECK-NEXT:  (local $scratch_1 i64)
   ;; CHECK-NEXT:  (local.set $scratch

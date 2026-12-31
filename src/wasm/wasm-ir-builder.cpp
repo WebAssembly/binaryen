@@ -1284,13 +1284,21 @@ Result<> IRBuilder::visitEnd() {
                     scope.labelUsed ? Block::HasBreak : Block::NoBreak);
     push(block);
   } else if (auto* loop = scope.getLoop()) {
-    loop->body = fixExtraOutput(scope, label, *expr);
-    loop->name = scope.label;
-    if (scope.inputType != Type::none && scope.labelUsed) {
-      // Branches to this loop carry values, but Binaryen IR does not support
-      // that. Fix this by trampolining the branches through new code that sets
-      // the branch value to the appropriate scratch locals.
-      fixLoopWithInput(loop, scope.inputType, scope.inputLocals);
+    if (scope.branchLabel) {
+      loop->body = fixExtraOutput(scope, scope.branchLabel, *expr);
+      // Branches through `branchLabel` carry values, which Binaryen IR loops do
+      // not support. Trampoline those branches through an inner block that sets
+      // the input scratch locals and continues the loop. Direct value-less
+      // branches target `loop->name` (`scope.label`) directly.
+      loop->name = scope.label ? scope.label : makeFresh(scope.branchLabel, 0);
+      fixLoopWithInput(
+        loop, scope.branchLabel, scope.inputType, scope.inputLocals);
+    } else {
+      // No branches require a trampoline (either the loop has no inputs or all
+      // branches to it were lowered directly), so use the body and label as-is.
+      assert(scope.outputLabels.empty());
+      loop->body = *expr;
+      loop->name = scope.label;
     }
     loop->finalize(loop->type);
     push(loop);
@@ -1326,7 +1334,7 @@ Result<> IRBuilder::visitEnd() {
     tryy->name = scope.label;
     tryy->finalize(tryy->type);
     push(maybeWrapForLabel(tryy));
-  } else if (Try * tryy;
+  } else if (Try* tryy;
              (tryy = scope.getCatch()) || (tryy = scope.getCatchAll())) {
     auto index = scope.getIndex();
     setCatchBody(tryy, *expr, index);
@@ -1456,39 +1464,41 @@ IRBuilder::fixExtraOutput(ScopeCtx& scope, Name label, Expression* curr) {
   return curr;
 }
 
-// Branches to this loop need to be trampolined through code that sets the
-// values carried by the branch to the appropriate scratch locals before
-// branching to the loop. Transform this:
+// Branches through `trampolineLabel` to this loop need to be trampolined
+// through code that sets the values carried by the branch to the appropriate
+// scratch locals before branching to `loop->name`. Transform this:
 //
-//   (loop $l (param t1) (result t2) ...)
+//   (loop $loopLabel (param t1) (result t2) ...)
 //
 // to this (or, when t1 is a tuple, using a tuple scratch local to extract each
 // element into its corresponding input scratch local):
 //
-//  (loop $l0 (result t2)
-//    (block $l1 (result t2)
+//  (loop $loopLabel (result t2)
+//    (block $exitLabel (result t2)
 //      (local.set $scratch ;; set the branch value to the scratch local
-//        (block $l (result t1)
-//          (br $l1 ;; exit the loop with the fallthrough value, if any.
-//            ...   ;; contains branches to $l
+//        (block $trampolineLabel (result t1)
+//          (br $exitLabel ;; exit the loop with the fallthrough value, if any.
+//            ...          ;; contains branches to $trampolineLabel
 //          )
 //        )
 //      )
-//      (br $l0) ;; continue the loop
+//      (br $loopLabel) ;; continue the loop
 //    )
 //  )
 void IRBuilder::fixLoopWithInput(Loop* loop,
+                                 Name trampolineLabel,
                                  Type inputType,
                                  const std::vector<Index>& scratch) {
-  auto l = loop->name;
-  auto l0 = makeFresh(l, 0);
-  auto l1 = makeFresh(l, 1);
+  auto loopLabel = loop->name;
+  auto exitLabel = makeFresh(trampolineLabel, 1);
 
   Block* inner =
     loop->type == Type::none
       ? builder.blockifyWithName(
-          loop->body, l, builder.makeBreak(l1), inputType)
-      : builder.makeBlock(l, {builder.makeBreak(l1, loop->body)}, inputType);
+          loop->body, trampolineLabel, builder.makeBreak(exitLabel), inputType)
+      : builder.makeBlock(trampolineLabel,
+                          {builder.makeBreak(exitLabel, loop->body)},
+                          inputType);
 
   std::vector<Expression*> list;
   if (inputType.isSingle()) {
@@ -1504,11 +1514,10 @@ void IRBuilder::fixLoopWithInput(Loop* loop,
                                  i)));
     }
   }
-  list.push_back(builder.makeBreak(l0));
-  Block* outer = builder.makeBlock(l1, list, loop->type);
+  list.push_back(builder.makeBreak(loopLabel));
+  Block* outer = builder.makeBlock(exitLabel, list, loop->type);
 
   loop->body = outer;
-  loop->name = l0;
 }
 
 Result<Index> IRBuilder::getLabelIndex(Name label, bool inDelegate) {
@@ -1542,30 +1551,34 @@ Result<Index> IRBuilder::getLabelIndex(Name label, bool inDelegate) {
   return index;
 }
 
-Result<Name> IRBuilder::getLabelName(Index label, bool forDelegate) {
+Result<Name> IRBuilder::getLabelName(Index label, LabelUse use) {
   auto scope = getScope(label);
   CHECK_ERR(scope);
 
-  // For normal branches to try blocks, we need to use the secondary label.
-  bool useTryBranchLabel =
-    !forDelegate &&
-    ((*scope)->getTry() || (*scope)->getCatch() || (*scope)->getCatchAll());
-  auto& scopeLabel =
-    useTryBranchLabel ? (*scope)->branchLabel : (*scope)->label;
+  // Normal branches to try scopes and value-carrying branches to loops with
+  // input parameters use the secondary `branchLabel`.
+  bool isTry =
+    (*scope)->getTry() || (*scope)->getCatch() || (*scope)->getCatchAll();
+  bool isLoopWithInput =
+    (*scope)->getLoop() && (*scope)->inputType != Type::none;
+  bool useBranchLabel = use == LabelUse::Branch && (isTry || isLoopWithInput);
+  auto& scopeLabel = useBranchLabel ? (*scope)->branchLabel : (*scope)->label;
 
   if (!scopeLabel) {
     // The scope does not already have a name, so we need to create one. Use the
     // name from the name section, if we have one.
-    if (auto hint = (*scope)->nameHint) {
-      scopeLabel = makeFresh(hint);
+    if (!useBranchLabel && (*scope)->nameHint) {
+      scopeLabel = makeFresh((*scope)->nameHint);
       (*scope)->labelExplicit = true;
+    } else if (useBranchLabel && isLoopWithInput && (*scope)->label) {
+      scopeLabel = makeFresh((*scope)->label);
     } else if ((*scope)->getBlock()) {
       scopeLabel = makeFresh("block", blockHint++);
     } else {
       scopeLabel = makeFresh("label", labelHint++);
     }
   }
-  if (!forDelegate) {
+  if (use != LabelUse::Delegate) {
     (*scope)->labelUsed = true;
   }
   return scopeLabel;
@@ -1608,6 +1621,50 @@ Result<> IRBuilder::makeLoop(Name label, Signature sig) {
 Result<> IRBuilder::makeBreak(Index label,
                               bool isConditional,
                               const CodeAnnotation& annotations) {
+  auto scope = getScope(label);
+  CHECK_ERR(scope);
+
+  // Unconditional branches to loops with input parameters do not need a
+  // trampoline block: evaluate the branch values into the loop's input scratch
+  // locals and emit a value-less `br` directly to the loop.
+  if (!isConditional && (*scope)->getLoop() &&
+      (*scope)->inputType != Type::none) {
+    auto inputType = (*scope)->inputType;
+    auto inputLocals = (*scope)->inputLocals;
+    auto inputs = ChildPopper{*this}.popInputs(inputType);
+    CHECK_ERR(inputs);
+    auto name = getLabelName(label, LabelUse::DirectLoop);
+    CHECK_ERR(name);
+
+    // Pairs of (loop input local, temporary scratch local) for earlier inputs
+    // that must be stashed before modifying any loop input local, so later
+    // inputs cannot observe overwritten values or leave them modified if they
+    // branch or throw out.
+    std::vector<std::pair<Index, Index>> pendingCopies;
+    for (size_t i = 0; i < inputs->size(); ++i) {
+      if (i + 1 < inputs->size()) {
+        auto tmp = addScratchLocal(inputType[i]);
+        CHECK_ERR(tmp);
+        pushSynthetic(builder.makeLocalSet(*tmp, (*inputs)[i]));
+        pendingCopies.emplace_back(inputLocals[i], *tmp);
+      } else {
+        // The last input can be written directly once all earlier inputs have
+        // been evaluated into temporaries.
+        pushSynthetic(builder.makeLocalSet(inputLocals[i], (*inputs)[i]));
+      }
+    }
+    for (auto [destLocal, tmpLocal] : pendingCopies) {
+      pushSynthetic(builder.makeLocalSet(
+        destLocal,
+        builder.makeLocalGet(tmpLocal, func->getLocalType(destLocal))));
+    }
+
+    auto* br = builder.makeBreak(*name);
+    applyAnnotations(br, annotations);
+    push(br);
+    return Ok{};
+  }
+
   auto name = getLabelName(label);
   CHECK_ERR(name);
   auto labelType = getLabelType(label);
