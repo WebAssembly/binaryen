@@ -649,36 +649,24 @@ ScopePos nextScopePos(ScopePos p) {
 }
 
 // Identifies which DebugLocation frames belong to the same synthesized
-// OriginalScope within a source file:
-//  - Named: grouped by (fileIndex, symbolNameIndex), so all locations
-//    belonging to the same named function share one OriginalScope.
-//  - UnnamedOuter (frameIdx == 0, no symbol name): grouped by (fileIndex, Wasm
-//    funcIdx), keeping all locations of an unnamed Wasm function in one scope
-//    without merging distinct unnamed functions in the same file.
-//  - UnnamedInlined (frameIdx > 0, no symbol name): grouped by (fileIndex,
-//    caller's file/line/col), keeping all instructions from a single inlined
-//    call in one scope and one GeneratedRange while distinguishing different
-//    unnamed callees (and separating an unnamed callee from an unnamed caller
-//    in the same file, as we do not want them to get merged into a single
-//    scope).
+// OriginalScope. A symbol name alone does not identify a function: overloads
+// in the same file may share it. Group outer frames by Wasm function index
+// and inlined frames by call site, in addition to file and symbol name.
 struct ScopeKey {
-  struct Named {
-    BinaryLocation symbolNameIndex = 0;
-    auto operator<=>(const Named& other) const = default;
-  };
-  struct UnnamedOuter {
+  struct Outer {
     size_t funcIdx = 0;
-    auto operator<=>(const UnnamedOuter& other) const = default;
+    auto operator<=>(const Outer& other) const = default;
   };
-  struct UnnamedInlined {
+  struct Inlined {
     BinaryLocation callerFileIndex = 0;
     BinaryLocation callerLineNumber = 1;
     BinaryLocation callerColumnNumber = 0;
-    auto operator<=>(const UnnamedInlined& other) const = default;
+    auto operator<=>(const Inlined& other) const = default;
   };
 
   BinaryLocation fileIndex = 0;
-  std::variant<Named, UnnamedOuter, UnnamedInlined> kind;
+  std::optional<BinaryLocation> symbolNameIndex;
+  std::variant<Outer, Inlined> kind;
 
   auto operator<=>(const ScopeKey& other) const = default;
 };
@@ -687,27 +675,24 @@ ScopeKey makeScopeKey(size_t funcIdx,
                       const Function::DebugLocations& locs,
                       size_t frameIdx) {
   const auto& dl = locs[frameIdx];
-  if (dl.symbolNameIndex) {
-    return {dl.fileIndex, ScopeKey::Named{*dl.symbolNameIndex}};
-  }
   if (frameIdx == 0) {
-    return {dl.fileIndex, ScopeKey::UnnamedOuter{funcIdx}};
+    return {dl.fileIndex, dl.symbolNameIndex, ScopeKey::Outer{funcIdx}};
   }
   const auto& caller = locs[frameIdx - 1];
   return {dl.fileIndex,
-          ScopeKey::UnnamedInlined{
+          dl.symbolNameIndex,
+          ScopeKey::Inlined{
             caller.fileIndex, caller.lineNumber, caller.columnNumber}};
 }
 
 // Tracks the inclusive [minPos, maxPos] source span (0-based) observed across
-// all DebugLocations mapped to a ScopeKey, plus its optional name. Later
-// converted to [minPos, nextScopePos(maxPos)) so the emitted OriginalScope has
-// an exclusive [[End]] that contains every position in the scope (including
-// mappings and inlined call sites).
+// all DebugLocations mapped to a ScopeKey. Later converted to
+// [minPos, nextScopePos(maxPos)) so the emitted OriginalScope has an exclusive
+// [[End]] that contains every position in the scope (including mappings and
+// inlined call sites).
 struct ScopeBounds {
   ScopePos minPos;
   ScopePos maxPos;
-  std::optional<BinaryLocation> nameIndex;
 };
 
 std::map<ScopeKey, ScopeBounds>
@@ -731,8 +716,8 @@ collectScopeBounds(const SourceMapLocations& locations,
       }
       ScopeKey key = makeScopeKey(funcIdx, *locs, frameIdx);
       ScopePos pos = toScopePos(dl);
-      auto [it, inserted] = scopeBoundsMap.try_emplace(
-        key, ScopeBounds{pos, pos, dl.symbolNameIndex});
+      auto [it, inserted] =
+        scopeBoundsMap.try_emplace(key, ScopeBounds{pos, pos});
       if (!inserted) {
         it->second.minPos = std::min(it->second.minPos, pos);
         it->second.maxPos = std::max(it->second.maxPos, pos);
@@ -816,8 +801,8 @@ void emitFileScopes(std::ostream& out,
   });
 
   // Deduplicate adjacent scopes in the same file that ended up with identical
-  // (start, end, name) bounds. Because unnamed frames are keyed by Wasm
-  // function index or call site, the same unnamed original function can produce
+  // (start, end, name) bounds. Because frames are keyed by Wasm function index
+  // or call site, the same original function can produce
   // multiple ScopeKeys (e.g. inlined at N call sites, or both inlined and kept
   // out-of-line). Merging them avoids emitting redundant identical
   // OriginalScopes (which would also artificially nest inside one another in
@@ -885,8 +870,12 @@ emitScopes(std::ostream& out,
            size_t numFiles) {
   std::vector<std::vector<ScopeTreeNode>> perFileNodes(numFiles);
   for (const auto& [key, bounds] : scopeBoundsMap) {
-    perFileNodes[key.fileIndex].push_back(ScopeTreeNode{
-      bounds.minPos, nextScopePos(bounds.maxPos), bounds.nameIndex, {key}, {}});
+    perFileNodes[key.fileIndex].push_back(
+      ScopeTreeNode{bounds.minPos,
+                    nextScopePos(bounds.maxPos),
+                    key.symbolNameIndex,
+                    {key},
+                    {}});
   }
 
   std::map<ScopeKey, BinaryLocation> scopeIndices;
